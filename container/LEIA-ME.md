@@ -111,6 +111,15 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.65: o painel vira app no celular
+
+- No celular (Chrome no Android; Safari no iPhone), abra o painel pelo Tailscale e escolha **Instalar app** /
+  **Adicionar à tela inicial**. Abre em tela cheia, com ícone próprio.
+- Toque e segure o ícone: atalhos para **Reginaldo**, **Servidores** e **Escritório**.
+- **Compartilhar** (Android): na galeria, no navegador ou em qualquer app › Compartilhar › Jarvis. A foto/vídeo/PDF/link
+  chega no painel já anexado, com o texto pronto; é só escrever o pedido ("Reginaldo, quanto custa esse tênis?") e enviar.
+- Sem conexão (Tailscale desligado), mostra um aviso em vez de página quebrada. Nada da API fica guardado no celular.
+
 ## Jarvis 1.64: login em portais pelo cofre
 
 - Cadastre o portal no cofre (pasta **Portais**): usuário, senha, o endereço da página de login e, se tiver,

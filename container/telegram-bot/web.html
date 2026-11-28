@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#05090f">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="/static/icone-192.png">
+<link rel="apple-touch-icon" href="/static/icone-apple-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Jarvis">
 <title>Jarvis</title>
 <style>
 :root{--bg:#05090f;--pn:rgba(10,24,38,.72);--ln:rgba(56,189,248,.22);--ln2:rgba(56,189,248,.5);--c:#38bdf8;--c2:#7dd3fc;
@@ -1037,6 +1042,13 @@ function anexar(arqs){for(const arq of arqs){if(!arq||!arq.size)continue;if(arq.
   x.upload.onprogress=e=>{if(e.lengthComputable){a.pct=Math.round(e.loaded/e.total*100);desenharFila()}};
   x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch(e){}if(j.arquivo){a.arquivo=j.arquivo;a.tipo=j.tipo}else{a.erro=1;add("ev erro",esc(a.nome)+": "+esc(j.erro||"falha no envio"))}desenharFila()};
   x.onerror=()=>{a.erro=1;desenharFila()};x.send(arq)}}
+/* compartilhado pelo celular (app instalado › Compartilhar › Jarvis): os anexos já chegam prontos para enviar */
+if(location.hash.startsWith("#compartilhado=")){try{const c=JSON.parse(decodeURIComponent(location.hash.slice(15)));
+  history.replaceState(null,"",location.pathname);
+  if(c.erro)setTimeout(()=>add("ev erro","Compartilhar: "+esc(c.erro)),800);
+  (c.anexos||[]).forEach(a=>fila.push({id:Date.now()+Math.random(),arquivo:a.arquivo,tipo:a.tipo,nome:a.nome,url:"/api/anexo/ver?n="+encodeURIComponent(a.arquivo),pct:100}));
+  if(c.texto)$("texto").value=c.texto;desenharFila();setTimeout(()=>$("texto").focus(),300)}catch(e){}}
+if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{});
 $("clipe").onclick=()=>$("clipeArq").click();$("clipeArq").onchange=e=>{anexar([...e.target.files]);e.target.value=""};
 $("texto").addEventListener("paste",e=>{const fs=[...(e.clipboardData||{}).files||[]];if(fs.length){e.preventDefault();anexar(fs)}});
 let arrasto=0;document.addEventListener("dragenter",e=>{if([...e.dataTransfer.types].includes("Files")){arrasto++;$("app").classList.add("arrastando")}});

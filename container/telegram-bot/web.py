@@ -346,6 +346,58 @@ def maos_livres_audio(caminho, aberta, modo="normal"):
             "sem": sem, "interrompeu": modo == "tocando"}
 
 
+MANIFESTO = {
+    "name": "Jarvis", "short_name": "Jarvis", "lang": "pt-BR", "start_url": "/?app=1", "scope": "/", "id": "/",
+    "display": "standalone", "background_color": "#05090f", "theme_color": "#05090f",
+    "description": "Seu Jarvis: projetos, agentes, Reginaldo, Juliana e servidores.",
+    "icons": [{"src": "/static/icone-192.png", "sizes": "192x192", "type": "image/png"},
+              {"src": "/static/icone-512.png", "sizes": "512x512", "type": "image/png"},
+              {"src": "/static/icone-mask-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}],
+    "shortcuts": [{"name": "Reginaldo", "short_name": "Reginaldo", "url": "/#reginaldo", "icons": [{"src": "/static/icone-192.png", "sizes": "192x192"}]},
+                  {"name": "Servidores", "short_name": "Servidores", "url": "/#servidores", "icons": [{"src": "/static/icone-192.png", "sizes": "192x192"}]},
+                  {"name": "Escritório", "short_name": "Escritório", "url": "/escritorio", "icons": [{"src": "/static/icone-192.png", "sizes": "192x192"}]}],
+    # compartilhar do celular (foto, vídeo, PDF, link) direto para o Jarvis
+    "share_target": {"action": "/compartilhar", "method": "POST", "enctype": "multipart/form-data",
+                     "params": {"title": "titulo", "text": "texto", "url": "link",
+                                "files": [{"name": "arquivos", "accept": ["image/*", "video/*", "application/pdf", "audio/*"]}]}},
+}
+SERVICE_WORKER = """// Jarvis: só o necessário para instalar como app. Não guarda dados da API (tudo sempre vem do servidor).
+self.addEventListener('install', e => self.skipWaiting());
+self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+self.addEventListener('fetch', e => {
+  if (e.request.mode !== 'navigate') return;
+  e.respondWith(fetch(e.request).catch(() => new Response(
+    '<meta charset=utf-8><meta name=viewport content="width=device-width"><body style="background:#05090f;color:#d6f1ff;font:16px system-ui;padding:30px">' +
+    '<h2>Sem conexão com o Jarvis</h2><p>Confira a internet e o Tailscale do celular, e tente de novo.</p></body>',
+    {headers: {'Content-Type': 'text/html; charset=utf-8'}})));
+});
+"""
+
+
+def _compartilhado(handler):
+    """Recebe o que foi compartilhado do celular (share target) e abre o painel com os anexos prontos para enviar."""
+    import anexos
+    import email.policy
+    from email.parser import BytesParser
+    tam = int(handler.headers.get("Content-Length") or 0)
+    if tam > 200 * 1024 * 1024:
+        return None, "maior que 200 MB"
+    corpo = handler.rfile.read(tam)
+    msg = BytesParser(policy=email.policy.default).parsebytes(b"Content-Type: " + (handler.headers.get("Content-Type") or "").encode() + b"\r\n\r\n" + corpo)
+    textos, lista = [], []
+    for parte in msg.iter_parts() if msg.is_multipart() else []:
+        nome_campo = parte.get_param("name", header="content-disposition")
+        arq = parte.get_filename()
+        dado = parte.get_payload(decode=True) or b""
+        if arq and dado:
+            import io
+            caminho = anexos.receber(arq, io.BytesIO(dado).read, len(dado))
+            lista.append({"arquivo": os.path.basename(caminho), "tipo": anexos.tipo(caminho), "nome": os.path.basename(arq)[:80]})
+        elif nome_campo in ("titulo", "texto", "link") and dado.strip():
+            textos.append(dado.decode("utf-8", "replace").strip())
+    return {"anexos": lista, "texto": "\n".join(dict.fromkeys(textos))[:2000]}, None
+
+
 def iniciar_com_anexos(texto, nomes, veio_de_audio=False):
     """Mensagem do painel com imagens/vídeos: prepara os anexos (quadros e fala do vídeo) e roda."""
     import anexos
@@ -397,6 +449,14 @@ class Handler(BaseHTTPRequestHandler):
         c = SimpleCookie(self.headers.get("Cookie", ""))
         return "jarvis" in c and c["jarvis"].value in tokens
 
+    def _bytes(self, dados, tipo, cache="max-age=3600"):
+        self.send_response(200)
+        self.send_header("Content-Type", tipo)
+        self.send_header("Cache-Control", cache)
+        self.send_header("Content-Length", str(len(dados)))
+        self.end_headers()
+        self.wfile.write(dados)
+
     def _html(self, html, code=200):
         dados = html.encode()
         self.send_response(code)
@@ -417,15 +477,19 @@ class Handler(BaseHTTPRequestHandler):
                                        "./whatsapp2-configurar.sh e reinicie o painel."}, 409)
         if url.path == "/":
             return self._html(HTML if self._logado() else LOGIN)
+        if url.path == "/manifest.webmanifest":  # app no celular (PWA): instalar na tela inicial
+            return self._bytes(json.dumps(MANIFESTO, ensure_ascii=False).encode(), "application/manifest+json")
+        if url.path == "/sw.js":
+            return self._bytes(SERVICE_WORKER.encode(), "text/javascript", cache="no-cache")
         if url.path.startswith("/static/"):
             nome = os.path.basename(url.path)
             caminho = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", nome)
-            if not nome.endswith(".jpg") or not os.path.isfile(caminho):
+            if not nome.endswith((".jpg", ".png")) or not os.path.isfile(caminho):
                 return self._json({"erro": "não encontrado"}, 404)
             with open(caminho, "rb") as f:
                 dados = f.read()
             self.send_response(200)
-            self.send_header("Content-Type", "image/jpeg")
+            self.send_header("Content-Type", "image/png" if nome.endswith(".png") else "image/jpeg")
             self.send_header("Cache-Control", "max-age=86400")
             self.send_header("Content-Length", str(len(dados)))
             self.end_headers()
@@ -819,6 +883,21 @@ class Handler(BaseHTTPRequestHandler):
                 return self.end_headers()
             time.sleep(1.5)
             return self._html(LOGIN.replace("<!--erro-->", "<p class='erro'>Senha incorreta.</p>"), 401)
+        if url.path == "/compartilhar":  # compartilhado pelo celular (app instalado)
+            if not self._logado():
+                self.send_response(303)
+                self.send_header("Location", "/#compartilhado=" + urllib.parse.quote(json.dumps(
+                    {"erro": "entre no Jarvis pelo app e compartilhe de novo"}, ensure_ascii=False)))
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            r_c, erro_c = _compartilhado(self)
+            destino = "/#compartilhado=" + urllib.parse.quote(json.dumps(r_c or {"erro": erro_c}, ensure_ascii=False))
+            self.send_response(303)
+            self.send_header("Location", destino)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         if url.path == "/api/gatilho":  # rotinas (n8n): autenticação por token, não por cookie
             if not rotinas.autorizado(self.headers.get("Authorization")):
                 rotinas.registrar_recusa("sem token no Jarvis (JARVIS_GATILHO_TOKEN vazio)" if not rotinas.TOKEN
@@ -1309,7 +1388,8 @@ class Handler(BaseHTTPRequestHandler):
         return self._json({"erro": "não encontrado"}, 404)
 
 
-LOGIN = """<!doctype html><html lang="pt-br"><head><meta charset="utf-8">
+LOGIN = """<!doctype html><html lang="pt-br"><head><meta charset="utf-8"><link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/icone-apple-180.png"><meta name="theme-color" content="#05090f">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Jarvis</title>
 <style>body{font-family:system-ui,sans-serif;background:#1e1e1e;color:#eee;display:flex;align-items:center;
 justify-content:center;height:100vh;margin:0}form{background:#2a2a2a;padding:28px;border-radius:12px;width:280px}
