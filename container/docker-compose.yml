@@ -118,6 +118,7 @@ services:
     ports:
       - "127.0.0.1:8090:8090"
       - "127.0.0.1:8081:8081"   # prévia dos sites (botão 👁 no painel)
+      - "127.0.0.1:8092:8092"   # mídia pública do Instagram (só links que vencem; sai pelo Tailscale Funnel)
     depends_on: [dev]
     mem_limit: "${JARVIS_MEM_WEB:-4g}"   # VPS pequena: diminua no .env (o vídeo cai sozinho, a VPS não trava)
     cpus: "${JARVIS_CPUS_VIDEO:-1.0}"   # vídeo/áudio pesado não trava a VPS (ajuste no .env; não passe do nº de núcleos)

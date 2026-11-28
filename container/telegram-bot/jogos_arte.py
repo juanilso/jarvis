@@ -302,6 +302,13 @@ def _gemini(texto, imagens=None):
     raise RuntimeError("; ".join(erros)[:400])
 
 
+def _chatgpt(texto, imagens=None):
+    import chatgpt
+    if not chatgpt.configurado():
+        raise RuntimeError("ChatGPT sem chave")
+    return chatgpt.imagem_bytes(texto, "vertical", imagens or None)
+
+
 def _cloudflare(texto):
     conta, token = os.environ.get("CLOUDFLARE_ACCOUNT_ID", ""), os.environ.get("CLOUDFLARE_API_TOKEN", "")
     if not (conta and token):
@@ -357,7 +364,15 @@ def fundo_ia(dia, destaque, pasta):
     texto = pedido(destaque or {}, {k: True for k in refs})
     imagens = [refs[k] for k in ("casa", "fora") if k in refs]
     erros = []
-    for nome, func in (("gemini", lambda t: _gemini(t, imagens)), ("cloudflare", _cloudflare)):
+    provedores = [("gemini", lambda t: _gemini(t, imagens)), ("cloudflare", _cloudflare)]
+    try:
+        import jogos
+        quem = jogos.config().get("arte_provedor") or "gemini"
+    except Exception:  # noqa: BLE001
+        quem = "gemini"
+    if quem == "chatgpt":  # ChatGPT primeiro (plano ilimitado); se falhar, Gemini e Cloudflare
+        provedores.insert(0, ("chatgpt", lambda t: _chatgpt(t, imagens)))
+    for nome, func in provedores:
         try:
             if nome == "cloudflare" and imagens:  # o FLUX não usa referência: volta ao pedido só com texto
                 bruto, origem = func(pedido(destaque or {}))

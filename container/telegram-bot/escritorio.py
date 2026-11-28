@@ -20,6 +20,8 @@ FIXAS = {
     "pessoal": ("Reginaldo", "Assistente pessoal: e-mail, agenda, compras e roteiros (WhatsApp 2)", "#2dd4bf", "comando"),
     "jogos": ("Designer de jogos", "Banner e vídeo dos jogos do dia", "#facc15", "conteudo"),
     "filmes": ("Editor de vídeo", "Vídeos de filmes e séries", "#f472b6", "conteudo"),
+    "chatgpt": ("ChatGPT", "Diretor de arte: cria imagens e vídeos com a sua chave/gateway", "#10b981", "conteudo"),
+    "instagram": ("Instagram", "Publica banner, Reels e artes no seu perfil", "#e1306c", "crescimento"),
     "n8n": ("Rotinas", "Agenda e dispara as rotinas do n8n", "#34d399", "automacao"),
     "estrategista": ("Estrategista", "Planeja com você o canal do YouTube (nome, configuração, calendário)", "#f97316", "crescimento"),
     "servidores": ("Servidores", "Vigia servidores e sites; investiga e corrige com seu ok", "#fb923c", "automacao"),
@@ -209,6 +211,11 @@ def situacao(ctx):
                               if estrategista.ocupado() else {"estado": "livre", "texto": "pronto para planejar o canal"})
     except Exception:  # noqa: BLE001
         pass
+    for mod in ("chatgpt", "instagram"):
+        try:
+            st[mod] = __import__(mod).situacao_escritorio()
+        except Exception:  # noqa: BLE001
+            pass
     try:
         import vigia_servidores
         st["servidores"] = vigia_servidores.situacao_escritorio()

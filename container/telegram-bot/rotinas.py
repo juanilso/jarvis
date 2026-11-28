@@ -30,7 +30,7 @@ import jarvis_core as core
 TOKEN = os.environ.get("JARVIS_GATILHO_TOKEN", "").strip()
 ARQ = os.path.join(core.CONFIG_DIR, "rotinas.jsonl")
 ACOES = {"hermes", "jarvis", "pesquisar", "tendencias", "ideia", "avisar", "status", "atender",
-         "pagamento", "avisar_dono_cofre", "reginaldo", "estrategista", "painel_consultar", "painel_teste", "atendimento_cmd", "treinar_atendimento", "filme", "jogos",
+         "pagamento", "avisar_dono_cofre", "reginaldo", "estrategista", "chatgpt", "instagram", "painel_consultar", "painel_teste", "atendimento_cmd", "treinar_atendimento", "filme", "jogos",
          "previa", "site_testar"}
 _lock = threading.Lock()
 
@@ -336,6 +336,10 @@ def executar(dados, publicar, pool, estado):
         ok = estrategista.em_segundo_plano(texto, "jarvis", entregar)
         return 200, {"ok": ok, "texto": "📈 Passei para o Estrategista; ele responde aqui e no Telegram." if ok
                      else "⏳ O Estrategista está terminando outra coisa; mande de novo em instantes."}
+    if acao == "chatgpt":  # agente ChatGPT: imagem, vídeo, animação, pedido livre
+        return _chatgpt(dados, publicar)
+    if acao == "instagram":  # publicar no Instagram (imagem/carrossel/Reels da galeria ou dos jogos)
+        return _instagram(dados)
     if acao == "reginaldo":  # o Jarvis repassa uma demanda pessoal ao Reginaldo
         import reginaldo
         return 200, {"ok": True, "texto": reginaldo.pedido_do_jarvis(texto)}
@@ -436,3 +440,70 @@ def executar(dados, publicar, pool, estado):
         pronto.wait(timeout=900)
         return 200, {"ok": saida.get("ok", False), "resultado": saida.get("resultado", "ainda rodando")}
     return 202, {"ok": True, "status": "na fila" if na_fila else "iniciada", "rotina": rotina}
+
+
+def _arquivo_workspace(caminho):
+    """Só arquivos dentro de /workspace (os agentes não leem outros arquivos do painel por aqui)."""
+    if not caminho:
+        return None
+    real = os.path.realpath(str(caminho))
+    raiz = os.path.realpath(os.environ.get("JARVIS_WORKSPACE", "/workspace"))
+    if not real.startswith(raiz + os.sep) or not os.path.isfile(real):
+        raise ValueError(f"arquivo não encontrado em /workspace: {caminho}")
+    return real
+
+
+def _chatgpt(dados, publicar=None):
+    import chatgpt
+    op = str(dados.get("op") or "pedir")
+    fmt = str(dados.get("formato") or "")
+    try:
+        if op == "galeria":
+            return 200, {"ok": True, "itens": [{k: i.get(k) for k in ("id", "tipo", "arquivo", "quando", "prompt", "de")}
+                                               for i in chatgpt.galeria(20)]}
+        if op == "pedir":
+            texto = str(dados.get("texto", ""))[:4000].strip()
+            if not texto:
+                return 400, {"ok": False, "erro": "faltou o pedido"}
+
+            def entregar(final, criados):
+                avisar_telegram(f"🎨 ChatGPT:\n{final}"[:3900])
+                avisar_telegram_album([(c["arquivo"], "video" if c["tipo"] == "video" else "photo", c["id"]) for c in criados])
+                if publicar:
+                    publicar({"tipo": "info", "texto": f"🎨 ChatGPT: {final}"})
+            ok = chatgpt.em_segundo_plano(texto, "jarvis", entregar)
+            return 200, {"ok": ok, "texto": "🎨 Passei para o ChatGPT; ele responde no painel e no Telegram." if ok
+                         else "⏳ O ChatGPT está terminando outro pedido; mande de novo em instantes."}
+        prompt = str(dados.get("texto", ""))[:30000].strip()
+        if op == "imagem":
+            refs = [_arquivo_workspace(r) for r in (dados.get("refs") or [])[:8]]
+            reg = chatgpt.criar_imagem(prompt, fmt or "quadrado", refs or None, "jarvis")
+        elif op == "video":
+            reg = chatgpt.criar_video(prompt, fmt or "vertical", dados.get("segundos"),
+                                      _arquivo_workspace(dados.get("imagem")), "jarvis")
+        elif op == "animar":
+            reg = chatgpt.animar(_arquivo_workspace(dados.get("imagem")), fmt or "vertical", dados.get("segundos") or 8, "jarvis")
+        else:
+            return 400, {"ok": False, "erro": "op desconhecida"}
+    except (ValueError, chatgpt.Erro) as e:
+        return 422, {"ok": False, "erro": str(e)[:400]}
+    return 200, {"ok": True, "id": reg["id"], "arquivo": reg["arquivo"], "de": reg.get("de"),
+                 "texto": f"✅ {reg['tipo']} criado: {reg['arquivo']} ({reg.get('de')})"}
+
+
+def _instagram(dados):
+    import instagram
+    try:
+        if dados.get("op") == "estado":
+            return 200, {"ok": True, **instagram.publico()}
+        if dados.get("op") == "jogos":
+            r = instagram.publicar_jogos(forcar=True)
+            return 200, {"ok": True, "texto": r}
+        arquivos = [_arquivo_workspace(a) for a in (dados.get("arquivos") or [])[:10]]
+        if not arquivos:
+            return 400, {"ok": False, "erro": "faltou o arquivo (imagem ou vídeo)"}
+        r = instagram.publicar(arquivos, str(dados.get("legenda") or "")[:2200], reels=bool(dados.get("reels", True)),
+                               ia=dados.get("ia", True) is not False, origem="jarvis")
+    except (ValueError, instagram.Erro) as e:
+        return 422, {"ok": False, "erro": str(e)[:400]}
+    return 200, {"ok": True, "texto": f"✅ publicado no Instagram: {r.get('link') or r.get('id')}", **r}

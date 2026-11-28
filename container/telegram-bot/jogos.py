@@ -50,6 +50,7 @@ PADRAO = {"ligas": list(LIGAS), "marca": "", "canais": True, "rodape": "Bom jogo
           "estilo": "arte",
           "video": "desligado",  # desligado · animado (grátis: arte com zoom + cartões animados) · ia (fundo em vídeo pelo Gemini Omni)
           "video_limite": 20,
+          "arte_provedor": "gemini",  # quem desenha a arte do banner: gemini ou chatgpt (cai para os outros se falhar)
           "video_provedor": "gemini",  # quem gera o fundo com IA: gemini (Omni Flash) ou gateway (/v1/videos do seu gateway)
           "video_modelo_gateway": "",  # ID do modelo de vídeo na lista do gateway (/modelos)
           "roteiro_claude": False,  # o Claude escreve a direção de cena do vídeo do dia
@@ -90,8 +91,10 @@ def salvar_config(novo):
         c["escudos"] = bool(novo["escudos"])
     if novo.get("video") in ("desligado", "animado", "ia"):
         c["video"] = novo["video"]
-    if novo.get("video_provedor") in ("gemini", "gateway"):
+    if novo.get("video_provedor") in ("gemini", "gateway", "chatgpt"):
         c["video_provedor"] = novo["video_provedor"]
+    if novo.get("arte_provedor") in ("gemini", "chatgpt"):
+        c["arte_provedor"] = novo["arte_provedor"]
     if "video_modelo_gateway" in novo:
         m = str(novo["video_modelo_gateway"] or "").strip()
         if m and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/@-]{1,100}", m):
@@ -379,6 +382,12 @@ def gerar(*a, **k):
     STATUS.update(rodando=True, desde=time.time())
     try:
         with pesado.um_por_vez():
-            return _gerar(*a, **k)
+            d = _gerar(*a, **k)
     finally:
         STATUS.update(rodando=False, ultimo=time.time())
+    try:  # Instagram: publica sozinho o banner e o Reels do dia, se estiver ligado (uma vez por dia)
+        import instagram
+        instagram.apos_jogos(d)
+    except Exception as e:  # noqa: BLE001
+        print("instagram após jogos:", e, flush=True)
+    return d

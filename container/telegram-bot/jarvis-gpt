@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""jarvis-gpt: agente ChatGPT (imagem e vídeo pela chave/gateway do dono).
+
+  jarvis-gpt imagem "descrição" [--formato quadrado|retrato|horizontal] [--ref arquivo.png ...]
+  jarvis-gpt video "descrição" [--formato vertical|horizontal] [--segundos 8] [--imagem arquivo.png]
+  jarvis-gpt animar arquivo.png [--formato vertical|horizontal] [--segundos 8]
+  jarvis-gpt pedir "pedido completo"   (o agente decide; responde no painel e no Telegram)
+  jarvis-gpt galeria
+Arquivos de referência precisam estar em /workspace. A saída fica em /workspace/.jarvis-kb/chatgpt/.
+"""
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help"):
+    print(__doc__)
+    sys.exit(0)
+ap = argparse.ArgumentParser(prog="jarvis-gpt")
+ap.add_argument("op", choices=["imagem", "video", "animar", "pedir", "galeria"])
+ap.add_argument("texto", nargs="*")
+ap.add_argument("--formato", default="")
+ap.add_argument("--segundos", type=int)
+ap.add_argument("--ref", action="append", default=[])
+ap.add_argument("--imagem", default="")
+a = ap.parse_args()
+tok = os.environ.get("JARVIS_GATILHO_TOKEN", "")
+if not tok:
+    print("erro: falta o JARVIS_GATILHO_TOKEN (./automacoes-configurar.sh)", file=sys.stderr)
+    sys.exit(1)
+texto = " ".join(a.texto)
+dados = {"acao": "chatgpt", "op": a.op, "texto": texto, "formato": a.formato, "segundos": a.segundos,
+         "refs": [os.path.abspath(r) for r in a.ref]}
+if a.op == "animar":
+    dados["imagem"] = os.path.abspath(texto)
+elif a.imagem:
+    dados["imagem"] = os.path.abspath(a.imagem)
+req = urllib.request.Request(os.environ.get("JARVIS_GATILHO_URL", "http://jarvisweb:8090/api/gatilho"),
+                             data=json.dumps(dados).encode(),
+                             headers={"Authorization": "Bearer " + tok, "Content-Type": "application/json"})
+try:
+    with urllib.request.urlopen(req, timeout=1100) as r:
+        res = json.loads(r.read())
+except urllib.error.HTTPError as e:
+    res = json.loads(e.read() or b"{}")
+if a.op == "galeria" and res.get("ok"):
+    for i in res.get("itens", []):
+        print(f"{i['id']}  {i['tipo']:6}  {i['arquivo']}  {i['prompt'][:70]}")
+    sys.exit(0)
+print(res.get("texto") or ("erro: " + str(res.get("erro"))))
+sys.exit(0 if res.get("ok") else 1)

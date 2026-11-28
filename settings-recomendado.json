@@ -53,6 +53,8 @@
       "Bash(jarvis-servidor:*)",
       "Bash(jarvis-pessoal:*)",
       "Bash(jarvis-estrategista:*)",
+      "Bash(jarvis-gpt:*)",
+      "Bash(jarvis-instagram:*)",
       "Bash(jarvis-memoria:*)",
       "Bash(jarvis-atendimento:*)"
     ],

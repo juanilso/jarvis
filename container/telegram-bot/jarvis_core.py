@@ -289,9 +289,11 @@ class Execucao:
             except Exception as e:  # noqa: BLE001
                 print("servidores:", e, flush=True)
             if orquestrador:  # demandas pessoais vão para o Reginaldo; planejamento do canal, para o Estrategista
+                import chatgpt
                 import estrategista
+                import instagram
                 import pessoal
-                sistema += "\n\n" + pessoal.REGRA + "\n" + estrategista.REGRA
+                sistema += "\n\n" + pessoal.REGRA + "\n" + estrategista.REGRA + "\n" + chatgpt.REGRA + "\n" + instagram.REGRA
         if usar_sessao and not compactar and orquestrador:
             cmd += ["--append-system-prompt", ORQUESTRADOR]
         if sistema:  # regras extras (ex.: rotinas automáticas, só leitura)

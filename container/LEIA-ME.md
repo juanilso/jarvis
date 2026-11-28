@@ -111,6 +111,52 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.67: ChatGPT (imagem e vídeo) e Instagram
+
+**🎨 ChatGPT, diretor de arte** (🧠 Cérebro › 🎨 ChatGPT, atalho `/#chatgpt`)
+- Tudo pelo painel, sem terminal. Em ⚙️ Configuração você define:
+  - endereço do gateway (vazio = `https://api.openai.com/v1`);
+  - chave;
+  - modelos de texto, imagem e vídeo (📋 busca a lista do próprio gateway);
+  - qualidade e duração.
+- Trocar endereço ou chave pede a senha do painel e avisa no Telegram. Trocar só o endereço **apaga a chave salva**
+  (cole junto): assim ninguém desvia a chave para outro servidor.
+- O agente conversa com você e cria sozinho com as ferramentas:
+  - imagem nova (`/images/generations`) ou edição a partir da galeria (`/images/edits`);
+  - vídeo com IA (`/videos` do gateway);
+  - 🎞 animar uma imagem (vídeo grátis com zoom, pelo ffmpeg).
+- A API de vídeos da própria OpenAI (Sora 2) foi desligada em 24/09/2026. Vídeo com IA só sai se o **seu gateway**
+  tiver um modelo de vídeo; sem isso, use Animar.
+- Galeria em `/workspace/.jarvis-kb/chatgpt`: ver, baixar, mandar no Telegram, animar, apagar e 📸 publicar no
+  Instagram (2 a 10 itens viram carrossel).
+- Pelo Jarvis: "Jarvis, pede ao ChatGPT uma arte para…". Ele usa `jarvis-gpt imagem|video|animar|pedir|galeria`.
+- ⚽ Jogos: novo "Quem desenha a arte" (Gemini ou ChatGPT, que cai para o Gemini se falhar). O fundo em vídeo pode
+  ser "ChatGPT", e esse não conta no limite de US$.
+- O ChatGPT também virou **ajudante de texto** (o primeiro da fila, plano ilimitado), com a mesma proteção de dados
+  dos outros.
+- Regras: sem pessoas reais, escudos/logos oficiais ou personagens com direitos autorais.
+
+**📸 Instagram** (🧠 Cérebro › 📸 Instagram, atalho `/#instagram`)
+- API oficial com login do Instagram. Conta **profissional**, sem Página do Facebook. Limite da Meta: 100
+  publicações por 24 h.
+- Para ligar:
+  1. Converta a conta em profissional, de preferência Comercial (Stories só funcionam nesse tipo).
+  2. No app da Meta, em Instagram › Configuração da API com login do Instagram, clique em **Gerar token** e cole no
+     painel. O token vale 60 dias e o Jarvis renova sozinho a cada 20 dias (avisa no Telegram se não conseguir).
+  3. Na VPS: `cd ~/jarvis/container && sudo ./instagram-configurar.sh`. Isso liga o **Tailscale Funnel na porta
+     10000** só para o servidor de mídia (porta 8092), que entrega arquivos com link aleatório que vence em 3 h; o
+     resto responde 404. O painel, o code-server e o cofre continuam fechados. Depois use 🧪 Testar de fora.
+- Jogos do dia: "Publicar sozinho" põe o banner no feed (4:5, com fundo desfocado; carrossel se tiver várias
+  páginas) e o vídeo vertical como **Reels**, uma vez por dia. A legenda é editável e usa `{dia}` e `{lista}`.
+- Tudo que é feito com IA sai com o selo **Informações de IA** (`is_ai_generated`).
+- Link na legenda não é clicável: para as ofertas (grupo de benefícios, próxima etapa) vamos usar "link na bio".
+- Pelo Jarvis: `jarvis-instagram publicar arquivo… --legenda "…"` e `jarvis-instagram jogos`. Ele só publica quando
+  você pede ou com a rotina ligada.
+- Mesas novas no 🏢 Escritório: ChatGPT e Instagram.
+
+Atualizar: `cd ~/jarvis/container && git pull && docker compose build && docker compose --profile web --profile
+telegram up -d --force-recreate jarvisweb telegram` (o `docker compose` recria o painel com a porta 8092 nova).
+
 ## Jarvis 1.66: Estrategista do canal (YouTube)
 
 - Agente novo, com sessão e memória próprias: planeja com você o canal novo do YouTube, uma etapa por vez

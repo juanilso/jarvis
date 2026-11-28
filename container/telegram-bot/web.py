@@ -33,6 +33,8 @@ import vigia_whatsapp  # noqa: E402
 vigia_whatsapp.iniciar()  # testa a corrente do atendimento de 5 em 5 min, conserta e avisa no Telegram
 import vigia_servidores  # noqa: E402
 vigia_servidores.iniciar()  # agente de servidores: saúde dos servidores e sites, avisa quando muda
+import instagram  # noqa: E402
+instagram.iniciar()  # servidor público mínimo (só mídia com link que vence) + renovação do token do Instagram
 import linhas  # noqa: E402
 if linhas.ativa(2):  # segundo WhatsApp: vigia próprio (grava o webhook direto no WAHA2 e confere a conexão)
     linhas.modulos(2)[1].iniciar()
@@ -466,6 +468,135 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(dados)
 
+    def _senha_ok(self, dados):
+        return bool(SENHA and hmac.compare_digest(str(dados.get("senha") or ""), SENHA))
+
+    def _chatgpt_post(self, acao, dados):
+        import chatgpt
+        import chaves
+        if acao == "config":
+            atual = chatgpt.config()
+            try:
+                url_nova = chatgpt.validar_url(dados["url"]) if "url" in dados else None
+            except ValueError as e:
+                return self._json({"erro": str(e)}, 400)
+            muda_url = url_nova is not None and (url_nova if url_nova != chatgpt.URL_PADRAO else "") != atual["url"]
+            chave = str(dados.get("chave") or "").strip()
+            if (muda_url or chave) and not self._senha_ok(dados):  # endereço e chave: pede a senha do painel de novo
+                return self._json({"erro": "senha do painel incorreta (precisa para trocar endereço ou chave)"}, 403)
+            try:
+                _, mudou = chatgpt.salvar_config(dados)
+                if mudou and not chave:  # endereço novo sem chave junto: a chave antiga não segue para outro servidor
+                    chaves.remover(chatgpt.ENV_CHAVE)
+                if chave:
+                    chaves.definir(chatgpt.ENV_CHAVE, chave)
+            except ValueError as e:
+                return self._json({"erro": str(e)}, 400)
+            if mudou or chave:
+                try:
+                    rotinas.avisar_telegram("🎨 ChatGPT alterado pelo painel: " + ", ".join(
+                        x for x in (f"endereço → {chatgpt.base()}" if mudou else "",
+                                    f"chave nova (final {chave[-4:]})" if chave else
+                                    ("chave apagada (cole de novo)" if mudou else "")) if x))
+                except Exception:  # noqa: BLE001
+                    pass
+            return self._json({"ok": True, "config": chatgpt.publico()})
+        if acao == "testar":
+            return self._json(chatgpt.testar())
+        if acao == "falar":
+            t = str(dados.get("texto") or "").strip()[:4000]
+            if not t:
+                return self._json({"ok": False, "erro": "escreva o pedido"}, 400)
+            ok = chatgpt.em_segundo_plano(t, "painel")
+            return self._json({"ok": ok, "erro": None if ok else "ele ainda está terminando o pedido anterior"})
+        it = chatgpt.item(str(dados.get("id") or ""))
+        if not it:
+            return self._json({"ok": False, "erro": "item não encontrado"}, 404)
+        if acao == "apagar":
+            chatgpt.apagar(it["id"])
+            return self._json({"ok": True})
+        if acao == "telegram":
+            ok = (rotinas.avisar_telegram_video if it["tipo"] == "video" else rotinas.avisar_telegram_foto)(
+                it["arquivo"], "🎨 " + it["prompt"][:900])
+            return self._json({"ok": bool(ok), "erro": None if ok else "não consegui mandar (Telegram configurado?)"})
+        if acao == "animar":
+            if it["tipo"] != "imagem":
+                return self._json({"ok": False, "erro": "só dá para animar imagem"}, 400)
+            if chatgpt.ocupado():
+                return self._json({"ok": False, "erro": "o ChatGPT está ocupado; tente em instantes"})
+            fmt = "horizontal" if dados.get("formato") == "horizontal" else "vertical"
+
+            def rodar_animar():
+                chatgpt._ocupado.update(ate=time.time() + 600, acao="animando a imagem")
+                try:
+                    chatgpt.animar(it["arquivo"], fmt, int(dados.get("segundos") or 8), "painel", it["prompt"])
+                except Exception as e:  # noqa: BLE001
+                    chatgpt._anotar("chatgpt", f"⚠ não consegui animar: {str(e)[:200]}", "painel")
+                finally:
+                    chatgpt._ocupado.update(ate=0, acao="")
+            threading.Thread(target=rodar_animar, daemon=True).start()
+            return self._json({"ok": True})
+        return self._json({"erro": "ação desconhecida"}, 404)
+
+    def _instagram_post(self, acao, dados):
+        if acao in ("conectar", "desconectar") and not self._senha_ok(dados):
+            return self._json({"erro": "senha do painel incorreta"}, 403)
+        try:
+            if acao == "conectar":
+                r = instagram.conectar(dados.get("token"))
+                try:
+                    rotinas.avisar_telegram(f"📸 Instagram conectado pelo painel: @{r['usuario']} ({r['tipo_conta']})")
+                except Exception:  # noqa: BLE001
+                    pass
+                return self._json({"ok": True, **r})
+            if acao == "desconectar":
+                instagram.desconectar()
+                return self._json({"ok": True, **instagram.publico()})
+            if acao == "config":
+                return self._json({"ok": True, **instagram.salvar_config(dados)})
+            if acao == "testar_publico":
+                return self._json(instagram.testar_publico())
+            if acao == "limite":
+                return self._json({"ok": True, **instagram.limite()})
+        except (ValueError, instagram.Erro) as e:
+            return self._json({"ok": False, "erro": str(e)[:300]}, 400)
+        if acao in ("publicar", "jogos"):
+            if instagram.ocupado():
+                return self._json({"ok": False, "erro": "já estou publicando outra coisa; espere terminar"})
+            arquivos = []
+            if acao == "publicar":
+                import chatgpt
+                for gid in (dados.get("ids") or [])[:10]:
+                    it = chatgpt.item(str(gid))
+                    if it:
+                        arquivos.append(it["arquivo"])
+                if not arquivos:
+                    return self._json({"ok": False, "erro": "escolha o que publicar"}, 400)
+            legenda = str(dados.get("legenda") or "")[:2200]
+
+            def rodar_pub():
+                try:
+                    if acao == "jogos":
+                        r = instagram.publicar_jogos(forcar=True)
+                    else:
+                        reg = instagram.publicar(arquivos, legenda, ia=dados.get("ia", True) is not False)
+                        r = f"✅ publicado: {reg.get('link') or reg['id']}"
+                except Exception as e:  # noqa: BLE001
+                    r = f"❌ {str(e)[:250]}"
+                with instagram._trava:
+                    c = instagram._ler()
+                    c["historico"] = (c["historico"] + [{"quando": time.strftime("%Y-%m-%d %H:%M"), "aviso": r}])[-100:] \
+                        if r.startswith("❌") or acao == "jogos" else c["historico"]
+                    instagram._gravar(c)
+                try:
+                    rotinas.avisar_telegram(f"📸 Instagram: {r}")
+                except Exception:  # noqa: BLE001
+                    pass
+            instagram._ocupado.update(ate=time.time() + 60, acao="preparando")
+            threading.Thread(target=rodar_pub, daemon=True).start()
+            return self._json({"ok": True})
+        return self._json({"erro": "ação desconhecida"}, 404)
+
     # -- rotas
     def _linha(self, url):
         return urllib.parse.parse_qs(url.query).get("linha", ["1"])[0]
@@ -767,6 +898,26 @@ class Handler(BaseHTTPRequestHandler):
                                                      "relatorio", "proposta", "rodando")})
         if url.path == "/api/whatsapp/faq":
             return self._json({"texto": atendimento.ler_faq(), "caminho": atendimento.FAQ})
+        if url.path == "/api/chatgpt":  # agente ChatGPT: configuração (sem a chave), conversa e galeria
+            import chatgpt
+            return self._json({"config": chatgpt.publico(), "historico": chatgpt.historico(),
+                               "galeria": [{k: i.get(k) for k in ("id", "tipo", "quando", "prompt", "de", "formato", "origem")}
+                                           for i in chatgpt.galeria(60)]})
+        if url.path == "/api/chatgpt/modelos":
+            import chatgpt
+            try:
+                return self._json({"ok": True, **chatgpt.modelos()})
+            except Exception as e:  # noqa: BLE001
+                return self._json({"ok": False, "erro": str(e)[:300]})
+        if url.path == "/api/chatgpt/arquivo":  # imagem/vídeo da galeria
+            import chatgpt
+            it = chatgpt.item(urllib.parse.parse_qs(url.query).get("id", [""])[0])
+            if not it:
+                return self._json({"erro": "não encontrado"}, 404)
+            with open(it["arquivo"], "rb") as f:
+                return self._bytes(f.read(), "video/mp4" if it["tipo"] == "video" else "image/png", "private, max-age=86400")
+        if url.path == "/api/instagram":
+            return self._json(instagram.publico())
         if url.path == "/api/estrategista":  # conversa + plano/checklist/decisões do canal do YouTube
             import estrategista
             return self._json({"historico": estrategista.historico(), "arquivos": estrategista.arquivos(),
@@ -1165,6 +1316,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": False, "erro": str(e)[:300]}, 400)
             return self._json({"erro": "ação desconhecida"}, 404)
         dados = json.loads(self._corpo() or b"{}")
+        if url.path.startswith("/api/chatgpt/"):
+            return self._chatgpt_post(url.path.rsplit("/", 1)[1], dados)
+        if url.path.startswith("/api/instagram/"):
+            return self._instagram_post(url.path.rsplit("/", 1)[1], dados)
         if url.path == "/api/estrategista/falar":
             import estrategista
             t_e = str(dados.get("texto") or "").strip()[:4000]

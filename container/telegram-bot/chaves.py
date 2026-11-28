@@ -25,6 +25,7 @@ _original = {}  # valor do .env antes do painel (para "voltar ao .env")
 # env: (nome, grupo, onde gerar)
 CATALOGO = {
     "GEMINI_API_KEY": ("Google Gemini (ajudante, vídeos com IA, arte do banner)", "IAs", "aistudio.google.com/apikey"),
+    "OPENAI_API_KEY": ("ChatGPT / gateway OpenAI (imagem, vídeo e texto)", "IAs", "platform.openai.com/api-keys ou o painel do seu gateway"),
     "DEEPSEEK_API_KEY": ("DeepSeek", "IAs", "platform.deepseek.com/api_keys"),
     "OLLAMA_API_KEY": ("Ollama Cloud", "IAs", "ollama.com/settings/keys"),
     "GROQ_API_KEY": ("Groq", "IAs", "console.groq.com/keys"),
@@ -37,7 +38,7 @@ CATALOGO = {
 }
 TESTE_PROVEDOR = {"GEMINI_API_KEY": "gemini", "DEEPSEEK_API_KEY": "deepseek", "OLLAMA_API_KEY": "ollama",
                   "GROQ_API_KEY": "groq", "OPENROUTER_API_KEY": "openrouter", "MISTRAL_API_KEY": "mistral",
-                  "XAI_API_KEY": "grok", "NVIDIA_API_KEY": "nvidia", "CLOUDFLARE_API_TOKEN": "cloudflare"}
+                  "XAI_API_KEY": "grok", "OPENAI_API_KEY": "chatgpt", "NVIDIA_API_KEY": "nvidia", "CLOUDFLARE_API_TOKEN": "cloudflare"}
 
 
 def _ler():
@@ -140,6 +141,9 @@ def remover(env, voltar_env=False):
 
 def testar(env):
     aplicar()
+    if env == "OPENAI_API_KEY":  # testa no endereço do gateway configurado no 🎨 ChatGPT
+        import chatgpt
+        return chatgpt.testar()
     nome = TESTE_PROVEDOR.get(env)
     if not nome:
         return {"ok": False, "texto": "esta chave não tem teste automático"}

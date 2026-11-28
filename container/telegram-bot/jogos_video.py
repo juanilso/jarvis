@@ -236,13 +236,13 @@ def fundo_video(dia, destaque, pasta, cfg, info, formato="vertical"):
     if os.path.exists(cache) and os.path.getsize(cache) > 10000:
         info.setdefault("video_fundo", "vídeo de IA do dia (já gerado)")
         return cache
+    provedor = cfg.get("video_provedor") or "gemini"
     limite = float(cfg.get("video_limite") or 0)
-    custo = CUSTO_SEG * SEG_IA
-    if limite and gasto_mes(pasta) + custo > limite:
+    custo = 0.0 if provedor == "chatgpt" else CUSTO_SEG * SEG_IA  # ChatGPT: plano ilimitado do dono, não conta
+    if limite and custo and gasto_mes(pasta) + custo > limite:
         info["aviso_video"] = f"limite de US$ {limite:.0f}/mês do vídeo com IA atingido; saiu o vídeo animado"
         return None
-    provedor = cfg.get("video_provedor") or "gemini"
-    imagem = _quadro_inicial(dia, cfg, pasta, formato) if provedor == "gemini" else None
+    imagem = _quadro_inicial(dia, cfg, pasta, formato) if provedor in ("gemini", "chatgpt") else None
     texto = pedido_video()
     if cfg.get("roteiro_claude"):
         try:
@@ -259,7 +259,13 @@ def fundo_video(dia, destaque, pasta, cfg, info, formato="vertical"):
             texto = texto.replace("Vertical 9:16", "Horizontal 16:9")
     prop = "16:9" if formato == "horizontal" else "9:16"
     try:
-        if provedor == "gateway":
+        if provedor == "chatgpt":
+            import chatgpt
+            quadro = None
+            if imagem:
+                quadro = os.path.join(pasta, f"{dia.isoformat()}-arte-{formato}-720.png")
+            mp4, _de = chatgpt.video_bytes(texto, formato, None, quadro)
+        elif provedor == "gateway":
             mp4 = gateway_video(texto, prop, cfg.get("video_modelo_gateway") or os.environ.get("JARVIS_VIDEO_GATEWAY_MODELO", ""))
         else:
             mp4 = omni(texto, imagem, pasta, prop)
@@ -268,7 +274,9 @@ def fundo_video(dia, destaque, pasta, cfg, info, formato="vertical"):
         return None
     _somar_gasto(pasta, custo)
     open(cache, "wb").write(mp4)
-    info["video_fundo"] = (f"gateway ({cfg.get('video_modelo_gateway')})" if provedor == "gateway" else f"Gemini ({MODELO})") \
+    info["video_fundo"] = (f"gateway ({cfg.get('video_modelo_gateway')})" if provedor == "gateway" else
+                           f"ChatGPT ({__import__('chatgpt').config().get('modelo_video')})" if provedor == "chatgpt"
+                           else f"Gemini ({MODELO})") \
         + (" · roteiro do Claude" if info.get("video_roteiro") == "Claude" else "")
     return cache
 

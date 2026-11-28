@@ -52,6 +52,9 @@ PROVEDORES = {
     "ollama": ("OLLAMA_API_KEY", "https://ollama.com/v1",
                [r"^gpt-oss:120b", r"^(qwen3|deepseek|kimi|glm)", r"^gpt-oss", r"^gemma"],
                300, "Ollama Cloud: limites conforme o plano da sua conta em ollama.com"),
+    "chatgpt": ("OPENAI_API_KEY", "{JARVIS_CHATGPT_URL}",
+                [r"^gpt-5(\.\d+)?-mini", r"^gpt-5(\.\d+)?$", r"^gpt-4\.1-mini", r"^gpt"],
+                1000, "ChatGPT pela sua chave/gateway (configurado em 🧠 Cérebro › 🎨 ChatGPT)"),
     "groq": ("GROQ_API_KEY", "https://api.groq.com/openai/v1",
              [r"llama-3\.3-70b", r"llama.*70b", r"qwen", r"llama"], 300, "plano grátis com limite por minuto"),
 }
@@ -156,6 +159,8 @@ def _chaves():
     try:  # chaves trocadas pelo painel (🔑 Chaves) valem por cima do .env, na hora
         import chaves
         chaves.aplicar()
+        import chatgpt  # endereço do gateway do ChatGPT (configurado no painel)
+        os.environ["JARVIS_CHATGPT_URL"] = chatgpt.base()
     except Exception:  # noqa: BLE001
         pass
 
@@ -180,7 +185,9 @@ def disponivel(nome):
 
 def configurados():
     _chaves()
-    ordem = [n.strip() for n in os.environ.get("JARVIS_AJUDANTES", "gemini,groq,nvidia,cloudflare,deepseek,ollama,openrouter,mistral,grok").split(",") if n.strip()]
+    ordem = [n.strip() for n in os.environ.get("JARVIS_AJUDANTES", "chatgpt,gemini,groq,nvidia,cloudflare,deepseek,ollama,openrouter,mistral,grok").split(",") if n.strip()]
+    if "chatgpt" not in ordem:  # lista antiga do .env (sem o ChatGPT): ele entra na frente (plano do dono é ilimitado)
+        ordem.insert(0, "chatgpt")
     return [n for n in ordem if n in PROVEDORES and os.environ.get(PROVEDORES[n][0])]
 
 
