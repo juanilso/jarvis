@@ -2,10 +2,12 @@
 # Também tem o navegador do cofre (Playwright/Chromium) para entrar nos portais sem entregar a senha ao agente.
 FROM node:20-bookworm-slim
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
-RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-pip ca-certificates tzdata openssl \
- && npm install -g @bitwarden/cli && npm cache clean --force \
- && pip3 install --no-cache-dir --break-system-packages playwright \
- && python3 -m playwright install --with-deps chromium \
+RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-pip ca-certificates tzdata openssl libatomic1 \
+ && rm -rf /var/lib/apt/lists/*
+RUN npm install -g @bitwarden/cli && npm cache clean --force
+# navegador do cofre (portais): o "driver" do Playwright precisa da libatomic1 (instalada acima)
+RUN pip3 install --no-cache-dir --break-system-packages "playwright>=1.48,<2" \
+ && apt-get update && python3 -m playwright install --with-deps chromium \
  && rm -rf /var/lib/apt/lists/*
 ENV TZ=America/Sao_Paulo PYTHONUNBUFFERED=1
 COPY broker.py portais.py /opt/cofre/

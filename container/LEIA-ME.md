@@ -111,6 +111,11 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.65.1: build do cofre
+
+A imagem do cofre falhava ao instalar o navegador (`libatomic.so.1` faltando). Corrigido; o build agora é em etapas
+(se algo falhar, não refaz tudo). `docker compose --profile cofre build cofre && docker compose --profile cofre up -d cofre`
+
 ## Jarvis 1.65: o painel vira app no celular
 
 - No celular (Chrome no Android; Safari no iPhone), abra o painel pelo Tailscale e escolha **Instalar app** /
