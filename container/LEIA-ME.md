@@ -111,6 +111,17 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.63: agente de servidores (saúde, alertas e investigação)
+
+- Mesa nova no 🏢 Escritório: **Servidores**. A cada 15 min confere, só lendo (passa até na regra de produção):
+  disco, memória, carga por núcleo, serviços com falha, contêineres parados/unhealthy de cada servidor do
+  `jarvis-servidor`, a própria VPS do Jarvis e os sites que você cadastrar (fora do ar, lentidão, SSL vencendo).
+- Avisa no Telegram e no WhatsApp só quando muda (problema novo, resolvido, ou o mesmo há mais de 6 h) e manda um
+  resumo diário (08:00, ajustável).
+- 🧠 Cérebro › 🛠 Servidores e sites (atalho `/#servidores`): resultado, "Verificar agora", sites, limites, ignorados.
+- "Jarvis, investiga o problema do <servidor>": ele lê logs e explica; em homologação corrige com backup; em produção
+  te entrega os comandos. Também: `jarvis-servidor saude [srv]`.
+
 ## Jarvis 1.62: Reginaldo pesquisa, anota e mostra tudo no painel
 
 - **Pesquisa**: mande uma foto (ex.: um tênis) e peça "onde vende e quanto custa?" ou faça uma pergunta. Ele vê a foto

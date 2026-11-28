@@ -31,6 +31,8 @@ import atend_config  # noqa: E402
 atendimento.iniciar_fila()  # mensagens que o robô inicia saem por uma fila protegida
 import vigia_whatsapp  # noqa: E402
 vigia_whatsapp.iniciar()  # testa a corrente do atendimento de 5 em 5 min, conserta e avisa no Telegram
+import vigia_servidores  # noqa: E402
+vigia_servidores.iniciar()  # agente de servidores: saúde dos servidores e sites, avisa quando muda
 import linhas  # noqa: E402
 if linhas.ativa(2):  # segundo WhatsApp: vigia próprio (grava o webhook direto no WAHA2 e confere a conexão)
     linhas.modulos(2)[1].iniciar()
@@ -700,6 +702,14 @@ class Handler(BaseHTTPRequestHandler):
                                                      "relatorio", "proposta", "rodando")})
         if url.path == "/api/whatsapp/faq":
             return self._json({"texto": atendimento.ler_faq(), "caminho": atendimento.FAQ})
+        if url.path == "/api/servidores":  # agente de servidores: configuração + último resultado
+            import servidores as srv_mod
+            try:
+                lista_s = srv_mod.listar()
+            except Exception:  # noqa: BLE001
+                lista_s = []
+            return self._json({"config": vigia_servidores.config(), "servidores": lista_s,
+                               "alvos": vigia_servidores._estado().get("alvos", {}), "rodando": vigia_servidores.STATUS["rodando"]})
         if url.path == "/api/pessoal/notas":  # anotações e pesquisas do Reginaldo
             import pessoal
             q = urllib.parse.parse_qs(url.query)
@@ -1071,6 +1081,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": False, "erro": str(e)[:300]}, 400)
             return self._json({"erro": "ação desconhecida"}, 404)
         dados = json.loads(self._corpo() or b"{}")
+        if url.path == "/api/servidores/config":
+            return self._json({"ok": True, "config": vigia_servidores.salvar(dados)})
+        if url.path == "/api/servidores/verificar":
+            if vigia_servidores.STATUS["rodando"]:
+                return self._json({"ok": False, "erro": "já estou verificando"}, 409)
+            threading.Thread(target=vigia_servidores.rodada, daemon=True).start()
+            return self._json({"ok": True})
         if url.path.startswith("/api/pessoal/"):
             import pessoal
             a_p = url.path.rsplit("/", 1)[1]

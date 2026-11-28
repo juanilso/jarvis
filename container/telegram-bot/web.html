@@ -151,6 +151,11 @@ textarea{flex:1;resize:none;padding:10px;height:46px;max-height:140px}
 #mvoz label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--m)}#mvoz label.mvC{flex-direction:row;align-items:center;gap:8px;color:var(--t)}
 #mvoz select{min-height:38px}#mvoz .lin{display:flex;gap:8px;flex-wrap:wrap}
 .mvF{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;border:1px solid var(--ln);border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:13.5px}
+#msrv .caixa{width:min(680px,100%);background:#06111b;border:1px solid var(--ln2);border-radius:12px;padding:18px 22px;position:relative;display:flex;flex-direction:column;gap:10px}
+#msrv h2{font:500 15px var(--mono);letter-spacing:.2em;color:var(--c2);margin:0}#msrv .fechar{position:absolute;right:12px;top:10px}
+#msrv label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--m)}#msrv label.mvC{flex-direction:row;align-items:center;gap:8px;color:var(--t)}
+#msrv select{min-height:38px}#msrv .lin{display:flex;gap:8px;flex-wrap:wrap}
+.mvF{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;border:1px solid var(--ln);border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:13.5px}
 #mpes .caixa{width:min(680px,100%);background:#06111b;border:1px solid var(--ln2);border-radius:12px;padding:18px 22px;position:relative;display:flex;flex-direction:column;gap:10px}
 #mpes h2{font:500 15px var(--mono);letter-spacing:.2em;color:var(--c2);margin:0}#mpes .fechar{position:absolute;right:12px;top:10px}
 #mpes label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--m)}#mpes label.mvC{flex-direction:row;align-items:center;gap:8px;color:var(--t)}
@@ -158,6 +163,9 @@ textarea{flex:1;resize:none;padding:10px;height:46px;max-height:140px}
 .mvF{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;border:1px solid var(--ln);border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:13.5px}
 #mpes .itens div{display:flex;gap:8px;align-items:center;padding:4px 0;border-bottom:1px dashed var(--ln);font-size:13.5px}
 #mpes .itens div.feito{opacity:.5;text-decoration:line-through}#mpes textarea{min-height:240px;font:13px/1.5 var(--mono)}
+#msrv .alvo{border:1px solid var(--ln);border-radius:10px;padding:9px 12px;margin-bottom:7px;font-size:13.5px}
+#msrv .alvo.ruim{border-color:rgba(251,113,133,.55)}#msrv .alvo .meta{color:var(--m);font-size:12px}
+#msrv .alvo .prob{color:#fda4af;font-size:13px;margin-top:4px}#msrv .grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
 #mpes .nota{border:1px solid var(--ln);border-radius:10px;padding:10px 12px;margin-bottom:8px;font-size:13.5px}
 #mpes .nota b{font-size:14px}#mpes .nota .meta{color:var(--m);font-size:12px;margin:2px 0 6px}
 #mpes .nota .txt{white-space:pre-wrap;max-height:9.5em;overflow:hidden;cursor:pointer}#mpes .nota .txt.aberta{max-height:none}
@@ -165,8 +173,8 @@ textarea{flex:1;resize:none;padding:10px;height:46px;max-height:140px}
 #mpes .nota a{color:var(--c2);word-break:break-all}#mpes .nota .tg{display:inline-block;font:11px var(--mono);border:1px solid var(--ln);border-radius:10px;padding:0 7px;margin-right:4px}
 #mpes .pend{border:1px solid rgba(251,191,36,.45);border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:13px;white-space:pre-wrap}
 .mvF small{grid-column:1/-1;color:var(--m);font-size:12px}.mvF.ok{border-color:rgba(52,211,153,.5)}.mvF.ok small{color:#86efac}
-#mpes,#mvoz,#chaves,#gestao,#kb,#guia,#cerebro,#filmes{position:fixed;inset:0;background:rgba(2,6,10,.72);display:none;align-items:flex-start;justify-content:center;z-index:20;overflow:auto;padding:30px 12px}
-#mpes.aberto,#mvoz.aberto,#chaves.aberto,#gestao.aberto,#kb.aberto,#guia.aberto,#cerebro.aberto,#filmes.aberto{display:flex}
+#msrv,#mpes,#mvoz,#chaves,#gestao,#kb,#guia,#cerebro,#filmes{position:fixed;inset:0;background:rgba(2,6,10,.72);display:none;align-items:flex-start;justify-content:center;z-index:20;overflow:auto;padding:30px 12px}
+#msrv.aberto,#mpes.aberto,#mvoz.aberto,#chaves.aberto,#gestao.aberto,#kb.aberto,#guia.aberto,#cerebro.aberto,#filmes.aberto{display:flex}
 #kb .caixa{width:min(980px,100%);background:#06111b;border:1px solid var(--ln2);border-radius:12px;padding:18px;position:relative}
 #kb .caixa>h2,#kb .caixa>h3{font:500 15px var(--mono);letter-spacing:.2em;color:var(--c2);margin:0 0 12px}#kb .caixa>h3{font-size:11px;color:var(--c);margin:14px 0 6px}
 #kb .lin{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#kb input[type=text]{flex:1;min-width:160px;padding:8px 10px;font:inherit;color:var(--t);background:#081420;border:1px solid var(--ln);border-radius:6px}
@@ -542,6 +550,30 @@ main{grid-template-columns:260px minmax(0,1fr) 290px}
   <div class="waDica" id="fmStatus"></div>
   <div id="fmVideos" class="lin"></div>
 </div></div>
+<div id="msrv"><div class="caixa">
+  <button class="fechar" id="msFechar" title="Fechar">✕</button>
+  <h2>🛠 SERVIDORES E SITES</h2>
+  <p class="waDica">O agente de servidores confere sozinho, só lendo: disco, memória, carga, serviços e contêineres com
+    falha, sites fora do ar e certificado SSL vencendo. Quando algo muda, te avisa no Telegram e no WhatsApp.
+    Para investigar: “Jarvis, investiga o problema do &lt;servidor&gt;”. Em produção ele só lê e te passa os comandos.</p>
+  <div class="lin"><button id="msVerificar">🔄 Verificar agora</button><span id="msInfo" class="waDica"></span></div>
+  <div id="msAlvos"></div>
+  <div class="chG">SERVIDORES CADASTRADOS</div><div id="msLista" class="waDica"></div>
+  <div class="waDica">Para cadastrar (com senha ou chave), na VPS: <code>./servidores-configurar.sh</code></div>
+  <div class="chG">SITES PARA VIGIAR</div>
+  <label>Um por linha: endereço e nome (opcional)<textarea id="msSites" style="min-height:80px" placeholder="https://minhaloja.com.br Loja"></textarea></label>
+  <div class="chG">QUANDO AVISAR</div>
+  <div class="grade">
+    <label>Disco acima de (%)<input id="msDisco" type="number" min="50" max="99"></label>
+    <label>Memória acima de (%)<input id="msMem" type="number" min="50" max="99"></label>
+    <label>Carga por núcleo acima de<input id="msCarga" type="number" step="0.1" min="0.5" max="20"></label>
+    <label>SSL vencendo em (dias)<input id="msCert" type="number" min="1" max="90"></label>
+    <label>Verificar a cada (min)<input id="msInt" type="number" min="5" max="1440"></label>
+    <label>Resumo diário às<input id="msHora" type="time"></label></div>
+  <label>Ignorar (serviços ou contêineres que podem ficar parados, separados por vírgula)<input id="msIgn"></label>
+  <label class="mvC"><input type="checkbox" id="msLigado"> Vigia ligado</label>
+  <div class="lin"><button id="msSalvar">💾 Salvar</button><span id="msMsg" class="waDica"></span></div>
+</div></div>
 <div id="mpes"><div class="caixa">
   <button class="fechar" id="mpFechar" title="Fechar">✕</button>
   <h2>🧑‍💼 REGINALDO · ASSISTENTE PESSOAL</h2>
@@ -643,6 +675,7 @@ main{grid-template-columns:260px minmax(0,1fr) 290px}
   <h2>🧠 CÉREBRO DO JARVIS</h2>
   <button id="cbChaves" style="align-self:flex-start">🔑 Chaves e conexões (trocar, testar, remover)</button>
   <button id="btnMaos" style="align-self:flex-start">🎧 Mãos livres e reconhecimento da minha voz</button>
+  <button id="btnSrv" style="align-self:flex-start">🛠 Servidores e sites (saúde, alertas)</button>
   <button id="btnPessoal" style="align-self:flex-start">🧑‍💼 Reginaldo, assistente pessoal (voz, cofre, agenda, lista, roteiros)</button>
   <p class="waDica">O Jarvis planeja cada demanda e escolhe o modelo e o esforço de cada agente. Aqui você define os limites.</p>
   <label>Modelo do Jarvis (orquestrador)<select id="cbModelo"><option value="opus">Opus 5.5 (recomendado)</option><option value="sonnet">Sonnet 5.5 (mais barato)</option><option value="haiku">Haiku 5.5 (só para testes)</option><option value="fable">Fable 5.2 (o mais forte, sempre)</option></select></label>
@@ -1594,6 +1627,37 @@ const MV=(()=>{
   $("mvTestar").onclick=()=>gravar($("mvTestar"),"teste");
   $("btnMaos").onclick=()=>{$("cerebro").classList.remove("aberto");$("mvoz").classList.add("aberto");MAOS.pausar(true);$("mvTesteR").textContent="";carregar()};
   $("mvFechar").onclick=()=>{if(gr){gr.r.parar();gr=null}$("mvoz").classList.remove("aberto");MAOS.pausar(false)};
+})();
+
+/* ---------- 🛠 servidores e sites ---------- */
+(()=>{
+  async function carregar(){let d={};try{d=await (await fetch("/api/servidores")).json()}catch(e){}
+    const c=d.config||{},al=d.alvos||{};
+    $("msInfo").textContent=d.rodando?"⏳ verificando…":"";
+    const nomes=Object.keys(al);
+    $("msAlvos").innerHTML=nomes.length?nomes.map(n=>{const r=al[n],m=r.metricas||{};
+      const disco=Math.max(...(m.discos||[]).map(x=>x.uso),-1);
+      const det=r.tipo==="site"?`HTTP ${m.http??"?"} · ${m.tempo_ms??"?"} ms${m.cert_dias!=null?` · SSL ${m.cert_dias} dias`:""}`:
+        [disco>=0?`disco ${disco}%`:"",m.memoria!=null?`memória ${m.memoria}%`:"",m.carga!=null?`carga ${m.carga}`:"",m.containers?`${m.containers} contêineres`:"",m.ligado_dias!=null?`ligado há ${m.ligado_dias} dias`:""].filter(Boolean).join(" · ");
+      return `<div class="alvo ${r.ok?"":"ruim"}"><b>${r.ok?"✅":"⚠️"} ${esc(n)}</b>${r.ambiente?` <span class="meta">(${esc(r.ambiente)})</span>`:""}
+        <div class="meta">${esc(det)} · ${new Date(r.quando*1000).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}</div>
+        ${(r.problemas||[]).map(p=>`<div class="prob">• ${esc(p)}</div>`).join("")}</div>`}).join(""):'<div class="waDica">Nenhuma verificação ainda: toque em “Verificar agora”.</div>';
+    $("msLista").innerHTML=(d.servidores||[]).length?(d.servidores||[]).map(s=>`• <b>${esc(s.nome)}</b> — ${esc(s.usuario)}@${esc(s.host)} (${esc(s.ambiente)})`).join("<br>"):"Nenhum servidor cadastrado.";
+    $("msSites").value=(c.sites||[]).map(s=>s.url+(s.nome?" "+s.nome:"")).join("\n");
+    $("msDisco").value=c.disco;$("msMem").value=c.memoria;$("msCarga").value=c.carga;$("msCert").value=c.cert_dias;$("msInt").value=c.intervalo_min;
+    $("msHora").value=c.resumo_hora||"";$("msIgn").value=(c.ignorar||[]).join(", ");$("msLigado").checked=c.ligado!==false;
+    if(d.rodando)setTimeout(carregar,3000)}
+  $("msVerificar").onclick=async()=>{const r=await (await fetch("/api/servidores/verificar",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})).json().catch(()=>({}));
+    $("msInfo").textContent=r.ok?"⏳ verificando…":(r.erro||"");setTimeout(carregar,2500)};
+  $("msSalvar").onclick=async()=>{const corpo={ligado:$("msLigado").checked,disco:+$("msDisco").value,memoria:+$("msMem").value,carga:+$("msCarga").value,
+      cert_dias:+$("msCert").value,intervalo_min:+$("msInt").value,resumo_hora:$("msHora").value,
+      ignorar:$("msIgn").value.split(",").map(x=>x.trim()).filter(Boolean),
+      sites:$("msSites").value.split("\n").map(l=>l.trim()).filter(Boolean).map(l=>{const [u,...n]=l.split(/\s+/);return{url:u,nome:n.join(" ")}})};
+    const r=await (await fetch("/api/servidores/config",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(corpo)})).json().catch(()=>({}));
+    $("msMsg").textContent=r.ok?"✓ salvo":"⚠ "+(r.erro||"falhou");carregar()};
+  $("btnSrv").onclick=()=>{$("cerebro").classList.remove("aberto");$("msrv").classList.add("aberto");carregar()};
+  $("msFechar").onclick=()=>$("msrv").classList.remove("aberto");
+  if(location.hash==="#servidores")setTimeout(()=>$("btnSrv").click(),400);
 })();
 
 /* ---------- 👤 assistente pessoal ---------- */

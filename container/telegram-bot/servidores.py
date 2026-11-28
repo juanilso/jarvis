@@ -500,7 +500,10 @@ def texto(arg=""):
     return "\n".join(linhas)
 
 
-REGRA = """SERVIDORES (homologação na hora): `jarvis-servidor` acessa os servidores cadastrados. Use para reproduzir o
+REGRA = """SERVIDORES (homologação na hora): `jarvis-servidor` acessa os servidores cadastrados. `jarvis-servidor saude [srv]`
+mostra a saúde (disco, memória, carga, serviços e contêineres com falha, sites e SSL); o agente de servidores roda isso
+sozinho e avisa o dono. Ao investigar um alerta: leia logs (journalctl, docker logs, tail) e explique a causa provável;
+em homologação corrija com backup; em PRODUÇÃO você só lê: entregue ao dono os comandos exatos para ele rodar. Use para reproduzir o
 problema, ler logs, consultar o banco, corrigir e validar no mesmo instante:
   jarvis-servidor listar                         jarvis-servidor ssh <srv> "tail -n 100 storage/logs/laravel.log"
   jarvis-servidor sql <srv> "SELECT … LIMIT 50"  jarvis-servidor baixar <srv> <caminho> [destino]
@@ -515,7 +518,7 @@ def main(argv=None):
     a = list(sys.argv[1:] if argv is None else argv)
     uso = __doc__.split("\n\n")[0] + "\n\nUso: jarvis-servidor listar | testar <srv> | ssh <srv> \"cmd\" | sql <srv> \"SQL\" (ou pela entrada) |\n" \
         "  baixar <srv> <remoto> [local] | enviar <srv> <local> <remoto> | restaurar-sql <srv> <backup.sql.gz> |\n" \
-        "  auditoria | chave | configurar"
+        "  saude [srv] | auditoria | chave | configurar"
     if not a or a[0] in ("-h", "--help", "ajuda"):
         print(uso)
         return 0
@@ -545,6 +548,12 @@ def main(argv=None):
             code, saida = restaurar_sql(a[1], a[2])
             print(saida or "restaurado")
             return code
+        elif acao == "saude":  # verificação de saúde (só leitura): disco, memória, carga, serviços, contêineres, sites
+            import vigia_servidores as vs
+            res = vs.verificar_tudo(a[1] if len(a) > 1 else None)
+            print(vs.resumo_texto(res))
+            if len(a) > 1:
+                print(json.dumps(res, ensure_ascii=False, indent=1)[:6000])
         elif acao == "auditoria":
             for r in auditoria(30):
                 print(json.dumps(r, ensure_ascii=False))
