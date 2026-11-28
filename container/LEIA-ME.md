@@ -111,6 +111,19 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.64: login em portais pelo cofre
+
+- Cadastre o portal no cofre (pasta **Portais**): usuário, senha, o endereço da página de login e, se tiver,
+  o código 2FA (campo "Autenticação TOTP" do Bitwarden). Opcional: campo personalizado `dominios` (outros domínios do portal).
+- O **navegador do cofre** (dentro do contêiner do cofre) entra sozinho, inclusive login em duas telas e 2FA, e
+  entrega ao agente só o texto da página e a lista de botões/campos. O agente nunca vê nem digita senha, não roda
+  JavaScript e só navega nos domínios do portal. O login fica salvo por portal.
+- Botão de pagar, transferir, PIX, excluir, finalizar compra… vira pedido de código ao dono ("ok 123456").
+- Arquivos baixados vão para a pasta do Reginaldo (`pessoal/downloads`). Captcha: o agente para e te chama.
+- Use nos roteiros: "entrar no Portal Fornecedor e baixar o relatório do mês".
+- Atualize o cofre: `docker compose --profile cofre build cofre && docker compose --profile cofre up -d cofre`
+  (a imagem ganhou o Chromium; o navegador só abre quando usado e fecha sozinho após 10 min).
+
 ## Jarvis 1.63: agente de servidores (saúde, alertas e investigação)
 
 - Mesa nova no 🏢 Escritório: **Servidores**. A cada 15 min confere, só lendo (passa até na regra de produção):

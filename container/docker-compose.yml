@@ -291,7 +291,7 @@ services:
     volumes:
       - cofre-broker:/segredos-cofre
     depends_on: [vaultwarden]
-    mem_limit: 384m
+    mem_limit: 1g   # o navegador do cofre (portais) só abre quando usado e fecha sozinho depois de 10 min
     restart: unless-stopped
 
 volumes:

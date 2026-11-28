@@ -3,6 +3,7 @@
 import argparse
 import json
 import sys
+import time
 
 sys.path.insert(0, "/opt/jarvis-bots")
 import pessoal as P  # noqa: E402
@@ -88,6 +89,33 @@ def main(argv=None):
     s.add_argument("--anexo", action="append", default=[])
     s.add_argument("--link", action="append", default=[])
     no.add_parser("apagar").add_argument("id")
+    # portais (navegador do cofre: login automático, o agente nunca vê a senha)
+    po = sub.add_parser("portal").add_subparsers(dest="acao", required=True)
+    s = po.add_parser("abrir")
+    s.add_argument("nome", help="nome do item no cofre (pasta Portais)")
+    s.add_argument("--url", help="página específica do portal")
+    for n in ("ver", "voltar", "fechar"):
+        po.add_parser(n).add_argument("sessao")
+    for n in ("clicar", "baixar", "marcar"):
+        s = po.add_parser(n)
+        s.add_argument("sessao")
+        s.add_argument("ref")
+    s = po.add_parser("digitar")
+    s.add_argument("sessao")
+    s.add_argument("ref")
+    s.add_argument("texto")
+    s.add_argument("--enter", action="store_true")
+    s = po.add_parser("selecionar")
+    s.add_argument("sessao")
+    s.add_argument("ref")
+    s.add_argument("opcao")
+    s = po.add_parser("ir")
+    s.add_argument("sessao")
+    s.add_argument("url")
+    s = po.add_parser("esperar")
+    s.add_argument("sessao")
+    s.add_argument("segundos", nargs="?", default="3")
+    po.add_parser("sessoes")
     # repassar ao Reginaldo (usado pelo Jarvis)
     s = sub.add_parser("reginaldo", help="repassa uma demanda pessoal ao Reginaldo (ele responde ao dono)")
     s.add_argument("pedido", nargs="+")
@@ -133,6 +161,48 @@ def main(argv=None):
             else:
                 mostrar(P.cofre("/email/preparar", para=a.para, assunto=a.assunto, corpo=a.corpo, cc=a.cc, conta=a.conta,
                                 responder_uid=a.responder))
+        elif a.area == "portal":
+            P._marcar("usando um portal")
+
+            def pagina(r):
+                if not isinstance(r, dict) or "elementos" not in r:
+                    return mostrar(r)
+                linhas_ = [f"[sessão {r['sessao']}] {r.get('titulo', '')} — {r['url']}"]
+                if r.get("login"):
+                    linhas_.append(f"login: {r['login']}")
+                linhas_.append(r["aviso"])
+                linhas_.append("TEXTO DA PÁGINA:\n" + r["texto"][:8000])
+                linhas_.append("ELEMENTOS (use a ref):")
+                for e in r["elementos"]:
+                    extra = (f" valor=“{e['valor']}”" if e.get("valor") else "") + (f" opções={e['opcoes'][:8]}" if e.get("opcoes") else "") \
+                        + (" [marcado]" if e.get("marcado") else "") + (f" → {e['link']}" if e.get("link") else "")
+                    linhas_.append(f"  {e['ref']}: {e['tag']}{'/' + e['tipo'] if e['tipo'] else ''} “{e['texto'] or e['rotulo']}”{extra}")
+                print("\n".join(linhas_))
+            if a.acao == "abrir":
+                pagina(P.cofre("/portal/abrir", portal=a.nome, url=a.url))
+            elif a.acao == "ver":
+                pagina(P.cofre("/portal/ver", sessao=a.sessao))
+            elif a.acao == "fechar":
+                mostrar(P.cofre("/portal/fechar", sessao=a.sessao))
+            elif a.acao == "sessoes":
+                mostrar(P.cofre("/portal/sessoes"))
+            else:
+                extra = {"ref": getattr(a, "ref", None), "url": getattr(a, "url", None),
+                         "texto": (getattr(a, "texto", None) or getattr(a, "opcao", None) or getattr(a, "segundos", None))}
+                if a.acao == "digitar" and a.enter:
+                    extra["texto"] = (extra["texto"] or "") + "\n"
+                r = P.cofre("/portal/acao", sessao=a.sessao, tipo=a.acao, **extra)
+                if isinstance(r, dict) and r.get("base64"):
+                    import base64
+                    import os
+                    pasta = os.path.join(P.DIR, "downloads")
+                    os.makedirs(pasta, exist_ok=True)
+                    destino = os.path.join(pasta, time.strftime("%Y%m%d-%H%M%S-") + os.path.basename(r["arquivo"]))
+                    with open(destino, "wb") as f:
+                        f.write(base64.b64decode(r["base64"]))
+                    print(f"baixado: {destino}")
+                else:
+                    pagina(r)
         elif a.area == "nota":
             def curta(n):
                 return {k: n[k] for k in ("id", "quando", "titulo", "tags", "quem")} | {

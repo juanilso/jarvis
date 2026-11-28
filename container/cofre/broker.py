@@ -257,7 +257,7 @@ def confirmar(codigo):
         p.pop(pid, None)
         _gravar(PEND, p)
     auditar("dono", "confirmou", f"{v['tipo']} {pid}")
-    fn = {"email_enviar": _email_enviar, "agenda_apagar": _agenda_apagar_ja}[v["tipo"]]
+    fn = {"email_enviar": _email_enviar, "agenda_apagar": _agenda_apagar_ja, "portal_clicar": _portal_clicar_ja}[v["tipo"]]
     return {"ok": True, "tipo": v["tipo"], "resultado": fn(v["agente"], v["dados"])}
 
 
@@ -568,6 +568,34 @@ def _agenda_apagar_ja(agente, d):
     return "🗓 Compromisso apagado."
 
 
+# ------------------------------------------------------------------ portais (navegador do cofre)
+def _portal_abrir(agente, d):
+    import portais
+    it = _achar(agente, d["portal"])
+    try:
+        return portais.abrir(agente, it, _campos(it), d.get("url"))
+    finally:
+        auditar(agente, "portal_abrir", it["name"])
+
+
+def _portal_acao(agente, d):
+    import portais
+
+    def pendente(s, ref, rotulo, url):
+        return criar_pendencia(agente, "portal_clicar", {"sessao": s["id"], "ref": ref, "rotulo": rotulo},
+                               f"🌐 Clicar em “{rotulo}” no portal {s['item']}\n{url}\n(ação sensível: pagamento, envio ou exclusão)")
+    r = portais.acao(d["sessao"], d["tipo"], d.get("ref"), d.get("texto"), d.get("url"), pendente_cb=pendente)
+    auditar(agente, "portal_" + d["tipo"], f"{d['sessao']} {d.get('ref') or d.get('url') or ''}")
+    return r
+
+
+def _portal_clicar_ja(agente, d):
+    import portais
+    r = portais.acao(d["sessao"], "clicar", d["ref"], confirmado=True)
+    auditar(agente, "portal_clicou_confirmado", f"{d['sessao']} {d['rotulo']}")
+    return f"🌐 Cliquei em “{d['rotulo']}”. Página agora: {r.get('titulo')} ({r.get('url')})"
+
+
 def estado():
     c = cfg()
     out = {"configurado": bool((c.get("bw") or {}).get("email")), "google": bool(_ler(GOOGLE, {}).get("refresh")),
@@ -658,6 +686,11 @@ ROTAS = {
     "/agenda/apagar": lambda a, d: agenda_apagar(a, d["id"]),
     "/google/iniciar": lambda a, d: google_iniciar(),
     "/google/codigo": lambda a, d: google_codigo(d.get("url")),
+    "/portal/abrir": _portal_abrir,
+    "/portal/acao": _portal_acao,
+    "/portal/ver": lambda a, d: __import__("portais").ver(d["sessao"]),
+    "/portal/fechar": lambda a, d: __import__("portais").fechar(d["sessao"]),
+    "/portal/sessoes": lambda a, d: __import__("portais").sessoes(),
     "/pendentes": lambda a, d: pendentes(),
     "/confirmar": lambda a, d: confirmar(d.get("codigo")),
     "/cancelar": lambda a, d: cancelar(d.get("codigo")),
@@ -698,6 +731,8 @@ class H(http.server.BaseHTTPRequestHandler):
         except (KeyError, ValueError, TypeError) as e:
             return self._resp(400, {"ok": False, "erro": f"pedido inválido: {e}"})
         except Exception as e:  # noqa: BLE001
+            if type(e).__name__ == "ErroPortal":
+                return self._resp(400, {"ok": False, "erro": str(e)})
             print("cofre: erro", type(e).__name__, e, flush=True)
             return self._resp(500, {"ok": False, "erro": f"{type(e).__name__}: {str(e)[:200]}"})
 
