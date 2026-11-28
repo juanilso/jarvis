@@ -111,6 +111,17 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.66: Estrategista do canal (YouTube)
+
+- Agente novo, com sessão e memória próprias: planeja com você o canal novo do YouTube, uma etapa por vez
+  (descoberta → nome e posicionamento → criação e configuração → linha editorial e calendário → lançamento → métricas).
+  Pesquisa as regras atuais do YouTube na web antes de afirmar, confere se o @ está livre e conhece o que o Jarvis já
+  produz (jogos do dia, filmes com TMDB, narração) e os limites (sem cortes de jogos/filmes).
+- 🧠 Cérebro › 📈 Estrategista do canal (atalho `/#estrategista`): conversa, **Passo a passo** (marque o que fez),
+  **Plano** e **Decisões**, que ele mantém atualizados. Pelo Jarvis: "Jarvis, pergunta ao estrategista…" (responde no
+  painel e no Telegram).
+- Mesa nova no 🏢 Escritório. O "Canal do YouTube" (publicar e medir) entra quando o canal existir.
+
 ## Jarvis 1.65.1: build do cofre
 
 A imagem do cofre falhava ao instalar o navegador (`libatomic.so.1` faltando). Corrigido; o build agora é em etapas

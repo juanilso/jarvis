@@ -1,0 +1,19 @@
+#!/usr/bin/env python3
+"""jarvis-estrategista "pedido": o Jarvis repassa ao Estrategista (canal do YouTube). Ele responde no painel e no Telegram."""
+import json
+import os
+import sys
+import urllib.request
+
+if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help"):
+    print(__doc__)
+    sys.exit(0)
+tok = os.environ.get("JARVIS_GATILHO_TOKEN", "")
+if not tok:
+    print("erro: falta o JARVIS_GATILHO_TOKEN (./automacoes-configurar.sh)", file=sys.stderr)
+    sys.exit(1)
+req = urllib.request.Request(os.environ.get("JARVIS_GATILHO_URL", "http://jarvisweb:8090/api/gatilho"),
+                             data=json.dumps({"acao": "estrategista", "texto": " ".join(sys.argv[1:])}).encode(),
+                             headers={"Authorization": "Bearer " + tok, "Content-Type": "application/json"})
+with urllib.request.urlopen(req, timeout=30) as r:
+    print(json.loads(r.read()).get("texto", "ok"))

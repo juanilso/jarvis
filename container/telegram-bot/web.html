@@ -156,6 +156,18 @@ textarea{flex:1;resize:none;padding:10px;height:46px;max-height:140px}
 #mvoz label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--m)}#mvoz label.mvC{flex-direction:row;align-items:center;gap:8px;color:var(--t)}
 #mvoz select{min-height:38px}#mvoz .lin{display:flex;gap:8px;flex-wrap:wrap}
 .mvF{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;border:1px solid var(--ln);border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:13.5px}
+#mest .caixa{width:min(680px,100%);background:#06111b;border:1px solid var(--ln2);border-radius:12px;padding:18px 22px;position:relative;display:flex;flex-direction:column;gap:10px}
+#mest h2{font:500 15px var(--mono);letter-spacing:.2em;color:var(--c2);margin:0}#mest .fechar{position:absolute;right:12px;top:10px}
+#mest label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--m)}#mest label.mvC{flex-direction:row;align-items:center;gap:8px;color:var(--t)}
+#mest select{min-height:38px}#mest .lin{display:flex;gap:8px;flex-wrap:wrap}
+.mvF{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;border:1px solid var(--ln);border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:13.5px}
+#mpes .caixa{width:min(680px,100%);background:#06111b;border:1px solid var(--ln2);border-radius:12px;padding:18px 22px;position:relative;display:flex;flex-direction:column;gap:10px}
+#mpes h2{font:500 15px var(--mono);letter-spacing:.2em;color:var(--c2);margin:0}#mpes .fechar{position:absolute;right:12px;top:10px}
+#mpes label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--m)}#mpes label.mvC{flex-direction:row;align-items:center;gap:8px;color:var(--t)}
+#mpes select{min-height:38px}#mpes .lin{display:flex;gap:8px;flex-wrap:wrap}
+.mvF{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;border:1px solid var(--ln);border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:13.5px}
+#mpes .itens div{display:flex;gap:8px;align-items:center;padding:4px 0;border-bottom:1px dashed var(--ln);font-size:13.5px}
+#mpes .itens div.feito{opacity:.5;text-decoration:line-through}#mpes textarea{min-height:240px;font:13px/1.5 var(--mono)}
 #msrv .caixa{width:min(680px,100%);background:#06111b;border:1px solid var(--ln2);border-radius:12px;padding:18px 22px;position:relative;display:flex;flex-direction:column;gap:10px}
 #msrv h2{font:500 15px var(--mono);letter-spacing:.2em;color:var(--c2);margin:0}#msrv .fechar{position:absolute;right:12px;top:10px}
 #msrv label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--m)}#msrv label.mvC{flex-direction:row;align-items:center;gap:8px;color:var(--t)}
@@ -168,6 +180,14 @@ textarea{flex:1;resize:none;padding:10px;height:46px;max-height:140px}
 .mvF{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;border:1px solid var(--ln);border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:13.5px}
 #mpes .itens div{display:flex;gap:8px;align-items:center;padding:4px 0;border-bottom:1px dashed var(--ln);font-size:13.5px}
 #mpes .itens div.feito{opacity:.5;text-decoration:line-through}#mpes textarea{min-height:240px;font:13px/1.5 var(--mono)}
+#mest .chat{max-height:42vh;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:4px 2px}
+#mest .bal{border-radius:10px;padding:8px 11px;font-size:13.5px;white-space:pre-wrap;max-width:92%}
+#mest .bal.dono{align-self:flex-end;background:rgba(56,189,248,.16);border:1px solid var(--ln)}
+#mest .bal.est{align-self:flex-start;background:rgba(249,115,22,.08);border:1px solid rgba(249,115,22,.35)}
+#mest .abas{display:flex;gap:6px;flex-wrap:wrap}#mest .abas button.on{border-color:var(--c);color:var(--c2)}
+#mest .doc{border:1px solid var(--ln);border-radius:10px;padding:10px 14px;font-size:13.5px;max-height:45vh;overflow:auto}
+#mest .doc h1,#mest .doc h2,#mest .doc h3{font:600 14px system-ui,sans-serif;letter-spacing:0;margin:10px 0 4px;color:var(--c2)}#mest .doc li{margin:2px 0}
+#mest .doc label{display:flex;flex-direction:row;gap:8px;align-items:flex-start;cursor:pointer;color:var(--t);margin:3px 0}
 #msrv .alvo{border:1px solid var(--ln);border-radius:10px;padding:9px 12px;margin-bottom:7px;font-size:13.5px}
 #msrv .alvo.ruim{border-color:rgba(251,113,133,.55)}#msrv .alvo .meta{color:var(--m);font-size:12px}
 #msrv .alvo .prob{color:#fda4af;font-size:13px;margin-top:4px}#msrv .grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
@@ -178,8 +198,8 @@ textarea{flex:1;resize:none;padding:10px;height:46px;max-height:140px}
 #mpes .nota a{color:var(--c2);word-break:break-all}#mpes .nota .tg{display:inline-block;font:11px var(--mono);border:1px solid var(--ln);border-radius:10px;padding:0 7px;margin-right:4px}
 #mpes .pend{border:1px solid rgba(251,191,36,.45);border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:13px;white-space:pre-wrap}
 .mvF small{grid-column:1/-1;color:var(--m);font-size:12px}.mvF.ok{border-color:rgba(52,211,153,.5)}.mvF.ok small{color:#86efac}
-#msrv,#mpes,#mvoz,#chaves,#gestao,#kb,#guia,#cerebro,#filmes{position:fixed;inset:0;background:rgba(2,6,10,.72);display:none;align-items:flex-start;justify-content:center;z-index:20;overflow:auto;padding:30px 12px}
-#msrv.aberto,#mpes.aberto,#mvoz.aberto,#chaves.aberto,#gestao.aberto,#kb.aberto,#guia.aberto,#cerebro.aberto,#filmes.aberto{display:flex}
+#mest,#msrv,#mpes,#mvoz,#chaves,#gestao,#kb,#guia,#cerebro,#filmes{position:fixed;inset:0;background:rgba(2,6,10,.72);display:none;align-items:flex-start;justify-content:center;z-index:20;overflow:auto;padding:30px 12px}
+#mest.aberto,#msrv.aberto,#mpes.aberto,#mvoz.aberto,#chaves.aberto,#gestao.aberto,#kb.aberto,#guia.aberto,#cerebro.aberto,#filmes.aberto{display:flex}
 #kb .caixa{width:min(980px,100%);background:#06111b;border:1px solid var(--ln2);border-radius:12px;padding:18px;position:relative}
 #kb .caixa>h2,#kb .caixa>h3{font:500 15px var(--mono);letter-spacing:.2em;color:var(--c2);margin:0 0 12px}#kb .caixa>h3{font-size:11px;color:var(--c);margin:14px 0 6px}
 #kb .lin{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#kb input[type=text]{flex:1;min-width:160px;padding:8px 10px;font:inherit;color:var(--t);background:#081420;border:1px solid var(--ln);border-radius:6px}
@@ -555,6 +575,19 @@ main{grid-template-columns:260px minmax(0,1fr) 290px}
   <div class="waDica" id="fmStatus"></div>
   <div id="fmVideos" class="lin"></div>
 </div></div>
+<div id="mest"><div class="caixa">
+  <button class="fechar" id="meFechar" title="Fechar">✕</button>
+  <h2>📈 ESTRATEGISTA DO CANAL</h2>
+  <p class="waDica">Planeje com ele o canal novo do YouTube: nome, público, configuração para engajamento, linha
+    editorial, calendário e crescimento. O que vocês decidem vai para o plano e o passo a passo abaixo.
+    Também dá para falar pelo Jarvis: “Jarvis, pergunta ao estrategista…”.</p>
+  <div class="chat" id="meChat"></div>
+  <div class="lin"><textarea id="meTxt" style="min-height:60px;flex:1" placeholder="Ex.: Vamos começar. Quero um canal de futebol e cinema para o público brasileiro."></textarea>
+    <button id="meEnviar">Enviar</button></div>
+  <div id="meInfo" class="waDica"></div>
+  <div class="abas"><button data-arq="checklist.md" class="on">✅ Passo a passo</button><button data-arq="plano.md">🗺 Plano</button><button data-arq="decisoes.md">📌 Decisões</button></div>
+  <div class="doc" id="meDoc"></div>
+</div></div>
 <div id="msrv"><div class="caixa">
   <button class="fechar" id="msFechar" title="Fechar">✕</button>
   <h2>🛠 SERVIDORES E SITES</h2>
@@ -680,6 +713,7 @@ main{grid-template-columns:260px minmax(0,1fr) 290px}
   <h2>🧠 CÉREBRO DO JARVIS</h2>
   <button id="cbChaves" style="align-self:flex-start">🔑 Chaves e conexões (trocar, testar, remover)</button>
   <button id="btnMaos" style="align-self:flex-start">🎧 Mãos livres e reconhecimento da minha voz</button>
+  <button id="btnEst" style="align-self:flex-start">📈 Estrategista do canal (YouTube: plano e passo a passo)</button>
   <button id="btnSrv" style="align-self:flex-start">🛠 Servidores e sites (saúde, alertas)</button>
   <button id="btnPessoal" style="align-self:flex-start">🧑‍💼 Reginaldo, assistente pessoal (voz, cofre, agenda, lista, roteiros)</button>
   <p class="waDica">O Jarvis planeja cada demanda e escolhe o modelo e o esforço de cada agente. Aqui você define os limites.</p>
@@ -1639,6 +1673,35 @@ const MV=(()=>{
   $("mvTestar").onclick=()=>gravar($("mvTestar"),"teste");
   $("btnMaos").onclick=()=>{$("cerebro").classList.remove("aberto");$("mvoz").classList.add("aberto");MAOS.pausar(true);$("mvTesteR").textContent="";carregar()};
   $("mvFechar").onclick=()=>{if(gr){gr.r.parar();gr=null}$("mvoz").classList.remove("aberto");MAOS.pausar(false)};
+})();
+
+/* ---------- 📈 estrategista do canal ---------- */
+(()=>{
+  let aba="checklist.md",dados={},timer=null;
+  function md(t){ // Markdown simples: títulos, listas, caixas de seleção, negrito, links
+    let n=-1;return esc(t).split("\n").map(l=>{
+      let m;if(m=l.match(/^(#{1,3})\s+(.*)/))return `<h${m[1].length}>${m[2]}</h${m[1].length}>`;
+      if(m=l.match(/^\s*- \[( |x|X)\]\s+(.*)/)){n++;return `<label><input type="checkbox" data-n="${n}" ${m[1]===" "?"":"checked"}> <span>${m[2]}</span></label>`}
+      if(m=l.match(/^\s*[-*]\s+(.*)/))return `<li>${m[1]}</li>`;
+      return l.trim()?`<p style="margin:4px 0">${l}</p>`:"";
+    }).join("").replace(/\*\*(.+?)\*\*/g,"<b>$1</b>").replace(/(https?:\/\/[^\s<)]+)/g,'<a href="$1" target="_blank" rel="noopener">$1</a>')}
+  function desenharDoc(){$("meDoc").innerHTML=md((dados.arquivos||{})[aba]||"");
+    $("meDoc").querySelectorAll("input[type=checkbox]").forEach(c=>c.onchange=async()=>{
+      await fetch("/api/estrategista/marcar",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({n:+c.dataset.n,feito:c.checked})});carregar()})}
+  async function carregar(){try{dados=await (await fetch("/api/estrategista")).json()}catch(e){return}
+    const h=dados.historico||[];
+    $("meChat").innerHTML=h.length?h.map(m=>`<div class="bal ${m.p==="dono"?"dono":"est"}">${esc(m.x)}</div>`).join(""):'<div class="waDica">Comece contando a ideia do canal. Ele vai fazendo perguntas, uma etapa por vez.</div>';
+    $("meChat").scrollTop=1e9;desenharDoc();
+    $("meInfo").textContent=dados.ocupado?"⏳ o Estrategista está pensando (pode levar 1 a 2 minutos)…":"";
+    $("meEnviar").disabled=!!dados.ocupado;clearTimeout(timer);if(dados.ocupado)timer=setTimeout(carregar,4000)}
+  $("meEnviar").onclick=async()=>{const t=$("meTxt").value.trim();if(!t)return;
+    const r=await (await fetch("/api/estrategista/falar",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({texto:t})})).json().catch(()=>({ok:false,erro:"sem conexão"}));
+    if(!r.ok){$("meInfo").textContent="⚠ "+r.erro;return}$("meTxt").value="";setTimeout(carregar,600)};
+  $("meTxt").onkeydown=e=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey))$("meEnviar").click()};
+  document.querySelectorAll("#mest .abas button").forEach(b=>b.onclick=()=>{aba=b.dataset.arq;document.querySelectorAll("#mest .abas button").forEach(x=>x.classList.toggle("on",x===b));desenharDoc()});
+  $("btnEst").onclick=()=>{$("cerebro").classList.remove("aberto");$("mest").classList.add("aberto");carregar()};
+  $("meFechar").onclick=()=>{$("mest").classList.remove("aberto");clearTimeout(timer)};
+  if(location.hash==="#estrategista")setTimeout(()=>$("btnEst").click(),400);
 })();
 
 /* ---------- 🛠 servidores e sites ---------- */

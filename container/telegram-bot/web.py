@@ -354,6 +354,7 @@ MANIFESTO = {
               {"src": "/static/icone-512.png", "sizes": "512x512", "type": "image/png"},
               {"src": "/static/icone-mask-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}],
     "shortcuts": [{"name": "Reginaldo", "short_name": "Reginaldo", "url": "/#reginaldo", "icons": [{"src": "/static/icone-192.png", "sizes": "192x192"}]},
+                  {"name": "Estrategista", "short_name": "Estrategista", "url": "/#estrategista", "icons": [{"src": "/static/icone-192.png", "sizes": "192x192"}]},
                   {"name": "Servidores", "short_name": "Servidores", "url": "/#servidores", "icons": [{"src": "/static/icone-192.png", "sizes": "192x192"}]},
                   {"name": "Escritório", "short_name": "Escritório", "url": "/escritorio", "icons": [{"src": "/static/icone-192.png", "sizes": "192x192"}]}],
     # compartilhar do celular (foto, vídeo, PDF, link) direto para o Jarvis
@@ -766,6 +767,10 @@ class Handler(BaseHTTPRequestHandler):
                                                      "relatorio", "proposta", "rodando")})
         if url.path == "/api/whatsapp/faq":
             return self._json({"texto": atendimento.ler_faq(), "caminho": atendimento.FAQ})
+        if url.path == "/api/estrategista":  # conversa + plano/checklist/decisões do canal do YouTube
+            import estrategista
+            return self._json({"historico": estrategista.historico(), "arquivos": estrategista.arquivos(),
+                               "ocupado": estrategista.ocupado()})
         if url.path == "/api/servidores":  # agente de servidores: configuração + último resultado
             import servidores as srv_mod
             try:
@@ -1160,6 +1165,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": False, "erro": str(e)[:300]}, 400)
             return self._json({"erro": "ação desconhecida"}, 404)
         dados = json.loads(self._corpo() or b"{}")
+        if url.path == "/api/estrategista/falar":
+            import estrategista
+            t_e = str(dados.get("texto") or "").strip()[:4000]
+            if not t_e:
+                return self._json({"ok": False, "erro": "escreva algo"}, 400)
+            ok_e = estrategista.em_segundo_plano(t_e, "painel")
+            return self._json({"ok": ok_e, "erro": None if ok_e else "ele ainda está respondendo a anterior"})
+        if url.path == "/api/estrategista/marcar":
+            import estrategista
+            estrategista.marcar_item(int(dados.get("n", -1)), bool(dados.get("feito")))
+            return self._json({"ok": True})
         if url.path == "/api/servidores/config":
             return self._json({"ok": True, "config": vigia_servidores.salvar(dados)})
         if url.path == "/api/servidores/verificar":

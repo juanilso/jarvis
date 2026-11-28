@@ -30,7 +30,7 @@ import jarvis_core as core
 TOKEN = os.environ.get("JARVIS_GATILHO_TOKEN", "").strip()
 ARQ = os.path.join(core.CONFIG_DIR, "rotinas.jsonl")
 ACOES = {"hermes", "jarvis", "pesquisar", "tendencias", "ideia", "avisar", "status", "atender",
-         "pagamento", "avisar_dono_cofre", "reginaldo", "painel_consultar", "painel_teste", "atendimento_cmd", "treinar_atendimento", "filme", "jogos",
+         "pagamento", "avisar_dono_cofre", "reginaldo", "estrategista", "painel_consultar", "painel_teste", "atendimento_cmd", "treinar_atendimento", "filme", "jogos",
          "previa", "site_testar"}
 _lock = threading.Lock()
 
@@ -326,6 +326,16 @@ def executar(dados, publicar, pool, estado):
         except painel_api.ErroPainel as e:
             return 422, {"ok": False, "erro": str(e)}
     texto = str(dados.get("texto", ""))[:4000].strip()
+    if acao == "estrategista":  # o Jarvis repassa um pedido de planejamento do canal
+        import estrategista
+
+        def entregar(final):
+            avisar_telegram(f"📈 Estrategista:\n{final}"[:3900])
+            if publicar:
+                publicar({"tipo": "info", "texto": f"📈 Estrategista: {final}"})
+        ok = estrategista.em_segundo_plano(texto, "jarvis", entregar)
+        return 200, {"ok": ok, "texto": "📈 Passei para o Estrategista; ele responde aqui e no Telegram." if ok
+                     else "⏳ O Estrategista está terminando outra coisa; mande de novo em instantes."}
     if acao == "reginaldo":  # o Jarvis repassa uma demanda pessoal ao Reginaldo
         import reginaldo
         return 200, {"ok": True, "texto": reginaldo.pedido_do_jarvis(texto)}

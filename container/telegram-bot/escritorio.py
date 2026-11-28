@@ -21,6 +21,7 @@ FIXAS = {
     "jogos": ("Designer de jogos", "Banner e vídeo dos jogos do dia", "#facc15", "conteudo"),
     "filmes": ("Editor de vídeo", "Vídeos de filmes e séries", "#f472b6", "conteudo"),
     "n8n": ("Rotinas", "Agenda e dispara as rotinas do n8n", "#34d399", "automacao"),
+    "estrategista": ("Estrategista", "Planeja com você o canal do YouTube (nome, configuração, calendário)", "#f97316", "crescimento"),
     "servidores": ("Servidores", "Vigia servidores e sites; investiga e corrige com seu ok", "#fb923c", "automacao"),
     "hermes": ("Hermes", "Consultor: pesquisa e segunda opinião", "#ffc45a", "consultoria"),
     "deepseek": ("DeepSeek", "Consultor (IA)", "#9db8ff", "consultoria"),
@@ -202,6 +203,12 @@ def situacao(ctx):
         ligado = bool(os.environ.get(f"{n.upper()}_API_KEY"))
         st[n] = ({"estado": "trabalhando", "texto": "respondendo uma consulta"} if n in ias else
                  {"estado": "livre" if ligado else "desligado", "texto": "disponível" if ligado else "sem chave"})
+    try:
+        import estrategista
+        st["estrategista"] = ({"estado": "trabalhando", "texto": "pensando: " + (estrategista._ocupado.get("acao") or "")}
+                              if estrategista.ocupado() else {"estado": "livre", "texto": "pronto para planejar o canal"})
+    except Exception:  # noqa: BLE001
+        pass
     try:
         import vigia_servidores
         st["servidores"] = vigia_servidores.situacao_escritorio()

@@ -288,9 +288,10 @@ class Execucao:
                         + (", com banco" if s["banco"] else "") + ")" for s in lst)
             except Exception as e:  # noqa: BLE001
                 print("servidores:", e, flush=True)
-            if orquestrador:  # demandas pessoais vão para o Reginaldo (assistente pessoal)
+            if orquestrador:  # demandas pessoais vão para o Reginaldo; planejamento do canal, para o Estrategista
+                import estrategista
                 import pessoal
-                sistema += "\n\n" + pessoal.REGRA
+                sistema += "\n\n" + pessoal.REGRA + "\n" + estrategista.REGRA
         if usar_sessao and not compactar and orquestrador:
             cmd += ["--append-system-prompt", ORQUESTRADOR]
         if sistema:  # regras extras (ex.: rotinas automáticas, só leitura)
