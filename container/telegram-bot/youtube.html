@@ -104,6 +104,7 @@ details summary{cursor:pointer;color:var(--m);font-size:12.5px}
 <body>
 <header>
   <div class="logo"><b>▶</b> ESTÚDIO YOUTUBE<small>a equipe do canal · cada etapa com dono e a sua aprovação</small></div>
+  <label class="pill" title="Quantos agentes podem trabalhar ao mesmo tempo (cada um na sua tarefa). Mais = mais rápido, mas usa mais memória da VPS." style="display:flex;gap:6px;align-items:center;cursor:default">⚡ ao mesmo tempo <select id="pPar" style="width:auto;padding:1px 4px;font-size:11px"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
   <span class="pill" id="pSit">…</span>
   <a class="btn" href="/">← Painel</a><a class="btn" href="/escritorio">🏢 Escritório</a>
 </header>
@@ -189,9 +190,10 @@ function equipe(){const s=D.situacao||{};
     <div class="nm">${esc(m.nome)}</div><div class="cg">${esc(m.cargo)}</div></div>`).join("")+`<div class="mb novo" id="mNovo">＋ Contratar alguém</div>`;
   $("equipe").querySelectorAll(".mb[data-id]").forEach(el=>el.onclick=()=>{selM=el.dataset.id;localStorage.setItem("yt-m",selM);msgsN=-1;equipe();chat(true);if(innerWidth<1050)$("chat").scrollIntoView({behavior:"smooth"})});
   $("mNovo").onclick=()=>editar(null);
-  const t=s.trabalhando?mb(s.trabalhando):null;
-  $("pSit").textContent=t?`${t.emoji} ${t.nome} trabalhando${s.fila.length?` · ${s.fila.length} na fila`:""}`:(s.fila.length?`${s.fila.length} na fila`:"equipe livre");
-  $("pSit").className="pill"+(t?" on":"")}
+  const rod=s.rodando||[];
+  $("pSit").textContent=rod.length?`${rod.map(r=>mb(r.agente).emoji+" "+mb(r.agente).nome).join(", ")} trabalhando${s.fila.length?` · ${s.fila.length} na fila`:""}`:(s.fila.length?`${s.fila.length} na fila`:"equipe livre");
+  $("pSit").className="pill"+(rod.length?" on":"");
+  if(document.activeElement!==$("pPar"))$("pPar").value=String(s.paralelos||3)}
 function prods(){const ps=D.producoes;
   $("prods").innerHTML=ps.length?ps.map(p=>{const at=p.etapas.find(e=>e.estado!=="aprovado");
     return`<div class="pr ${p.id===selP?"sel":""}" data-id="${esc(p.id)}"><div class="t"><b>${esc(p.titulo)}</b><small>${p.formato==="vertical"?"Shorts":"16:9"} · ${at?esc(at.nome)+" — "+EST[at.estado]:"✅ concluída"}</small></div>
@@ -288,11 +290,12 @@ async function chat(rolar){const m=mb(selM);
     msgsN=ms.length;rolar=true;zoomEm($("msgs"))}
   if(rolar)$("msgs").scrollTop=1e9;
   const eq=D.equipe.find(x=>x.id===selM)||{};
-  $("dig").textContent=eq.trabalhando?`${m.nome} está trabalhando…`:eq.na_fila?`${m.nome} está na fila (um agente por vez)…`:""}
+  $("dig").textContent=eq.trabalhando?`${m.nome} está trabalhando${eq.trabalhando>1?` em ${eq.trabalhando} produções`:""}…`:eq.na_fila?`${m.nome} está na fila (esperando uma vaga ou terminando outra tarefa na mesma produção)…`:""}
 $("chEnv").onclick=async()=>{const t=$("chTxt").value.trim();if(!t)return;$("chEnv").disabled=true;
   const r=await post("/api/youtube/falar",{membro:selM,texto:t,producao:$("chProd").value});$("chEnv").disabled=false;
   if(!r.ok){$("chMsg").textContent="⚠ "+r.erro;return}$("chTxt").value="";$("chMsg").textContent="";await carregar();chat(true)};
 $("chTxt").onkeydown=e=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey))$("chEnv").click()};
+$("pPar").onchange=async()=>{const r=await post("/api/youtube/estudio_config",{paralelos:+$("pPar").value});if(!r.ok)alert("⚠ "+r.erro);carregar()};
 $("bNova").onclick=()=>{$("fNova").reset();$("dNova").showModal()};
 $("dNova").onclose=async()=>{if($("dNova").returnValue!=="ok")return;
   const r=await post("/api/youtube/nova",{titulo:$("nTit").value,formato:$("nFmt").value,ideia:$("nIdeia").value});
@@ -313,7 +316,7 @@ $("mRemover").onclick=async()=>{if(!edM||!confirm(`Tirar ${edM.nome} da equipe? 
 $("zoom").onclick=()=>{$("zoom").style.display="none";$("zoom").querySelector("video").pause()};
 let assinatura="";
 async function carregar(){let r;try{r=await (await fetch("/api/youtube")).json()}catch(x){return}D=r;
-  const nova=JSON.stringify([r.equipe.map(m=>[m.id,m.nome,m.emoji,m.cor,m.cargo,m.ativo,m.trabalhando,m.na_fila]),r.producoes.map(p=>[p.id,p.atualizado,p.storyboard?JSON.stringify(p.storyboard).length:0,(p.clipes||[]).length,JSON.stringify(p.tarefas_clipe||[])]),r.situacao.trabalhando,r.situacao.fila.length]);
+  const nova=JSON.stringify([r.equipe.map(m=>[m.id,m.nome,m.emoji,m.cor,m.cargo,m.ativo,m.trabalhando,m.na_fila]),r.producoes.map(p=>[p.id,p.atualizado,p.storyboard?JSON.stringify(p.storyboard).length:0,(p.clipes||[]).length,JSON.stringify(p.tarefas_clipe||[])]),JSON.stringify(r.situacao.rodando||[]),r.situacao.fila.length,r.situacao.paralelos]);
   if(!D.equipe.some(m=>m.id===selM))selM="estrategista";
   if(nova!==assinatura){const foco=document.activeElement&&document.activeElement.id==="eTxt"?$("eTxt").value:null;assinatura=nova;equipe();prods();
     if(foco!==null&&$("eTxt")){$("eTxt").value=foco;$("eTxt").focus()}}

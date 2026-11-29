@@ -38,7 +38,9 @@ URL_PADRAO = "https://api.openai.com/v1"
 UA = "jarvis-chatgpt/1.0"
 NOME = "ChatGPT"
 PADRAO = {"url": "", "modelo_texto": "", "modelo_imagem": "gpt-image-2", "modelo_video": "",
-          "qualidade": "auto", "segundos": 8}
+          "qualidade": "auto", "segundos": 8, "fonte": "propria"}
+# fonte "claude": usa o MESMO gateway já configurado para o Claude (ANTHROPIC_BASE_URL + a chave dele, no .env.claude),
+# pedindo os modelos GPT dele. Nada novo para cadastrar; a chave do Claude só vai para o endereço do próprio Claude.
 TAMANHOS = {"quadrado": "1024x1024", "vertical": "1024x1536", "horizontal": "1536x1024", "retrato": "1024x1536"}
 _trava = threading.Lock()
 _ocupado = {"ate": 0, "acao": ""}
@@ -112,11 +114,32 @@ def salvar_config(novo):
             c["segundos"] = max(4, min(20, int(novo["segundos"])))
         except (TypeError, ValueError):
             pass
+    if novo.get("fonte") in ("propria", "claude"):
+        if novo["fonte"] == "claude" and not gateway_claude()[0]:
+            raise ValueError("não achei o gateway do Claude neste serviço (ANTHROPIC_BASE_URL e a chave no .env.claude)")
+        c["fonte"] = novo["fonte"]
     _gravar_cfg(c)
     return c, mudou
 
 
+def gateway_claude():
+    """(base OpenAI-compatível, chave) do gateway do Claude, ou ("", "") se não houver gateway próprio."""
+    b = (os.environ.get("ANTHROPIC_BASE_URL") or "").strip().rstrip("/")
+    k = os.environ.get("ANTHROPIC_AUTH_TOKEN") or os.environ.get("ANTHROPIC_API_KEY") or ""
+    if not b or "api.anthropic.com" in b or not k:
+        return "", ""
+    if not b.endswith("/v1"):
+        b += "/v1"
+    return b, k
+
+
+def _do_claude():
+    return config().get("fonte") == "claude"
+
+
 def _chave():
+    if _do_claude():
+        return gateway_claude()[1]
     try:
         import chaves
         chaves.aplicar()
@@ -126,6 +149,8 @@ def _chave():
 
 
 def base():
+    if _do_claude():
+        return gateway_claude()[0] or URL_PADRAO
     u = config()["url"] or URL_PADRAO
     if urllib.parse.urlparse(u).path in ("", "/"):
         u += "/v1"
@@ -138,6 +163,8 @@ def configurado():
 
 def motivo_sem_chave():
     """Por que não há chave (para o painel explicar em vez de só dizer "sem chave")."""
+    if _do_claude():
+        return "a opção “usar o gateway do Claude” está ligada, mas este serviço não tem ANTHROPIC_BASE_URL e a chave"
     try:
         import chaves
         no_painel = chaves._ler().get(ENV_CHAVE)
@@ -159,7 +186,9 @@ def motivo_sem_chave():
 def publico():
     c = config()
     k = _chave()
+    gb, _gk = gateway_claude()
     return {**c, "url_efetiva": base(), "chave": ("···" + k[-4:]) if len(k) > 8 else ("definida" if k else ""),
+            "gateway_claude": gb,
             "configurado": bool(k), "motivo": "" if k else motivo_sem_chave(), "ocupado": ocupado(), "acao": _ocupado.get("acao", "")}
 
 
@@ -169,6 +198,8 @@ def _cab(tipo=None):
     if not k:
         raise Erro("ChatGPT sem chave: configure no painel (🧠 Cérebro › 🎨 ChatGPT)")
     c = {"Authorization": "Bearer " + k, "User-Agent": UA}
+    if _do_claude():  # alguns gateways do Claude pedem a chave neste cabeçalho
+        c["x-api-key"] = k
     if tipo:
         c["Content-Type"] = tipo
     return c
@@ -215,6 +246,8 @@ def modelos():
     vid = [m for m in ids if re.search(r"sora|video|veo|kling|wan|hailuo|seedance|runway", m, re.I)]
     txt = [m for m in ids if m not in img and m not in vid
            and not re.search(r"embed|whisper|tts|audio|transcri|realtime|moderation|search", m, re.I)]
+    if _do_claude():  # no gateway do Claude, mostra primeiro os GPT (os Claude continuam lá para quem quiser)
+        txt = sorted(txt, key=lambda m: (not re.search(r"gpt|^o\d", m, re.I), m))
     return {"texto": txt, "imagem": img, "video": vid}
 
 

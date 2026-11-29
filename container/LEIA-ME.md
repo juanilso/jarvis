@@ -111,6 +111,26 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.71: equipe trabalhando em paralelo e ChatGPT pelo gateway do Claude
+
+- **Vários agentes ao mesmo tempo no 🎬 Estúdio** (padrão 3; ajuste de 1 a 6 em "⚡ ao mesmo tempo", no topo).
+  - Cada agente tem uma sessão por produção. Então o Bruno pode fazer o layout do vídeo A enquanto a Camila escreve o
+    roteiro do B e o Rafael faz o briefing do C.
+  - Na mesma produção, o mesmo agente faz uma coisa por vez.
+- **Etapas que não dependem uma da outra andam juntas.**
+  - Aprovou o briefing: roteiro (Camila) e layout (Bruno) começam juntos.
+  - Aprovou o roteiro: a narração (Lúcia) começa.
+  - Com roteiro e layout aprovados: storyboard (Bruno) e publicação/SEO (Paulo).
+  - A prova de montagem espera storyboard e narração. Depois vêm o vídeo final e a revisão.
+  - Cada agente sabe quem está trabalhando junto com ele e combina pelo `pedir`.
+- **Mais rápido gasta mais memória:** cada agente rodando é uma sessão do Claude, uns 300 MB. Na VPS de 3,8 GB, 3
+  ao mesmo tempo é o equilíbrio. Se o painel ficar lento, baixe para 2.
+- O Jarvis principal já rodava projetos diferentes ao mesmo tempo (cada projeto tem a sua execução); isso continua.
+- **🎨 ChatGPT pelo gateway do Claude:** em 🎨 ChatGPT › ⚙️, ligue "🔗 Usar o gateway do Claude". Ele usa o mesmo
+  endereço e a mesma chave do Claude (.env.claude), sem cadastrar nada. Escolha um modelo GPT em 📋 e teste. A chave
+  do Claude só vai para o próprio gateway do Claude. Desligando, volta para endereço e chave próprios, se houver. O
+  ajudante de texto "chatgpt" segue a mesma escolha.
+
 ## Jarvis 1.70: 🎥 clipes com IA no Estúdio (o "Flow" dentro do painel), sem limite de gasto
 
 - **Clipes com IA em cada produção** (seção 🎥 no Estúdio):

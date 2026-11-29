@@ -52,7 +52,7 @@ PROVEDORES = {
     "ollama": ("OLLAMA_API_KEY", "https://ollama.com/v1",
                [r"^gpt-oss:120b", r"^(qwen3|deepseek|kimi|glm)", r"^gpt-oss", r"^gemma"],
                300, "Ollama Cloud: limites conforme o plano da sua conta em ollama.com"),
-    "chatgpt": ("OPENAI_API_KEY", "{JARVIS_CHATGPT_URL}",
+    "chatgpt": ("JARVIS_CHATGPT_CHAVE", "{JARVIS_CHATGPT_URL}",
                 [r"^gpt-5(\.\d+)?-mini", r"^gpt-5(\.\d+)?$", r"^gpt-4\.1-mini", r"^gpt"],
                 1000, "ChatGPT pela sua chave/gateway (configurado em 🧠 Cérebro › 🎨 ChatGPT)"),
     "groq": ("GROQ_API_KEY", "https://api.groq.com/openai/v1",
@@ -161,6 +161,10 @@ def _chaves():
         chaves.aplicar()
         import chatgpt  # endereço do gateway do ChatGPT (configurado no painel)
         os.environ["JARVIS_CHATGPT_URL"] = chatgpt.base()
+        if chatgpt._do_claude() and chatgpt._chave():  # ChatGPT pelo gateway do Claude: a chave dele
+            os.environ["JARVIS_CHATGPT_CHAVE"] = chatgpt._chave()
+        else:
+            os.environ["JARVIS_CHATGPT_CHAVE"] = os.environ.get("OPENAI_API_KEY", "")
     except Exception:  # noqa: BLE001
         pass
 

@@ -600,15 +600,17 @@ main{grid-template-columns:260px minmax(0,1fr) 290px}
     logos oficiais.</p>
   <div id="mgEstado" class="waDica"></div>
   <details id="mgCfgBox"><summary>⚙️ Configuração (endereço, chave e modelos)</summary>
+    <label style="flex-direction:row;align-items:center;gap:8px;color:var(--t);margin-top:8px"><input type="checkbox" id="mgDoClaude" style="width:auto"> 🔗 Usar o gateway do Claude (o mesmo já configurado; modelos GPT dele, sem cadastrar outra chave)</label>
+    <div class="waDica" id="mgDoClaudeInfo"></div>
     <div class="grade" style="margin-top:8px">
-      <label>Endereço do gateway<input id="mgUrl" placeholder="https://api.openai.com/v1 (padrão)"></label>
-      <label>Chave<input id="mgChave" type="text" class="oculto" name="jv-chave-gpt" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore placeholder="cole para trocar"></label>
+      <label class="mgPropria">Endereço do gateway<input id="mgUrl" placeholder="https://api.openai.com/v1 (padrão)"></label>
+      <label class="mgPropria">Chave<input id="mgChave" type="text" class="oculto" name="jv-chave-gpt" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore placeholder="cole para trocar"></label>
       <label>Modelo de texto (o “cérebro”)<input id="mgMTexto" list="mgLT" placeholder="automático (gpt-5…)"><datalist id="mgLT"></datalist></label>
       <label>Modelo de imagem<input id="mgMImg" list="mgLI" placeholder="gpt-image-2"><datalist id="mgLI"></datalist></label>
       <label>Modelo de vídeo<input id="mgMVid" list="mgLV" placeholder="o que o seu gateway oferecer"><datalist id="mgLV"></datalist></label>
       <label>Qualidade da imagem<select id="mgQual"><option value="auto">Automática</option><option value="high">Alta</option><option value="medium">Média</option><option value="low">Baixa (mais rápida)</option></select></label>
       <label>Duração do vídeo (s)<input id="mgSeg" type="number" min="4" max="20"></label>
-      <label>Senha do painel ou código do Telegram (para trocar endereço ou chave) <button type="button" class="pedeCod" data-alvo="mgSenha">📲 Código no Telegram</button><input id="mgSenha" type="password" name="jv-confirma-gpt" autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" data-lpignore="true" data-1p-ignore placeholder="senha do painel ou o código de 6 dígitos" inputmode="text"></label>
+      <label class="mgPropria">Senha do painel ou código do Telegram (para trocar endereço ou chave) <button type="button" class="pedeCod" data-alvo="mgSenha">📲 Código no Telegram</button><input id="mgSenha" type="password" name="jv-confirma-gpt" autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" data-lpignore="true" data-1p-ignore placeholder="senha do painel ou o código de 6 dígitos" inputmode="text"></label>
     </div>
     <div class="lin" style="margin-top:8px"><button id="mgSalvar" class="prim">💾 Salvar</button><button id="mgTestar">🧪 Testar</button><button id="mgListar">📋 Ver modelos do gateway</button><span id="mgCfgMsg" class="waDica"></span></div>
     <div class="waDica">Trocar o endereço apaga a chave salva (cole a chave junto): assim ninguém desvia a sua chave para
@@ -1769,6 +1771,9 @@ document.querySelectorAll("button.pedeCod").forEach(b=>b.onclick=async()=>{b.dis
     if(!c.configurado)$("mgCfgBox").open=true;
     for(const [id,k] of [["mgUrl","url"],["mgMTexto","modelo_texto"],["mgMImg","modelo_imagem"],["mgMVid","modelo_video"],["mgSeg","segundos"]])if(document.activeElement!==$(id))$(id).value=c[k]??"";
     if(document.activeElement!==$("mgQual"))$("mgQual").value=c.qualidade||"auto";
+    $("mgDoClaude").checked=c.fonte==="claude";document.querySelectorAll("#mgpt .mgPropria").forEach(el=>el.style.display=c.fonte==="claude"?"none":"");
+    $("mgDoClaudeInfo").textContent=c.gateway_claude?(c.fonte==="claude"?`Usando ${c.gateway_claude} com a chave do Claude. Escolha um modelo GPT em “Modelo de texto” (📋 lista os modelos dele).`:`Gateway do Claude encontrado: ${c.gateway_claude}`):"Este serviço não tem gateway próprio do Claude (ANTHROPIC_BASE_URL); use endereço e chave abaixo.";
+    $("mgDoClaude").disabled=!c.gateway_claude&&c.fonte!=="claude";
     const h=d.historico||[];
     $("mgChat").innerHTML=h.length?h.map(m=>`<div class="bal ${m.p==="dono"?"dono":"gpt"}">${esc(m.x)}${(m.m||[]).length?`\n<small>🖼 ${m.m.map(esc).join(", ")}</small>`:""}</div>`).join(""):'<div class="waDica">Peça a primeira arte. Ex.: “uma capa horizontal para o YouTube sobre os jogos da rodada”.</div>';
     $("mgChat").scrollTop=1e9;
@@ -1793,12 +1798,15 @@ document.querySelectorAll("button.pedeCod").forEach(b=>b.onclick=async()=>{b.dis
   $("mgEnviar").onclick=async()=>{const t=$("mgTxt").value.trim();if(!t)return;const r=await post("/api/chatgpt/falar",{texto:t});
     if(!r.ok){$("mgInfo").textContent="⚠ "+r.erro;return}$("mgTxt").value="";setTimeout(carregar,500)};
   $("mgTxt").onkeydown=e=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey))$("mgEnviar").click()};
-  $("mgSalvar").onclick=async()=>{const b={url:$("mgUrl").value.trim(),modelo_texto:$("mgMTexto").value.trim(),modelo_imagem:$("mgMImg").value.trim(),modelo_video:$("mgMVid").value.trim(),qualidade:$("mgQual").value,segundos:+$("mgSeg").value||8,senha:$("mgSenha").value};
+  $("mgSalvar").onclick=async()=>{const b={...((d.config||{}).fonte==="claude"?{}:{url:$("mgUrl").value.trim()}),modelo_texto:$("mgMTexto").value.trim(),modelo_imagem:$("mgMImg").value.trim(),modelo_video:$("mgMVid").value.trim(),qualidade:$("mgQual").value,segundos:+$("mgSeg").value||8,senha:$("mgSenha").value};
     if($("mgChave").value.trim())b.chave=$("mgChave").value.trim();
     const temChave=!!b.chave;const r=await post("/api/chatgpt/config",b);
     if(!r.ok){$("mgCfgMsg").textContent="⚠ "+r.erro;alert("⚠ "+r.erro);return}
     $("mgChave").value="";$("mgSenha").value="";d.config=r.config;desenhar();
     $("mgCfgMsg").textContent=r.config.configurado?(temChave?"✔ chave salva (final "+r.config.chave.slice(-4)+"). Clique em 🧪 Testar.":"✔ salvo"):"⚠ salvei, mas continua sem chave: "+(r.config.motivo||"")};
+  $("mgDoClaude").onchange=async()=>{const r=await post("/api/chatgpt/config",{fonte:$("mgDoClaude").checked?"claude":"propria"});
+    $("mgCfgMsg").textContent=r.ok?($("mgDoClaude").checked?"✔ usando o gateway do Claude. Clique em 📋 e escolha um modelo GPT, depois 🧪 Testar.":"✔ voltou para endereço e chave próprios"):"⚠ "+r.erro;
+    if(r.ok){d.config=r.config;desenhar()}else $("mgDoClaude").checked=!$("mgDoClaude").checked};
   $("mgTestar").onclick=async()=>{$("mgCfgMsg").textContent="⏳ testando…";const r=await post("/api/chatgpt/testar");$("mgCfgMsg").textContent=(r.ok?"✅ ":"⚠ ")+r.texto};
   $("mgListar").onclick=async()=>{$("mgCfgMsg").textContent="⏳ buscando…";const r=await (await fetch("/api/chatgpt/modelos")).json().catch(()=>({ok:false,erro:"sem conexão"}));
     if(!r.ok){$("mgCfgMsg").textContent="⚠ "+r.erro;return}

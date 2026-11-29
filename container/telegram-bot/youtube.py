@@ -10,8 +10,9 @@ Nada passa para a próxima etapa sem você aprovar. "Pedir ajuste" devolve ao do
 
 - Os nomes, cargos e instruções são editáveis no painel; o Rafael pode contratar membros novos (jarvis-youtube contratar).
 - Fale com qualquer um pelo painel (/youtube) ou pelo Jarvis ("Jarvis, fala com o Bruno…").
-- Cada agente é uma sessão própria do Claude (memória dele), com a pasta da produção como área de trabalho. Rodam UM
-  POR VEZ (fila), para não pesar na VPS.
+- Cada agente tem uma sessão do Claude POR PRODUÇÃO, com a pasta dela como área de trabalho. Vários trabalham ao
+  mesmo tempo (padrão 3, ajustável de 1 a 6 no Estúdio): agentes diferentes, ou o mesmo agente em produções diferentes.
+  Etapas que não dependem uma da outra andam juntas (DEPENDE).
 - Arquivos: <KB>/youtube/producoes/<id>/ (briefing.md, roteiro.md, layout/, narracao/, prova/, final/, revisao.md,
   publicacao.md). O Rafael continua com plano.md, checklist.md e decisoes.md em <KB>/youtube/.
 """
@@ -31,7 +32,36 @@ CONVERSAS = os.path.join(DIR, "equipe-conversas")
 _trava = threading.RLock()
 _fila = []
 _fila_cv = threading.Condition()
-_estado = {"agente": "", "desde": 0, "acao": ""}
+_rodando = {}  # chave (agente|produção) → {agente, prod, desde, acao}
+ARQ_CFG = os.path.join(DIR, "estudio-config.json")
+
+
+def config_estudio():
+    c = _ler_json(ARQ_CFG, {})
+    try:
+        n = int(c.get("paralelos") or os.environ.get("JARVIS_ESTUDIO_PARALELOS") or 3)
+    except (TypeError, ValueError):
+        n = 3
+    return {"paralelos": max(1, min(6, n))}
+
+
+def salvar_config_estudio(novo):
+    c = config_estudio()
+    if "paralelos" in novo:
+        try:
+            c["paralelos"] = max(1, min(6, int(novo["paralelos"])))
+        except (TypeError, ValueError):
+            raise Erro("número de agentes ao mesmo tempo inválido") from None
+    _gravar_json(ARQ_CFG, c)
+    with _fila_cv:
+        _fila_cv.notify_all()
+    return c
+
+
+def _chave_job(job):
+    """O mesmo agente pode trabalhar em produções diferentes ao mesmo tempo (uma sessão por produção);
+    na MESMA produção (ou na conversa geral) ele faz uma coisa por vez."""
+    return f"{job['agente']}|{job['prod']}"
 _pedidos_agentes = {}  # produção → [instantes] (freio para agentes não ficarem pedindo um ao outro sem parar)
 
 LIMITES = """LIMITES DO CANAL (não negocie): nada de cortes de transmissão de jogos ou de filmes/séries, nem reupload de
@@ -129,6 +159,16 @@ ETAPAS = [  # id, nome, quem (papel), o que entregar
     ("publicacao", "Título, descrição e thumbnail", "publicacao", "publicacao.md, thumbnail final"),
 ]
 NOMES_ETAPA = {e[0]: e[1] for e in ETAPAS}
+# O que cada etapa precisa ter APROVADO antes de começar. Etapas sem dependência entre si andam juntas
+# (ex.: com o roteiro aprovado, a Lúcia grava a narração enquanto o Bruno faz o storyboard e o Paulo o SEO).
+DEPENDE = {"briefing": [], "roteiro": ["briefing"], "layout": ["briefing"], "storyboard": ["roteiro", "layout"],
+           "narracao": ["roteiro"], "prova": ["storyboard", "narracao"], "final": ["prova"], "revisao": ["final"],
+           "publicacao": ["roteiro", "layout"]}
+
+
+def prontas_para_comecar(p):
+    ok = {e["id"] for e in p["etapas"] if e["estado"] == "aprovado"}
+    return [e for e in p["etapas"] if e["estado"] == "pendente" and all(d in ok for d in DEPENDE.get(e["id"], []))]
 ESTADOS = ("pendente", "trabalhando", "conversando", "aguardando", "aprovado")
 
 
@@ -328,6 +368,11 @@ def _contexto_producao(p, eid=None):
     if eid:
         e = _etapa(p, eid)
         linhas.append(f"\nSUA ETAPA AGORA: {e['id']} · {e['nome']}. Entregar: {e['entregar']}.")
+        juntos = [x for x in p["etapas"] if x["id"] != eid and x["estado"] in ("trabalhando", "conversando", "aguardando")]
+        if juntos:
+            linhas.append("Em andamento AO MESMO TEMPO que você: " + ", ".join(
+                f"{x['nome']} ({(membro(x['dono']) or {}).get('nome', x['dono'])})" for x in juntos)
+                + ". Não espere por eles nem mexa nos arquivos deles; se precisar combinar algo, use `pedir`.")
         linhas.append("Leia antes os arquivos das etapas APROVADAS (são decisões do dono; não mude sem ele pedir).")
         ajustes = [h["texto"] for h in e.get("historico", []) if h["texto"].startswith("✏️")]
         if ajustes:
@@ -482,10 +527,11 @@ def aprovar(pid, eid, comentario="", seguir=True):
         e["nota_dono"] = (comentario or "").strip()[:1500]
         _hist(e, "✅ aprovado pelo dono" + (f": {comentario}" if comentario else ""))
         _salvar_producao(p)
-        prox = etapa_atual(p)
-    if seguir and prox and prox["estado"] == "pendente":
-        iniciar_etapa(pid, prox["id"])
-    return prox
+        novas = prontas_para_comecar(p)
+    if seguir:
+        for n in novas:  # todas as etapas liberadas começam juntas, cada uma com o seu agente
+            iniciar_etapa(pid, n["id"])
+    return novas[0] if novas else etapa_atual(producao(pid))
 
 
 def ajustar(pid, eid, comentario, origem="painel"):
@@ -564,7 +610,9 @@ def conversa(mid, n=80):
 def situacao():
     with _fila_cv:
         fila = [{"agente": j["agente"], "texto": j["texto"][:80], "prod": j["prod"]} for j in _fila]
-    return {"trabalhando": _estado["agente"], "desde": _estado["desde"], "acao": _estado["acao"], "fila": fila}
+        rod = [dict(v) for v in _rodando.values()]
+    return {"trabalhando": rod[0]["agente"] if rod else "", "rodando": rod, "fila": fila,
+            "paralelos": config_estudio()["paralelos"]}
 
 
 def enfileirar(mid, texto, prod="", etapa="", origem="painel", de=""):
@@ -585,7 +633,7 @@ def enfileirar(mid, texto, prod="", etapa="", origem="painel", de=""):
         if len(_fila) >= 30:
             raise Erro("a fila da equipe está cheia; espere terminarem")
         _fila.append({"agente": m["id"], "texto": texto, "prod": prod, "etapa": etapa, "origem": origem, "de": de})
-        _fila_cv.notify()
+        _fila_cv.notify_all()
     _iniciar_trabalhador()
     return m
 
@@ -627,10 +675,13 @@ def _rodar(job):
     os.makedirs(cwd, exist_ok=True)
     sistema = _sistema(m, prod, etapa)
     texto = (f"[de {job['de']}] " if job["de"] else "") + job["texto"]
-    if m["id"] == "estrategista":  # o Rafael é o 📈 Estrategista de antes (mesma sessão, plano e histórico)
-        import estrategista
+    import estrategista
+    if m["id"] == "estrategista" and not prod:  # conversa geral com o Rafael = o 📈 Estrategista de antes
         final = estrategista.conversar(texto, job["origem"], extra_sistema=sistema, registro=None, cwd=cwd)
-        return final  # estrategista.conversar já anota a conversa
+        return final
+    if m["id"] == "estrategista":  # Rafael numa produção: sessão própria dela, com o papel de estrategista
+        anotar(m["id"], "dono" if not job["de"] else "colega", texto, job["origem"], prod, etapa)
+        sistema = estrategista.PROMPT.format(hoje=estrategista._hoje()) + "\n\n" + sistema
     resposta, erros = [], []
 
     def ev(e):
@@ -638,42 +689,68 @@ def _rodar(job):
             resposta.append(e["texto"])
         elif e.get("tipo") == "erro":
             erros.append(e.get("texto", "erro"))
-    core.Execucao().rodar(core.Estado(f"yt-{m['id']}"), texto, False, ev, cwd=cwd, projeto=f"yt-{m['id']}",
+    sessao = f"yt-{m['id']}" + (f"-{prod}" if prod else "")  # cada produção com a sua sessão: dá para rodar juntas
+    core.Execucao().rodar(core.Estado(sessao), texto, False, ev, cwd=cwd, projeto=f"yt-{m['id']}",
                           sistema=sistema, orquestrador=False)
     final = "\n\n".join(resposta).strip() or ("⚠ " + "; ".join(erros) if erros else "(sem resposta)")
     anotar(m["id"], "agente", final, job["origem"], prod, etapa)
     return final
 
 
-def _trabalhador():
+def _proximo():
+    """Primeiro pedido da fila que pode começar agora (sem conflito com quem já está rodando). Chamar com _fila_cv."""
+    if len(_rodando) >= config_estudio()["paralelos"]:
+        return None
+    for i, j in enumerate(_fila):
+        if _chave_job(j) not in _rodando and not (j["agente"] == "estrategista" and not j["prod"]
+                                                 and any(r["agente"] == "estrategista" and not r["prod"]
+                                                         for r in _rodando.values())):
+            return _fila.pop(i)
+    return None
+
+
+def _despachante():
     while True:
         with _fila_cv:
-            while not _fila:
-                _fila_cv.wait()
-            job = _fila.pop(0)
-        m = membro(job["agente"]) or {"nome": job["agente"], "id": job["agente"]}
-        _estado.update(agente=m["id"], desde=time.time(), acao=job["texto"][:80])
+            job = _proximo()
+            while job is None:
+                _fila_cv.wait(timeout=30)
+                job = _proximo()
+            _rodando[_chave_job(job)] = {"agente": job["agente"], "prod": job["prod"], "desde": time.time(),
+                                         "acao": job["texto"][:80]}
+        threading.Thread(target=_executar_job, args=(job,), daemon=True).start()
+
+
+def _executar_job(job):
+    m = membro(job["agente"]) or {"nome": job["agente"], "id": job["agente"]}
+    try:
         try:
             final = _rodar(job)
         except Exception as e:  # noqa: BLE001
             final = f"⚠ {type(e).__name__}: {str(e)[:300]}"
             anotar(m["id"], "agente", final, job["origem"], job["prod"], job["etapa"])
-        finally:
-            _estado.update(agente="", desde=0, acao="")
-        if job["prod"] and job["etapa"]:  # terminou sem entregar: a etapa fica "em conversa" (ele perguntou algo)
-            with _trava:
-                try:
-                    p = producao(job["prod"])
-                    e = _etapa(p, job["etapa"])
-                    if e["estado"] == "trabalhando":
-                        e["estado"] = "conversando"
-                        _hist(e, f"💬 {m['nome']}: {final[:400]}")
-                        _salvar_producao(p)
-                        _avisar(f"💬 {m['nome']} ({e['nome']} de “{p['titulo']}”):\n{final[:1500]}")
-                except Erro:
-                    pass
-        elif job["origem"] in ("jarvis", "telegram", "whatsapp"):
-            _avisar(f"{m.get('emoji', '')} {m['nome']}:\n{final[:3000]}")
+        _depois(job, m, final)
+    finally:
+        with _fila_cv:
+            _rodando.pop(_chave_job(job), None)
+            _fila_cv.notify_all()
+
+
+def _depois(job, m, final):
+    if job["prod"] and job["etapa"]:  # terminou sem entregar: a etapa fica "em conversa" (ele perguntou algo)
+        with _trava:
+            try:
+                p = producao(job["prod"])
+                e = _etapa(p, job["etapa"])
+                if e["estado"] == "trabalhando":
+                    e["estado"] = "conversando"
+                    _hist(e, f"💬 {m['nome']}: {final[:400]}")
+                    _salvar_producao(p)
+                    _avisar(f"💬 {m['nome']} ({e['nome']} de “{p['titulo']}”):\n{final[:1500]}")
+            except Erro:
+                pass
+    elif job["origem"] in ("jarvis", "telegram", "whatsapp"):
+        _avisar(f"{m.get('emoji', '')} {m['nome']}:\n{final[:3000]}")
 
 
 _trab = {"ok": False}
@@ -683,7 +760,7 @@ def _iniciar_trabalhador():
     with _trava:
         if not _trab["ok"]:
             _trab["ok"] = True
-            threading.Thread(target=_trabalhador, daemon=True).start()
+            threading.Thread(target=_despachante, daemon=True).start()
 
 
 def falar(ref, texto, prod="", origem="painel"):
@@ -731,9 +808,9 @@ def caminho_arquivo(rel):
 
 def situacao_escritorio():
     s = situacao()
-    if s["trabalhando"]:
-        m = membro(s["trabalhando"])
-        return {"estado": "trabalhando", "texto": f"{m['nome'] if m else s['trabalhando']}: {s['acao']}"
+    if s["rodando"]:
+        nomes = ", ".join((membro(r["agente"]) or {}).get("nome", r["agente"]) for r in s["rodando"])
+        return {"estado": "trabalhando", "texto": f"{len(s['rodando'])} trabalhando: {nomes}"
                 + (f" (+{len(s['fila'])} na fila)" if s["fila"] else "")}
     aguardando = sum(1 for p in producoes()[:20] for e in p["etapas"] if e["estado"] == "aguardando")
     if aguardando:

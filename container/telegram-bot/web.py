@@ -654,6 +654,8 @@ class Handler(BaseHTTPRequestHandler):
             if acao == "reabrir":
                 yt.reabrir(pid, eid)
                 return self._json({"ok": True})
+            if acao == "estudio_config":
+                return self._json({"ok": True, "config": yt.salvar_config_estudio(dados)})
             if acao == "clipes_config":
                 import clipes
                 return self._json({"ok": True, "config": clipes.salvar_config(dados)})
@@ -1144,7 +1146,7 @@ class Handler(BaseHTTPRequestHandler):
             for m in yt.equipe():
                 ultimo = (yt.conversa(m["id"], 1) or [{}])[-1]
                 eq.append({**m, "instrucoes_base": yt.PAPEIS[m["id"]][4] if m["id"] in yt.PAPEIS else "",
-                           "trabalhando": sit["trabalhando"] == m["id"],
+                           "trabalhando": sum(1 for r in sit["rodando"] if r["agente"] == m["id"]),
                            "na_fila": sum(1 for j in sit["fila"] if j["agente"] == m["id"]),
                            "ultimo": {"t": ultimo.get("t"), "p": ultimo.get("p")}})
             import clipes
