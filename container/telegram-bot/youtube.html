@@ -95,6 +95,9 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 .cl video{width:100%;border-radius:6px;background:#000;max-height:320px}
 .cl .pp{color:var(--t);font-size:12.5px;max-height:54px;overflow:auto}
 .tar{font-size:12.5px;padding:5px 9px;border-radius:7px;border:1px solid var(--ln);margin-top:5px}.tar.erro{color:var(--er);border-color:rgba(251,113,133,.4)}
+.chAnx{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}.chAnx span{font-size:12px;border:1px solid var(--ln);border-radius:14px;padding:2px 9px;display:inline-flex;gap:6px;align-items:center;background:var(--pn2)}
+.chAnx span.erro{color:var(--er)}.chAnx button{background:none;border:0;color:var(--m);cursor:pointer;padding:0}
+.chat.solta{outline:2px dashed var(--c);outline-offset:-6px}
 .zoom{position:fixed;inset:0;background:rgba(0,0,0,.88);display:none;place-items:center;z-index:9;cursor:zoom-out}
 .zoom img{max-width:96vw;max-height:94vh}
 .linha{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
@@ -133,7 +136,10 @@ details summary{cursor:pointer;color:var(--m);font-size:12.5px}
     <div class="digitando" id="dig"></div>
     <label style="margin-top:0"><select id="chProd"></select></label>
     <div class="linha" style="margin-top:6px"><textarea id="chTxt" style="flex:1" placeholder="Escreva para…"></textarea></div>
-    <div class="linha" style="margin-top:6px"><button class="btn pri" id="chEnv">Enviar</button><span class="vazio" id="chMsg"></span></div>
+    <div id="chAnx" class="chAnx"></div>
+    <div class="linha" style="margin-top:6px"><button class="btn pri" id="chEnv">Enviar</button>
+      <label class="btn" title="Mandar arquivos: efeitos, trilha, voz, imagens, fontes, .zip (até 800 MB cada)">📎 Arquivos<input type="file" id="chArq" multiple hidden accept="audio/*,video/*,image/*,.zip,.ttf,.otf,.woff,.woff2,.pdf,.txt,.md,.srt,.json,.csv,.psd,.cube"></label>
+      <span class="vazio" id="chMsg"></span></div>
   </aside>
 </main></div>
 
@@ -292,9 +298,23 @@ async function chat(rolar){const m=mb(selM);
   if(rolar)$("msgs").scrollTop=1e9;
   const eq=D.equipe.find(x=>x.id===selM)||{};
   $("dig").textContent=eq.trabalhando?`${m.nome} está trabalhando${eq.trabalhando>1?` em ${eq.trabalhando} produções`:""}…`:eq.na_fila?`${m.nome} está na fila (esperando uma vaga ou terminando outra tarefa na mesma produção)…`:""}
-$("chEnv").onclick=async()=>{const t=$("chTxt").value.trim();if(!t)return;$("chEnv").disabled=true;
-  const r=await post("/api/youtube/falar",{membro:selM,texto:t,producao:$("chProd").value});$("chEnv").disabled=false;
-  if(!r.ok){$("chMsg").textContent="⚠ "+r.erro;return}$("chTxt").value="";$("chMsg").textContent="";await carregar();chat(true)};
+let anexos=[];  // {nome, pct, arquivo, erro}
+function desenharAnx(){$("chAnx").innerHTML=anexos.map((a,i)=>`<span class="${a.erro?"erro":""}">${a.erro?"⚠":a.arquivo?"✅":"⏳"} ${esc(a.nome)}${a.erro?" — "+esc(a.erro):a.arquivo?"":` ${a.pct||0}%`}<button data-i="${i}" title="tirar">✕</button></span>`).join("");
+  $("chAnx").querySelectorAll("button").forEach(b=>b.onclick=()=>{anexos.splice(+b.dataset.i,1);desenharAnx()})}
+function enviarArquivo(f){const a={nome:f.name,pct:0};anexos.push(a);desenharAnx();
+  if(f.size>800*1048576){a.erro="maior que 800 MB";desenharAnx();return}
+  const x=new XMLHttpRequest();x.open("POST",`/api/youtube/upload?prod=${encodeURIComponent($("chProd").value)}&nome=${encodeURIComponent(f.name)}`);
+  x.upload.onprogress=e=>{if(e.lengthComputable){a.pct=Math.round(e.loaded*100/e.total);desenharAnx()}};
+  x.onload=()=>{let r={};try{r=JSON.parse(x.responseText)}catch(e){}if(r.ok)a.arquivo=r.arquivo;else a.erro=r.erro||("erro "+x.status);desenharAnx()};
+  x.onerror=()=>{a.erro="sem conexão";desenharAnx()};x.send(f)}
+$("chArq").onchange=()=>{[...$("chArq").files].forEach(enviarArquivo);$("chArq").value=""};
+const ch=$("chat");ch.ondragover=e=>{e.preventDefault();ch.classList.add("solta")};ch.ondragleave=()=>ch.classList.remove("solta");
+ch.ondrop=e=>{e.preventDefault();ch.classList.remove("solta");[...e.dataTransfer.files].forEach(enviarArquivo)};
+$("chEnv").onclick=async()=>{const t=$("chTxt").value.trim();
+  if(anexos.some(a=>!a.arquivo&&!a.erro)){$("chMsg").textContent="⏳ espere os arquivos terminarem de subir";return}
+  const prontos=anexos.filter(a=>a.arquivo).map(a=>a.arquivo);if(!t&&!prontos.length)return;$("chEnv").disabled=true;
+  const r=await post("/api/youtube/falar",{membro:selM,texto:t,producao:$("chProd").value,anexos:prontos});$("chEnv").disabled=false;
+  if(!r.ok){$("chMsg").textContent="⚠ "+r.erro;return}$("chTxt").value="";anexos=[];desenharAnx();$("chMsg").textContent="";await carregar();chat(true)};
 $("chTxt").onkeydown=e=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey))$("chEnv").click()};
 $("pPar").onchange=async()=>{const r=await post("/api/youtube/estudio_config",{paralelos:+$("pPar").value});if(!r.ok)alert("⚠ "+r.erro);carregar()};
 $("bNova").onclick=()=>{$("fNova").reset();$("dNova").showModal()};

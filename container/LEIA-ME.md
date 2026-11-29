@@ -111,6 +111,19 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.72: mande arquivos para a equipe do YouTube
+
+- Na conversa com qualquer agente do 🎬 Estúdio, use **📎 Arquivos**, ou arraste os arquivos para a conversa.
+  - Aceita efeitos sonoros, trilha, voz gravada, vídeos, imagens, fontes, .zip, PDF e texto, até 800 MB cada, com
+    barra de progresso.
+  - Os arquivos vão para `producoes/<id>/recebidos/` da produção escolhida na conversa.
+  - Um .zip é aberto sozinho ao lado, com proteção contra arquivos que tentam sair da pasta.
+  - O agente recebe a lista com o caminho de cada arquivo junto da mensagem.
+  - Na conversa, os arquivos aparecem com player.
+- Os agentes foram instruídos a usar os seus arquivos em vez de gerar substitutos e a dizer onde cada um entrou.
+  O áudio passa por: normalização final em -16 LUFS, efeitos posicionados no tempo e trilha abaixo da voz. Depois
+  eles mostram o resultado com uma prévia.
+
 ## Jarvis 1.71.1: Estúdio resiste ao gateway instável
 
 - Quando o gateway do Claude devolve uma página HTML (Cloudflare, limite, fora do ar) em vez da API, o pedido não se

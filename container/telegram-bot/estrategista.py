@@ -118,7 +118,7 @@ def marcar_item(n, feito):
             f.write("\n".join(linhas))
 
 
-def conversar(texto, origem="painel", voz=False, extra_sistema="", registro=None, cwd=None):
+def conversar(texto, origem="painel", voz=False, extra_sistema="", registro=None, cwd=None, anotar_dono=True):
     """extra_sistema: regras da equipe do Estúdio YouTube; registro: o que vai para o histórico (sem o contexto)."""
     import jarvis_core as core
     with _trava:
@@ -126,7 +126,8 @@ def conversar(texto, origem="painel", voz=False, extra_sistema="", registro=None
             raise RuntimeError("o Estrategista ainda está terminando a mensagem anterior")
         _ocupado.update(ate=time.time() + 1200, acao=texto[:60])
     _iniciar_arquivos()
-    _anotar("dono", registro or texto, origem)
+    if anotar_dono:
+        _anotar("dono", registro or texto, origem)
     resposta, erros = [], []
 
     def ev(e):

@@ -69,7 +69,12 @@ trailers (só link oficial); nada de pessoas reais geradas por IA (jogadores, ar
 personagens com direitos autorais; imagens oficiais de filmes só do TMDB, com a atribuição; não invente números
 (placar, audiência, preço) nem depoimentos. Vídeo de jogo é resumo com dados, placar e narração."""
 
-FERRAMENTAS = """FERRAMENTAS (rode no terminal; a pasta atual é a da produção):
+FERRAMENTAS = """ARQUIVOS DO DONO: o que ele manda pelo painel (efeitos sonoros, trilha, voz gravada, imagens, fontes, pacotes
+.zip já abertos) fica em recebidos/ da produção (ou <KB>/youtube/recebidos/). Use os arquivos dele em vez de inventar
+ou gerar substitutos, e diga onde cada um entrou. Áudio: ffmpeg (loudnorm -16 LUFS no final, efeitos com adelay/amix,
+trilha com sidechaincompress ou volume -18 a -22 dB sob a voz). Mostre o resultado com `previa`.
+
+FERRAMENTAS (rode no terminal; a pasta atual é a da produção):
 - `jarvis-youtube entregar <producao> <etapa> --arquivos a b … --nota "o que fez e o que decidir"` → sua entrega vai
   para a aprovação do dono (ele vê no painel e é avisado no Telegram). SEM isso a etapa não anda.
 - `jarvis-youtube pedir <agente> <producao> "pedido com contexto"` → passa algo a outro colega (use com motivo).
@@ -618,7 +623,7 @@ def situacao():
             "um_por_vez": max(0, int(_cuidado["um_por_vez_ate"] - agora))}
 
 
-def enfileirar(mid, texto, prod="", etapa="", origem="painel", de=""):
+def enfileirar(mid, texto, prod="", etapa="", origem="painel", de="", anexos=None):
     m = membro(mid)
     if not m:
         raise Erro(f"não há ninguém chamado “{mid}” na equipe")
@@ -630,12 +635,14 @@ def enfileirar(mid, texto, prod="", etapa="", origem="painel", de=""):
         if len(lst) >= 12:
             raise Erro("muitos pedidos entre agentes nesta produção na última hora; peça ao dono para decidir")
         _pedidos_agentes[prod] = lst + [agora]
-    if m["id"] != "estrategista":  # o Rafael anota sozinho (estrategista.conversar), para não sair duplicado
-        anotar(m["id"], "dono" if not de else "colega", (f"[{de}] " if de else "") + texto, origem, prod, etapa)
+    if m["id"] != "estrategista" or anexos or prod:  # o Rafael (conversa geral) anota sozinho
+        anotar(m["id"], "dono" if not de else "colega", (f"[{de}] " if de else "") + texto, origem, prod, etapa,
+               anexos=anexos)
     with _fila_cv:
         if len(_fila) >= 30:
             raise Erro("a fila da equipe está cheia; espere terminarem")
-        _fila.append({"agente": m["id"], "texto": texto, "prod": prod, "etapa": etapa, "origem": origem, "de": de})
+        _fila.append({"agente": m["id"], "texto": texto, "prod": prod, "etapa": etapa, "origem": origem, "de": de,
+                      "anotado": m["id"] != "estrategista" or bool(anexos) or bool(prod)})
         _fila_cv.notify_all()
     _iniciar_trabalhador()
     return m
@@ -680,10 +687,10 @@ def _rodar(job):
     texto = (f"[de {job['de']}] " if job["de"] else "") + job["texto"]
     import estrategista
     if m["id"] == "estrategista" and not prod:  # conversa geral com o Rafael = o 📈 Estrategista de antes
-        final = estrategista.conversar(texto, job["origem"], extra_sistema=sistema, registro=None, cwd=cwd)
+        final = estrategista.conversar(texto, job["origem"], extra_sistema=sistema, registro=None, cwd=cwd,
+                                       anotar_dono=not job.get("anotado"))
         return final
     if m["id"] == "estrategista":  # Rafael numa produção: sessão própria dela, com o papel de estrategista
-        anotar(m["id"], "dono" if not job["de"] else "colega", texto, job["origem"], prod, etapa)
         sistema = estrategista.PROMPT.format(hoje=estrategista._hoje()) + "\n\n" + sistema
     resposta, erros = [], []
 
@@ -795,9 +802,74 @@ def _iniciar_trabalhador():
             threading.Thread(target=_despachante, daemon=True).start()
 
 
-def falar(ref, texto, prod="", origem="painel"):
-    """Você (ou o Jarvis por você) fala com um membro. Se houver produção, ele vê o contexto dela."""
+EXT_RECEBER = (".wav", ".mp3", ".aiff", ".aif", ".flac", ".ogg", ".oga", ".opus", ".m4a", ".aac", ".mp4", ".mov",
+               ".webm", ".mkv", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".psd", ".ttf", ".otf", ".woff",
+               ".woff2", ".zip", ".pdf", ".txt", ".md", ".srt", ".json", ".csv", ".cube", ".lut")
+LIMITE_ARQ = 800 * 1024 * 1024
+
+
+def receber_arquivo(prod, nome, ler, tamanho):
+    """Arquivo que o dono manda para a equipe (efeitos, trilha, voz, imagens, fontes…). Grava em partes (não
+    pesa na memória) em producoes/<id>/recebidos/ (ou <KB>/youtube/recebidos/). Devolve o caminho relativo a DIR."""
+    nome = os.path.basename(str(nome or "arquivo")).strip() or "arquivo"
+    base, ext = os.path.splitext(nome)
+    ext = ext.lower()
+    if ext not in EXT_RECEBER:
+        raise Erro(f"tipo de arquivo não aceito ({ext or 'sem extensão'}); aceitos: áudio, vídeo, imagem, fonte, zip, pdf, texto")
+    if tamanho <= 0 or tamanho > LIMITE_ARQ:
+        raise Erro("arquivo vazio ou maior que 800 MB")
+    pasta = os.path.join(_caminho(prod), "recebidos") if prod else os.path.join(DIR, "recebidos")
+    if prod:
+        producao(prod)
+    os.makedirs(pasta, exist_ok=True)
+    seguro = (_slug(base, 60) or "arquivo") + ext
+    destino = os.path.join(pasta, seguro)
+    n = 2
+    while os.path.exists(destino):
+        destino = os.path.join(pasta, f"{_slug(base, 56)}-{n}{ext}")
+        n += 1
+    falta = tamanho
+    tmp = destino + ".parcial"
+    try:
+        with open(tmp, "wb") as f:
+            while falta > 0:
+                b = ler(min(1 << 20, falta))
+                if not b:
+                    raise Erro("o envio foi interrompido; tente de novo")
+                f.write(b)
+                falta -= len(b)
+        os.replace(tmp, destino)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+    if ext == ".zip":  # pacote de efeitos: abre ao lado (sem sair da pasta)
+        import zipfile
+        try:
+            pasta_zip = os.path.splitext(destino)[0]
+            with zipfile.ZipFile(destino) as z:
+                for info in z.infolist()[:2000]:
+                    alvo = os.path.realpath(os.path.join(pasta_zip, info.filename))
+                    if not alvo.startswith(os.path.realpath(pasta_zip) + os.sep) or info.file_size > LIMITE_ARQ:
+                        continue
+                    z.extract(info, pasta_zip)
+        except zipfile.BadZipFile:
+            pass
+    return os.path.relpath(destino, DIR)
+
+
+def falar(ref, texto, prod="", origem="painel", anexos=None):
+    """Você (ou o Jarvis por você) fala com um membro. Se houver produção, ele vê o contexto dela.
+    anexos: arquivos que você mandou (relativos a <KB>/youtube), que vão junto com a mensagem."""
     texto = (texto or "").strip()[:6000]
+    validos = [a for a in (anexos or []) if caminho_arquivo(a)][:30]
+    if validos:
+        linhas = []
+        for a in validos:
+            real = os.path.join(DIR, a)
+            pz = os.path.splitext(real)[0]
+            extra = f" (zip já aberto em {pz}/)" if real.endswith(".zip") and os.path.isdir(pz) else ""
+            linhas.append(f"- {real}{extra}")
+        texto = (texto or "Mandei estes arquivos.") + "\n\nARQUIVOS QUE O DONO MANDOU (use-os; estão no disco):\n" + "\n".join(linhas)
     if not texto:
         raise Erro("escreva a mensagem")
     etapa = ""
@@ -806,7 +878,7 @@ def falar(ref, texto, prod="", origem="painel"):
         m = membro(ref)
         e = next((x for x in p["etapas"] if m and x["dono"] == m["id"] and x["estado"] != "aprovado"), None)
         etapa = e["id"] if e else ""
-    return enfileirar(ref, texto, prod, etapa, origem)
+    return enfileirar(ref, texto, prod, etapa, origem, anexos=validos)
 
 
 def _avisar(txt):

@@ -629,7 +629,7 @@ class Handler(BaseHTTPRequestHandler):
         pid, eid = str(dados.get("producao") or ""), str(dados.get("etapa") or "")
         try:
             if acao == "falar":
-                m = yt.falar(dados.get("membro"), dados.get("texto"), pid, "painel")
+                m = yt.falar(dados.get("membro"), dados.get("texto"), pid, "painel", dados.get("anexos") or [])
                 return self._json({"ok": True, "nome": m["nome"]})
             if acao == "membro":
                 return self._json({"ok": True, "membro": yt.salvar_membro(dados)})
@@ -1412,6 +1412,15 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 return self._json({"ok": False, "erro": str(e)}, 400)
             return self._json({"ok": True, "segundos": seg})
+        if url.path == "/api/youtube/upload":  # arquivo do dono para a equipe do YouTube (gravado em partes)
+            import youtube as yt
+            q = urllib.parse.parse_qs(url.query)
+            try:
+                rel = yt.receber_arquivo(q.get("prod", [""])[0], q.get("nome", ["arquivo"])[0], self.rfile.read,
+                                         int(self.headers.get("Content-Length") or 0))
+            except yt.Erro as e:
+                return self._json({"ok": False, "erro": str(e)}, 400)
+            return self._json({"ok": True, "arquivo": rel})
         if url.path == "/api/anexo":  # imagem/vídeo/arquivo para o chat (gravado em partes, até 500 MB)
             import anexos
             nome = urllib.parse.parse_qs(url.query).get("nome", ["anexo"])[0]
