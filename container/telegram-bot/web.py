@@ -42,6 +42,14 @@ import jogos_alertas  # noqa: E402
 jogos_alertas.iniciar()  # alerta X minutos antes de cada jogo (seu Telegram e/ou grupo)
 
 SENHA = os.environ.get("JARVIS_WEB_PASSWORD") or os.environ.get("PASSWORD", "")
+ERRO_SENHA = ("senha do painel incorreta: é a mesma que você usa para entrar no painel. Se o navegador preencheu o "
+              "campo sozinho (pode ser a senha do code-server ou do cofre), apague e digite")
+
+
+def senha_confere(senha):
+    """Senha do painel digitada de novo (troca de chave/endereço). Ignora espaço no começo/fim (teclado do celular)."""
+    senha = str(senha or "")
+    return bool(SENHA) and (hmac.compare_digest(senha, SENHA) or hmac.compare_digest(senha.strip(), SENHA.strip()))
 PORTA = int(os.environ.get("JARVIS_WEB_PORT", "8090"))
 HTML = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "web.html"), encoding="utf-8").read()
 
@@ -469,7 +477,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(dados)
 
     def _senha_ok(self, dados):
-        return bool(SENHA and hmac.compare_digest(str(dados.get("senha") or ""), SENHA))
+        return senha_confere(dados.get("senha"))
 
     def _chatgpt_post(self, acao, dados):
         import chatgpt
@@ -483,7 +491,7 @@ class Handler(BaseHTTPRequestHandler):
             muda_url = url_nova is not None and (url_nova if url_nova != chatgpt.URL_PADRAO else "") != atual["url"]
             chave = str(dados.get("chave") or "").strip()
             if (muda_url or chave) and not self._senha_ok(dados):  # endereço e chave: pede a senha do painel de novo
-                return self._json({"erro": "senha do painel incorreta (precisa para trocar endereço ou chave)"}, 403)
+                return self._json({"erro": ERRO_SENHA}, 403)
             try:
                 if chave:  # a chave primeiro: se ela for recusada, nada é salvo (nem o endereço)
                     chaves.definir(chatgpt.ENV_CHAVE, chave)
@@ -540,7 +548,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _instagram_post(self, acao, dados):
         if acao in ("conectar", "desconectar") and not self._senha_ok(dados):
-            return self._json({"erro": "senha do painel incorreta"}, 403)
+            return self._json({"erro": ERRO_SENHA}, 403)
         try:
             if acao == "conectar":
                 r = instagram.conectar(dados.get("token"))
@@ -1417,8 +1425,8 @@ class Handler(BaseHTTPRequestHandler):
             if acao == "testar":
                 return self._json(chaves.testar(env))
             if acao in ("definir", "remover"):  # muda chave: confirma a senha do painel de novo
-                if not (SENHA and hmac.compare_digest(str(dados.get("senha") or ""), SENHA)):
-                    return self._json({"erro": "senha do painel incorreta"}, 403)
+                if not senha_confere(dados.get("senha")):
+                    return self._json({"erro": ERRO_SENHA}, 403)
                 try:
                     if acao == "definir":
                         final = chaves.definir(env, dados.get("valor"))

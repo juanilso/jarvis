@@ -207,6 +207,7 @@ textarea{flex:1;resize:none;padding:10px;height:46px;max-height:140px}
 #mgpt .bal.dono{align-self:flex-end;background:rgba(56,189,248,.16);border:1px solid var(--ln)}
 #mgpt .bal.gpt{align-self:flex-start;background:rgba(16,185,129,.08);border:1px solid rgba(16,185,129,.4)}
 #mgpt details{border:1px solid var(--ln);border-radius:10px;padding:8px 12px}#mgpt summary{cursor:pointer;color:var(--c2);font-size:13px}
+input.oculto{-webkit-text-security:disc}
 .galGpt{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
 .galGpt .it{border:1px solid var(--ln);border-radius:8px;padding:6px;font-size:11.5px;color:var(--m);display:flex;flex-direction:column;gap:5px}
 .galGpt .it.sel{border-color:#e1306c;box-shadow:0 0 0 1px #e1306c}
@@ -601,13 +602,13 @@ main{grid-template-columns:260px minmax(0,1fr) 290px}
   <details id="mgCfgBox"><summary>⚙️ Configuração (endereço, chave e modelos)</summary>
     <div class="grade" style="margin-top:8px">
       <label>Endereço do gateway<input id="mgUrl" placeholder="https://api.openai.com/v1 (padrão)"></label>
-      <label>Chave<input id="mgChave" type="password" autocomplete="new-password" placeholder="cole para trocar"></label>
+      <label>Chave<input id="mgChave" type="text" class="oculto" name="jv-chave-gpt" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore placeholder="cole para trocar"></label>
       <label>Modelo de texto (o “cérebro”)<input id="mgMTexto" list="mgLT" placeholder="automático (gpt-5…)"><datalist id="mgLT"></datalist></label>
       <label>Modelo de imagem<input id="mgMImg" list="mgLI" placeholder="gpt-image-2"><datalist id="mgLI"></datalist></label>
       <label>Modelo de vídeo<input id="mgMVid" list="mgLV" placeholder="o que o seu gateway oferecer"><datalist id="mgLV"></datalist></label>
       <label>Qualidade da imagem<select id="mgQual"><option value="auto">Automática</option><option value="high">Alta</option><option value="medium">Média</option><option value="low">Baixa (mais rápida)</option></select></label>
       <label>Duração do vídeo (s)<input id="mgSeg" type="number" min="4" max="20"></label>
-      <label>Senha do painel (só para trocar endereço ou chave)<input id="mgSenha" type="password" autocomplete="current-password"></label>
+      <label>Senha do painel (só para trocar endereço ou chave)<input id="mgSenha" type="password" name="jv-confirma-gpt" autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" data-lpignore="true" data-1p-ignore placeholder="digite (não use o preenchimento automático)"></label>
     </div>
     <div class="lin" style="margin-top:8px"><button id="mgSalvar" class="prim">💾 Salvar</button><button id="mgTestar">🧪 Testar</button><button id="mgListar">📋 Ver modelos do gateway</button><span id="mgCfgMsg" class="waDica"></span></div>
     <div class="waDica">Trocar o endereço apaga a chave salva (cole a chave junto): assim ninguém desvia a sua chave para
@@ -633,8 +634,8 @@ main{grid-template-columns:260px minmax(0,1fr) 290px}
   <div class="chG">1 · CONECTAR A CONTA</div>
   <div class="waDica">Na Meta (developers.facebook.com › seu app › Instagram › Configuração da API com login do Instagram)
     clique em <b>Gerar token</b> na sua conta e cole aqui. O Jarvis renova sozinho a cada 20 dias.</div>
-  <div class="grade"><label>Token<input id="miToken" type="password" autocomplete="off" placeholder="IGAA…"></label>
-    <label>Senha do painel<input id="miSenha" type="password" autocomplete="current-password"></label></div>
+  <div class="grade"><label>Token<input id="miToken" type="text" class="oculto" name="jv-token-ig" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore placeholder="IGAA…"></label>
+    <label>Senha do painel<input id="miSenha" type="password" name="jv-confirma-ig" autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" data-lpignore="true" data-1p-ignore placeholder="digite (não use o preenchimento automático)"></label></div>
   <div class="lin"><button id="miConectar" class="prim">🔗 Conectar</button><button id="miDesc">Desconectar</button><span id="miMsg" class="waDica"></span></div>
   <div class="chG">2 · ENDEREÇO PÚBLICO (DE ONDE A META BAIXA AS MÍDIAS)</div>
   <div class="waDica">Na VPS: <code>cd ~/jarvis/container && ./instagram-configurar.sh</code> (abre só a porta 10000 do
@@ -770,7 +771,7 @@ main{grid-template-columns:260px minmax(0,1fr) 290px}
   <h2>🔑 CHAVES E CONEXÕES</h2>
   <p class="waDica">Troque de conta quando quiser: cole a chave nova e ela vale na hora, sem reiniciar. Só o final aparece aqui.
     Trocar ou remover pede a senha do painel e te avisa no Telegram. Os endereços dos serviços não mudam por aqui (só no .env da VPS), para ninguém desviar o que o Jarvis envia.</p>
-  <label>Senha do painel (para confirmar trocas)<input id="chSenha" type="password" autocomplete="current-password"></label>
+  <label>Senha do painel (para confirmar trocas)<input id="chSenha" type="password" name="jv-confirma-ch" autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" data-lpignore="true" data-1p-ignore placeholder="digite (não use o preenchimento automático)"></label>
   <div id="chLista"></div>
   <div class="chG">CONEXÕES COM LOGIN (CANVA, PICSART)</div>
   <div id="chCon" class="waDica">⏳ verificando…</div>
@@ -1798,7 +1799,7 @@ const MV=(()=>{
   $("mgPublicar").onclick=async()=>{if(!confirm(`Publicar ${sel.length} item(ns) no Instagram agora? Fica público no seu perfil.`))return;
     const r=await post("/api/instagram/publicar",{ids:[...sel],legenda:$("mgLeg").value});
     $("mgInfo").textContent=r.ok?"📸 publicando… (aviso no Telegram quando terminar; acompanhe em 📸 Instagram)":"⚠ "+r.erro;if(r.ok){sel=[];$("mgLeg").value="";desenhar()}};
-  $("btnGpt").onclick=()=>{$("cerebro").classList.remove("aberto");$("mgpt").classList.add("aberto");carregar()};
+  $("btnGpt").onclick=()=>{$("mgSenha").value="";$("mgChave").value="";$("cerebro").classList.remove("aberto");$("mgpt").classList.add("aberto");carregar()};
   $("mgFechar").onclick=()=>{$("mgpt").classList.remove("aberto");clearTimeout(timer)};
   if(location.hash==="#chatgpt")setTimeout(()=>$("btnGpt").click(),400);
 })();
@@ -1828,7 +1829,7 @@ const MV=(()=>{
   $("miJogos").onclick=async()=>{if(!confirm("Publicar agora o banner e o vídeo dos jogos de hoje? Fica público no seu perfil."))return;
     const r=await post("/api/instagram/jogos");msg(r.ok?"📸 publicando… (aviso no Telegram quando terminar)":"⚠ "+r.erro);setTimeout(carregar,1500)};
   $("miLimite").onclick=async()=>{const r=await post("/api/instagram/limite");msg(r.ok?`📊 ${r.usados??"?"} de ${r.total??100} publicações nas últimas 24 h`:"⚠ "+r.erro)};
-  $("btnIg").onclick=()=>{$("cerebro").classList.remove("aberto");$("mig").classList.add("aberto");carregar()};
+  $("btnIg").onclick=()=>{$("miSenha").value="";$("miToken").value="";$("cerebro").classList.remove("aberto");$("mig").classList.add("aberto");carregar()};
   $("miFechar").onclick=()=>{$("mig").classList.remove("aberto");clearTimeout(timer)};
   if(location.hash==="#instagram")setTimeout(()=>$("btnIg").click(),400);
 })();

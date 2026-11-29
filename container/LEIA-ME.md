@@ -111,6 +111,13 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.67.2: senha de confirmação
+
+- Os campos "senha do painel" (🎨 ChatGPT, 📸 Instagram, 🔑 Chaves) não aceitam mais o preenchimento automático do
+  navegador, que podia colocar a senha do code-server ou do cofre (mesmo endereço) e dar "senha incorreta".
+- Espaço no começo ou no fim (teclado do celular) é ignorado. Os campos de chave e token não são mais tratados como
+  senha pelo navegador.
+
 ## Jarvis 1.67.1: chave do ChatGPT
 
 - O 🎨 ChatGPT agora diz **por que** está sem chave: desligada no painel (endereço trocado sem a chave), salva com
