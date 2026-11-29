@@ -55,6 +55,7 @@ FERRAMENTAS = """FERRAMENTAS (rode no terminal; a pasta atual é a da produção
 - `jarvis-youtube narrar texto.txt saida.mp3 [--voz ID]` → narração (ElevenLabs ou voz gratuita do Jarvis).
 - `jarvis-gpt imagem "descrição" --formato horizontal|retrato|quadrado` → imagem com IA (ChatGPT, plano ilimitado).
 - ffmpeg (já limitado para não travar a VPS), Python com Pillow. Um render pesado por vez.
+{clipes}
 Antes de entregar algo visual, ABRA os PNGs com Read e corrija: texto cortado ou pequeno, pouco contraste, poluição,
 elementos fora da área segura, fontes trocadas."""
 
@@ -84,7 +85,9 @@ Se o dono não gostar, faça 2 ou 3 direções diferentes (A/B/C) em vez de pequ
 Na etapa STORYBOARD (depois do layout e do roteiro aprovados), monte o fluxo do vídeo cena por cena:
 storyboard.json = {"cenas": [{"n": 1, "inicio": 0, "fim": 5, "titulo": "Gancho", "narracao": "…", "texto_tela": "…",
 "visual": "o que aparece e como se move", "transicao": "corte|fade|zoom", "quadro": "storyboard/cena-01.png"}]}
-e um quadro por cena (storyboard/cena-NN.png), renderizado do modelo HTML aprovado com o texto real. O dono analisa o
+e um quadro por cena (storyboard/cena-NN.png), renderizado do modelo HTML aprovado com o texto real. Cena com
+movimento de verdade (estádio, cidade, objeto girando)? Indique "clipe": "descrição" na cena e, se quiser, gere uma
+amostra com `jarvis-youtube clipe … --quadro storyboard/cena-NN.png` para o dono ver. O dono analisa o
 fluxo no painel e comenta cena por cena; o Diego só monta depois do storyboard aprovado."""),
     "locucao": ("Lúcia", "Locução e áudio", "🎙️", "#fbbf24", """Você faz a narração a partir do roteiro aprovado:
 narracao/texto.txt (só o que é falado, com pontuação pensada para o ritmo; números por extenso quando soar melhor) e
@@ -95,6 +98,8 @@ sob a voz)."""),
 (layout.md, layout/modelo.html e os quadros aprovados são a referência exata: mesmas fontes, tamanhos, cores e
 posições) e o storyboard aprovado (storyboard.json: ordem, tempos, texto e visual de cada cena). Método recomendado: renderize cada cena do modelo HTML em PNG (`jarvis-youtube quadro`), anime com ffmpeg
 (zoom suave, entradas), sincronize com narracao.mp3 e as legendas.
+- Cenas com "clipe" no storyboard: gere com `jarvis-youtube clipe` usando o quadro da cena como --quadro (o fundo
+  em movimento) e ponha o texto do modelo HTML por cima (PNG com transparência, overlay no ffmpeg).
 - Etapa "prova": só 10 a 15 s (abertura + 1 cena com legenda) em prova/prova.mp4, mais 3 quadros extraídos com
   `jarvis-youtube quadros`. Compare com os quadros aprovados ANTES de entregar.
 - Etapa "final": o vídeo completo em final/video.mp4 (H.264, AAC, 30 fps, +faststart), legendas em final/legendas.srt.
@@ -585,6 +590,14 @@ def enfileirar(mid, texto, prod="", etapa="", origem="painel", de=""):
     return m
 
 
+def _ferramentas():
+    try:
+        import clipes
+        return FERRAMENTAS.replace("{clipes}", clipes.REGRAS_CLIPE)
+    except Exception:  # noqa: BLE001
+        return FERRAMENTAS.replace("{clipes}", "")
+
+
 def _sistema(m, prod="", etapa=""):
     eq = "\n".join(f"- {x['nome']} ({x['id']}): {x['cargo']}" for x in equipe() if x.get("ativo", True))
     s = (f"Você é {m['nome']}, {m['cargo']} da equipe do canal do YouTube do Juanilson (o dono). Hoje é "
@@ -592,7 +605,7 @@ def _sistema(m, prod="", etapa=""):
          f"EQUIPE:\n{eq}\n\nSEU PAPEL:\n{_instrucoes(m)}\n\nCOMO A EQUIPE TRABALHA: cada produção tem etapas com dono; "
          "o dono aprova cada uma. Você só trabalha na sua etapa ou no que te pedirem. Terminou? `jarvis-youtube "
          "entregar`. Tem dúvida que só o dono responde? Pergunte (no máximo 3 perguntas, com sugestão de resposta) e "
-         "pare. Não publique nada, não crie contas, nada de senhas.\n\n" + FERRAMENTAS + "\n\n" + LIMITES)
+         "pare. Não publique nada, não crie contas, nada de senhas.\n\n" + _ferramentas() + "\n\n" + LIMITES)
     if prod:
         try:
             s += "\n\n" + _contexto_producao(producao(prod), etapa or None)

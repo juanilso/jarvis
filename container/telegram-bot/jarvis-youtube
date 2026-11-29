@@ -10,6 +10,10 @@ Equipe e produções (passam pelo painel, onde a fila de agentes roda):
   jarvis-youtube entregar PRODUCAO ETAPA --arquivos a b … --nota "o que fez"
   jarvis-youtube pedir NOME PRODUCAO "pedido"
   jarvis-youtube previa arquivo1 [arquivo2 …|pasta] [--producao ID] --texto "o que é"   (mostra ao dono na hora)
+Clipes com IA (Gemini Omni / ChatGPT; aparecem como prévia para o dono):
+  jarvis-youtube clipe "descrição" --saida clipes/x.mp4 [--quadro a.png] [--quadro-final b.png] [--segundos 8]
+                 [--formato horizontal|vertical] [--resolucao 720p|1080p] [--producao ID]
+  jarvis-youtube clipe-editar clipes/x.mp4 "o que mudar" [--saida clipes/x-v2.mp4]
 Ferramentas (rodam aqui mesmo):
   jarvis-youtube quadro pagina.html saida.png [--tamanho 1920x1080]   (HTML/CSS → PNG no Chromium)
   jarvis-youtube quadros video.mp4 pasta/ [--n 8]                     (quadros do vídeo para conferir)
@@ -151,6 +155,30 @@ elif cmd == "previa":
             prod = partes[partes.index("producoes") + 1]
     gatilho({"op": "previa", "producao": prod, "texto": a.texto, "arquivos": [os.path.abspath(x) for x in a.arquivos]},
             tempo=400)
+elif cmd in ("clipe", "clipe-editar"):
+    if cmd == "clipe":
+        ap.add_argument("texto", nargs="+")
+        ap.add_argument("--saida", default="")
+    else:
+        ap.add_argument("clipe")
+        ap.add_argument("texto", nargs="+")
+        ap.add_argument("--saida", default="")
+    ap.add_argument("--quadro", default="")
+    ap.add_argument("--quadro-final", default="")
+    ap.add_argument("--segundos", type=int)
+    ap.add_argument("--formato", default="")
+    ap.add_argument("--resolucao", default="")
+    ap.add_argument("--producao", default="")
+    a = ap.parse_args(sys.argv[2:])
+    prod = a.producao
+    if not prod:
+        partes = os.path.realpath(os.getcwd()).split(os.sep)
+        if "producoes" in partes and partes.index("producoes") + 1 < len(partes):
+            prod = partes[partes.index("producoes") + 1]
+    ab = (lambda x: os.path.abspath(x) if x else "")  # noqa: E731
+    gatilho({"op": "clipe", "producao": prod, "texto": " ".join(a.texto), "saida": ab(a.saida),
+             "editar": ab(getattr(a, "clipe", "")), "quadro": ab(a.quadro), "quadro_final": ab(a.quadro_final),
+             "segundos": a.segundos, "formato": a.formato, "resolucao": a.resolucao}, tempo=1500)
 elif cmd == "pedir":
     ap.add_argument("nome")
     ap.add_argument("producao")

@@ -654,8 +654,42 @@ class Handler(BaseHTTPRequestHandler):
             if acao == "reabrir":
                 yt.reabrir(pid, eid)
                 return self._json({"ok": True})
-        except yt.Erro as e:
+            if acao == "clipes_config":
+                import clipes
+                return self._json({"ok": True, "config": clipes.salvar_config(dados)})
+            if acao == "clipe":  # gerar, refazer ou editar um clipe pelo painel (fica em segundo plano)
+                import clipes
+                p = yt.producao(pid)
+                pasta = yt._caminho(pid)
+
+                def dentro(rel):
+                    if not rel:
+                        return None
+                    real = os.path.realpath(os.path.join(pasta, str(rel)))
+                    if not real.startswith(os.path.realpath(pasta) + os.sep) or not os.path.isfile(real):
+                        raise yt.Erro("arquivo não encontrado na produção")
+                    return real
+                texto = str(dados.get("texto") or "").strip()[:6000]
+                if not texto:
+                    raise yt.Erro("descreva o clipe (ou o que mudar)")
+
+                def pronto(saida, meta, erro):
+                    if erro:
+                        yt._avisar(f"🎥 O clipe de “{p['titulo']}” falhou: {str(erro)[:300]}")
+                        return
+                    try:
+                        yt.previa("editor", pid, [saida],
+                                  f"🎥 Clipe pedido por você no painel: {meta['prompt'][:300]} ({meta['modelo']})", "painel")
+                    except yt.Erro:
+                        pass
+                tid = clipes.em_segundo_plano(pid, pasta, texto, p.get("formato", "horizontal"),
+                                              dentro(dados.get("quadro")), dentro(dados.get("editar")),
+                                              dados.get("segundos"), dados.get("motor") or None, pronto)
+                return self._json({"ok": True, "tarefa": tid})
+        except (yt.Erro, ValueError) as e:
             return self._json({"ok": False, "erro": str(e)}, 400)
+        except Exception as e:  # noqa: BLE001  (clipes.Erro e afins)
+            return self._json({"ok": False, "erro": str(e)[:300]}, 400)
         return self._json({"erro": "ação desconhecida"}, 404)
 
     def _instagram_post(self, acao, dados):
@@ -1113,10 +1147,17 @@ class Handler(BaseHTTPRequestHandler):
                            "trabalhando": sit["trabalhando"] == m["id"],
                            "na_fila": sum(1 for j in sit["fila"] if j["agente"] == m["id"]),
                            "ultimo": {"t": ultimo.get("t"), "p": ultimo.get("p")}})
+            import clipes
             prods = yt.producoes()[:40]
             for pr in prods:
                 pr["storyboard"] = yt.storyboard(pr["id"])
+                pr["clipes"] = clipes.listar(yt._caminho(pr["id"]))
+                pr["tarefas_clipe"] = clipes.tarefas(pr["id"])
+                pasta = yt._caminho(pr["id"])
+                pr["imagens"] = sorted(os.path.relpath(os.path.join(r, n), pasta) for r, _, ns in os.walk(pasta)
+                                       for n in ns if n.lower().endswith((".png", ".jpg", ".jpeg")))[:80]
             return self._json({"equipe": eq, "producoes": prods, "situacao": sit,
+                               "clipes": {"config": clipes.config(), "gasto": clipes.gasto_mes()},
                                "antigos": yt.arquivos_antigos(), "etapas": [{"id": i, "nome": n, "dono": d, "entregar": o}
                                                                           for i, n, d, o in yt.ETAPAS]})
         if url.path == "/api/youtube/conversa":

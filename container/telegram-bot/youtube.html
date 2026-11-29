@@ -89,6 +89,12 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 .seta small{font:9.5px var(--mono);color:var(--m);text-align:center}
 .cmts{display:flex;flex-direction:column;gap:4px;margin:6px 0}.cmts div{font-size:12.5px;background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.35);border-radius:7px;padding:4px 8px;display:flex;gap:6px}
 .cmts div button{margin-left:auto;background:none;border:0;color:var(--m);cursor:pointer}
+.clp{border-top:1px solid var(--ln);padding-top:10px;margin-top:10px}
+.clGrade{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px;margin-top:8px}
+.cl{border:1px solid var(--ln);border-radius:9px;padding:6px;background:#070d18;font-size:12px;color:var(--m);display:flex;flex-direction:column;gap:5px}
+.cl video{width:100%;border-radius:6px;background:#000;max-height:320px}
+.cl .pp{color:var(--t);font-size:12.5px;max-height:54px;overflow:auto}
+.tar{font-size:12.5px;padding:5px 9px;border-radius:7px;border:1px solid var(--ln);margin-top:5px}.tar.erro{color:var(--er);border-color:rgba(251,113,133,.4)}
 .zoom{position:fixed;inset:0;background:rgba(0,0,0,.88);display:none;place-items:center;z-index:9;cursor:zoom-out}
 .zoom img{max-width:96vw;max-height:94vh}
 .linha{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
@@ -219,7 +225,7 @@ function producao(){const p=D.producoes.find(x=>x.id===selP);$("cProd").style.di
       <button class="btn" id="eFalar">💬 Conversar com ${esc(m.nome)}</button></div>
     ${e.historico&&e.historico.length?`<details><summary>Histórico da etapa (${e.historico.length})</summary><div class="hist">${e.historico.slice().reverse().map(h=>`<div>${esc(h.quando)} · ${esc(h.texto)}</div>`).join("")}</div></details>`:""}`;
   $("det").querySelectorAll("[data-md]").forEach(async el=>{try{el.innerHTML=md(await (await fetch(el.dataset.md)).text())}catch(x){el.textContent="não abriu"}});
-  zoomEm($("det"));ajustarPalcos($("det"));storyboard(p);
+  zoomEm($("det"));ajustarPalcos($("det"));storyboard(p);clipesUI(p);
   const acao=async(a,b)=>{const r=await post("/api/youtube/"+a,{producao:p.id,etapa:e.id,texto:$("eTxt").value,...(b||{})});if(!r.ok)alert("⚠ "+r.erro);await carregar()};
   if($("eApr"))$("eApr").onclick=()=>acao("aprovar");
   if($("eAj"))$("eAj").onclick=()=>{if(!$("eTxt").value.trim()){$("eTxt").focus();$("eTxt").placeholder="Diga o que ajustar…";return}acao("ajustar")};
@@ -245,6 +251,30 @@ function storyboard(p){let box=$("sbBox");if(!box){box=document.createElement("d
   box.querySelectorAll("[data-tira]").forEach(b=>b.onclick=()=>{delete cm[b.dataset.tira];storyboard(p)});
   if($("sbEnviar"))$("sbEnviar").onclick=async()=>{const txt=Object.entries(cm).map(([n,t])=>`Cena ${n}: ${t}`).join("\n");
     const r=await post("/api/youtube/ajustar",{producao:p.id,etapa:"storyboard",texto:txt});if(!r.ok){alert("⚠ "+r.erro);return}cmtCena[p.id]={};await carregar()}}
+let rascClipe={};
+function clipesUI(p){let box=$("clBox");if(!box){box=document.createElement("div");box.id="clBox";box.className="clp";$("cProd").appendChild(box)}
+  const cf=(D.clipes||{}).config||{},g=(D.clipes||{}).gasto||{},r=rascClipe[p.id]||(rascClipe[p.id]={texto:"",quadro:"",seg:""});
+  const tar=(p.tarefas_clipe||[]).filter(t=>t.estado!=="pronto"||Date.now()/1000-t.desde<60);
+  box.innerHTML=`<h2>🎥 CLIPES COM IA <span class="vazio" style="letter-spacing:0;text-transform:none;font:12px system-ui">como no Flow · sem limite de gasto · este mês: ${g.clipes||0} clipe(s), ~US$ ${(+g.estimado||0).toFixed(2)}</span></h2>
+    <div class="linha"><label style="margin:0;flex:1">Motor<select id="clMotor"><option value="gemini">Gemini Omni (o motor do Flow)</option><option value="chatgpt">ChatGPT (modelo de vídeo do seu gateway)</option></select></label>
+      <label style="margin:0;width:130px">Resolução<select id="clRes"><option>720p</option><option>1080p</option><option value="4k">4K</option><option>360p</option></select></label>
+      <label style="margin:0;width:110px">Segundos<input id="clSeg" type="number" min="3" max="15" placeholder="${cf.segundos||8}"></label></div>
+    <label>O que deve acontecer no clipe (movimento, câmera, luz, clima; sem texto, o texto vem do layout)<textarea id="clTxt" placeholder="Ex.: estádio lotado à noite, câmera de drone se aproximando devagar, fogos verdes e amarelos no céu, clima de final"></textarea></label>
+    <div class="linha"><label style="margin:0;flex:1">Primeiro quadro (opcional: o clipe começa nesta imagem)<select id="clQuadro"><option value="">— nenhum —</option>${(p.imagens||[]).map(i=>`<option value="${esc(i)}">${esc(i)}</option>`).join("")}</select></label>
+      <button class="btn pri" id="clGerar" style="align-self:flex-end">🎥 Gerar clipe</button></div>
+    ${tar.map(t=>`<div class="tar ${t.estado==="erro"?"erro":""}">${t.estado==="gerando"?"⏳ "+(t.editar?"editando":"gerando")+" (1 a 5 min): ":t.estado==="erro"?"⚠ não deu: ":"✅ pronto: "}${esc(t.texto)}${t.erro?" — "+esc(t.erro):""}</div>`).join("")}
+    <div class="clGrade">${(p.clipes||[]).map(c=>{const u=urlA(p.id,c.arquivo);return`<div class="cl"><video src="${u}" controls preload="metadata" playsinline></video>
+      <div class="pp">${c.editado_de?"✏️ ":""}${esc(c.prompt||"")}</div><div>${esc(c.arquivo.replace("clipes/",""))} · ${esc(c.modelo||c.motor||"")} · ${esc(c.segundos||"")} s · ${esc(c.quando||"")}</div>
+      <div class="acoes">${c.motor==="gemini"&&c.interacao?`<button class="btn peq" data-ed="${esc(c.arquivo)}">✏️ Editar</button>`:""}<button class="btn peq" data-re="${esc(c.arquivo)}">🔁 Refazer</button><a class="btn peq" href="${u}" download>⬇</a></div></div>`}).join("")||'<div class="vazio">Nenhum clipe ainda. A equipe também gera clipes sozinha (Bruno e Diego) e eles aparecem aqui.</div>'}</div>`;
+  $("clMotor").value=cf.motor||"gemini";$("clRes").value=cf.resolucao||"720p";$("clTxt").value=r.texto;$("clQuadro").value=r.quadro;$("clSeg").value=r.seg;
+  $("clTxt").oninput=()=>r.texto=$("clTxt").value;$("clQuadro").onchange=()=>r.quadro=$("clQuadro").value;$("clSeg").oninput=()=>r.seg=$("clSeg").value;
+  const cfg=async()=>{const x=await post("/api/youtube/clipes_config",{motor:$("clMotor").value,resolucao:$("clRes").value});if(!x.ok)alert("⚠ "+x.erro);else D.clipes.config=x.config};
+  $("clMotor").onchange=cfg;$("clRes").onchange=cfg;
+  const pedir=async b=>{const x=await post("/api/youtube/clipe",{producao:p.id,...b});if(!x.ok){alert("⚠ "+x.erro);return false}await carregar();return true};
+  $("clGerar").onclick=async()=>{if(!r.texto.trim()){$("clTxt").focus();return}$("clGerar").disabled=true;
+    if(await pedir({texto:r.texto,quadro:r.quadro,segundos:+r.seg||undefined}))rascClipe[p.id]={texto:"",quadro:"",seg:""};$("clGerar").disabled=false;clipesUI(p)};
+  box.querySelectorAll("[data-ed]").forEach(b=>b.onclick=()=>{const t=prompt("O que mudar neste clipe? (o resto fica igual)\nEx.: câmera mais lenta; noite em vez de dia; sem a bandeira");if(t&&t.trim())pedir({texto:t.trim(),editar:b.dataset.ed})});
+  box.querySelectorAll("[data-re]").forEach(b=>b.onclick=()=>{const c=(p.clipes||[]).find(x=>x.arquivo===b.dataset.re);if(c&&confirm("Gerar de novo com o mesmo pedido?"))pedir({texto:c.prompt,segundos:c.segundos})})}
 function selChat(){const at=$("chProd").value;$("chProd").innerHTML=`<option value="">Conversa geral (sem produção)</option>`+D.producoes.slice(0,15).map(p=>`<option value="${esc(p.id)}">Sobre: ${esc(p.titulo)}</option>`).join("");
   $("chProd").value=selP&&D.producoes.some(p=>p.id===selP)?selP:(at||"")}
 async function chat(rolar){const m=mb(selM);
@@ -283,7 +313,7 @@ $("mRemover").onclick=async()=>{if(!edM||!confirm(`Tirar ${edM.nome} da equipe? 
 $("zoom").onclick=()=>{$("zoom").style.display="none";$("zoom").querySelector("video").pause()};
 let assinatura="";
 async function carregar(){let r;try{r=await (await fetch("/api/youtube")).json()}catch(x){return}D=r;
-  const nova=JSON.stringify([r.equipe.map(m=>[m.id,m.nome,m.emoji,m.cor,m.cargo,m.ativo,m.trabalhando,m.na_fila]),r.producoes.map(p=>[p.id,p.atualizado,p.storyboard?JSON.stringify(p.storyboard).length:0]),r.situacao.trabalhando,r.situacao.fila.length]);
+  const nova=JSON.stringify([r.equipe.map(m=>[m.id,m.nome,m.emoji,m.cor,m.cargo,m.ativo,m.trabalhando,m.na_fila]),r.producoes.map(p=>[p.id,p.atualizado,p.storyboard?JSON.stringify(p.storyboard).length:0,(p.clipes||[]).length,JSON.stringify(p.tarefas_clipe||[])]),r.situacao.trabalhando,r.situacao.fila.length]);
   if(!D.equipe.some(m=>m.id===selM))selM="estrategista";
   if(nova!==assinatura){const foco=document.activeElement&&document.activeElement.id==="eTxt"?$("eTxt").value:null;assinatura=nova;equipe();prods();
     if(foco!==null&&$("eTxt")){$("eTxt").value=foco;$("eTxt").focus()}}

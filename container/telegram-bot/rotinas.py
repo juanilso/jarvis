@@ -556,6 +556,38 @@ def _youtube(dados):
             aviso = ("\n⚠ não entraram: " + "; ".join(e["ignorados"])) if e.get("ignorados") else ""
             return 200, {"ok": True, "texto": f"📦 entregue: {e['nome']} ({len(e['arquivos'])} arquivo(s): "
                                               f"{', '.join(e['arquivos'][:12])}); aguardando o dono{aviso}"}
+        if op == "clipe":
+            import clipes
+            pid = str(dados.get("producao") or "")
+            pasta = yt._caminho(pid) if pid else os.path.join(yt.DIR, "clipes-avulsos")
+            p = yt.producao(pid) if pid else None
+
+            def dentro(c, precisa=False):  # só arquivos do /workspace
+                if not c:
+                    return None
+                real = os.path.realpath(c)
+                if not real.startswith(yt.WORKSPACE + os.sep) or (precisa and not os.path.isfile(real)):
+                    raise yt.Erro(f"arquivo inválido: {c}")
+                return real
+            editar = dentro(dados.get("editar"), True)
+            saida = dentro(dados.get("saida")) or (os.path.splitext(editar)[0] + "-v2.mp4" if editar
+                                                  else clipes.nome_livre(os.path.join(pasta, "clipes")))
+            if not saida.endswith(".mp4"):
+                saida += ".mp4"
+            fmt = str(dados.get("formato") or (p or {}).get("formato") or "horizontal")
+            try:
+                meta = clipes.gerar(str(dados.get("texto") or "")[:6000], saida, fmt, dentro(dados.get("quadro"), True),
+                                    dentro(dados.get("quadro_final"), True), dados.get("segundos"),
+                                    str(dados.get("resolucao") or "") or None, None, editar)
+            except clipes.Erro as e:
+                return 422, {"ok": False, "erro": str(e)}
+            try:
+                yt.previa(de or "jarvis", pid, [saida], f"🎥 {'Clipe editado' if editar else 'Clipe'}: "
+                                                        f"{meta['prompt'][:300]} ({meta['modelo']})")
+            except yt.Erro:
+                pass
+            return 200, {"ok": True, "texto": f"🎥 clipe pronto: {saida} ({meta['modelo']}, {meta['segundos']} s); "
+                                              "o dono já recebeu a prévia"}
         if op == "previa":
             rels, ruins = yt.previa(de or "jarvis", str(dados.get("producao") or ""), dados.get("arquivos") or [],
                                     str(dados.get("texto") or "")[:3000])

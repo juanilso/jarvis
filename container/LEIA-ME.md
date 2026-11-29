@@ -111,6 +111,23 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.70: 🎥 clipes com IA no Estúdio (o "Flow" dentro do painel), sem limite de gasto
+
+- **Clipes com IA em cada produção** (seção 🎥 no Estúdio):
+  - você descreve o movimento (câmera, luz, clima) e pode escolher uma imagem da produção como primeiro quadro;
+  - o clipe aparece com player; ✏️ **Editar** muda só o que você pedir no clipe pronto ("câmera mais lenta",
+    "noite"), como no Flow; 🔁 Refazer gera de novo com o mesmo pedido;
+  - também chega como prévia na conversa e no Telegram.
+- **Motor:** Gemini Omni pela sua chave do Gemini (a mesma família de modelos do Google Flow, que não tem API
+  própria). Tenta o **Omni 1.2 Flash** (até 15 s) e cai sozinho para o 1.1 se a conta ainda não tiver o 1.2. Dá para
+  trocar para o **ChatGPT** (modelo de vídeo do seu gateway). Resolução de 360p a 4K.
+- **A equipe usa sozinha:** `jarvis-youtube clipe "…" --quadro storyboard/cena-03.png` e `jarvis-youtube clipe-editar`.
+  O Bruno marca no storyboard as cenas com movimento; o Diego gera o clipe a partir do quadro da cena e põe o texto
+  do modelo HTML por cima, para o texto ficar nítido e certo.
+- **Sem limite de gasto**, como você pediu: o limite do vídeo dos jogos foi zerado uma vez (0 = sem limite; dá para
+  pôr um de novo no painel se quiser). O Estúdio só mostra uma estimativa do mês, para acompanhar.
+- O vídeo dos jogos também passou a usar o Omni 1.2 (cai para o 1.1 se precisar).
+
 ## Jarvis 1.69: prévias da equipe e storyboard em fluxo
 
 - **Prévias na hora:** qualquer agente agora mostra imagem, vídeo, áudio ou o modelo de layout com `jarvis-youtube

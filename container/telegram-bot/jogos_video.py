@@ -23,7 +23,7 @@ import jogos_imagem as ji
 
 L, A = ji.L, ji.A
 FPS = 30
-MODELO = os.environ.get("JARVIS_VIDEO_MODELO", "gemini-omni-1.1-flash")
+MODELO = os.environ.get("JARVIS_VIDEO_MODELO", "gemini-omni-1.2-flash")
 CUSTO_SEG = float(os.environ.get("JARVIS_VIDEO_CUSTO_SEG", "0.10"))  # estimativa US$/segundo (720p)
 SEG_IA = 10  # duração estimada do clipe da IA (para a conta do limite)
 UA = "jarvis-jogos/1.0"
@@ -71,7 +71,17 @@ def _video_da_resposta(r):
 
 
 def omni(texto, imagem_png=None, pasta_tmp="/tmp", proporcao="9:16"):
-    """Gera o clipe e devolve os bytes do MP4."""
+    """Gera o clipe e devolve os bytes do MP4 (pelo módulo de clipes: Omni 1.2, cai para o 1.1 se precisar)."""
+    import clipes
+    try:
+        mp4, _iid, _modelo = clipes.gemini(texto, proporcao, "720p", imagem_png)
+        return mp4
+    except clipes.Erro as e:
+        raise RuntimeError(str(e)) from None
+
+
+def _omni_antigo(texto, imagem_png=None, pasta_tmp="/tmp", proporcao="9:16"):
+    """(o caminho de antes, guardado como referência)"""
     try:
         import chaves
         chaves.aplicar()

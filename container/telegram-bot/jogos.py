@@ -49,7 +49,8 @@ PADRAO = {"ligas": list(LIGAS), "marca": "", "canais": True, "rodape": "Bom jogo
           "max_int": 8,  # máximo de jogos internacionais por dia (para o banner/vídeo não ficar enorme)
           "estilo": "arte",
           "video": "desligado",  # desligado · animado (grátis: arte com zoom + cartões animados) · ia (fundo em vídeo pelo Gemini Omni)
-          "video_limite": 20,
+          "sem_limite_1_70": True,
+          "video_limite": 0,  # 0 = sem limite de gasto (decisão do dono, 29/11/2026)
           "arte_provedor": "gemini",  # quem desenha a arte do banner: gemini ou chatgpt (cai para os outros se falhar)
           "video_provedor": "gemini",  # quem gera o fundo com IA: gemini (Omni Flash) ou gateway (/v1/videos do seu gateway)
           "video_modelo_gateway": "",  # ID do modelo de vídeo na lista do gateway (/modelos)
@@ -66,6 +67,14 @@ def config():
         c = json.load(open(CONFIG, encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         c = {}
+    if c and not c.get("sem_limite_1_70"):  # 1.70: o dono pediu vídeo sem limite de gasto (uma vez; depois vale o painel)
+        c["video_limite"], c["sem_limite_1_70"] = 0, True
+        try:
+            tmp = CONFIG + ".tmp"
+            json.dump(c, open(tmp, "w", encoding="utf-8"), ensure_ascii=False)
+            os.replace(tmp, CONFIG)
+        except OSError:
+            pass
     return {**PADRAO, **{k: v for k, v in c.items() if k in PADRAO}}
 
 
