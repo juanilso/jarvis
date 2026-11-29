@@ -118,14 +118,15 @@ def marcar_item(n, feito):
             f.write("\n".join(linhas))
 
 
-def conversar(texto, origem="painel", voz=False):
+def conversar(texto, origem="painel", voz=False, extra_sistema="", registro=None, cwd=None):
+    """extra_sistema: regras da equipe do Estúdio YouTube; registro: o que vai para o histórico (sem o contexto)."""
     import jarvis_core as core
     with _trava:
         if ocupado():
             raise RuntimeError("o Estrategista ainda está terminando a mensagem anterior")
         _ocupado.update(ate=time.time() + 1200, acao=texto[:60])
     _iniciar_arquivos()
-    _anotar("dono", texto, origem)
+    _anotar("dono", registro or texto, origem)
     resposta, erros = [], []
 
     def ev(e):
@@ -134,8 +135,10 @@ def conversar(texto, origem="painel", voz=False):
         elif e.get("tipo") == "erro":
             erros.append(e.get("texto", "erro"))
     try:
-        core.Execucao().rodar(core.Estado("estrategista"), ("[POR VOZ] " if voz else "") + texto, False, ev, cwd=DIR,
-                              projeto="estrategista", sistema=PROMPT.format(hoje=_hoje()), orquestrador=False)
+        core.Execucao().rodar(core.Estado("estrategista"), ("[POR VOZ] " if voz else "") + texto, False, ev, cwd=cwd or DIR,
+                              projeto="estrategista",
+                              sistema=PROMPT.format(hoje=_hoje()) + ("\n\n" + extra_sistema if extra_sistema else ""),
+                              orquestrador=False)
     finally:
         _ocupado.update(ate=0, acao="")
     final = "\n\n".join(resposta).strip() or ("⚠ " + "; ".join(erros) if erros else "(sem resposta)")

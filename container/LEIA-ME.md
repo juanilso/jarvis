@@ -111,6 +111,52 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.68: 🎬 Estúdio YouTube (equipe com nome, etapas e aprovação)
+
+Página própria: **/youtube** (botão no 🧠 Cérebro, atalho do app no celular e link no 📈 Estrategista).
+
+**Equipe com nome**, e você fala direto com cada um, pela página ou pelo Jarvis ("Jarvis, fala com o Bruno…"):
+- 📈 **Rafael**: estrategista e chefe da equipe. É o Estrategista de antes, com o mesmo plano e o mesmo histórico.
+- ✍️ **Camila**: roteiro.
+- 🎨 **Bruno**: layout e identidade visual.
+- 🎙️ **Lúcia**: narração.
+- 🎬 **Diego**: montagem.
+- 🔎 **Helena**: revisão de qualidade.
+- 🚀 **Paulo**: título, descrição e thumbnail.
+
+Nomes, cargos, emoji, cor e instruções suas são editáveis (⚙️). Você e o Rafael podem **contratar** gente nova (ex.:
+especialista em thumbnails).
+
+**Produções em 8 etapas.** Nenhuma anda sem você aprovar:
+1. Briefing
+2. Roteiro
+3. **Layout**: layout.md, modelo HTML, 3 a 5 quadros de prova com o texto real e a thumbnail
+4. Narração
+5. **Prova de montagem**: 10 a 15 s no layout aprovado
+6. Vídeo final
+7. Revisão: compara quadros do vídeo com o layout aprovado
+8. Publicação
+
+Em cada etapa você vê as entregas (imagens, áudio, vídeo, texto) e escolhe ✅ Aprovar e seguir ou ✏️ Pedir ajuste com
+um comentário. O Telegram avisa quando alguém entrega ou tem uma dúvida.
+
+**Para o layout não ficar feio de novo:** o mesmo modelo HTML/CSS que gera os quadros de prova é o que gera as cenas
+do vídeo (`jarvis-youtube quadro`, Chromium). Assim o vídeo sai igual ao que você aprovou. A imagem gerada vai sem
+texto; o texto vem do HTML, nítido. Fontes novas na imagem: Roboto, Lato, Open Sans e Noto.
+
+**Ferramentas da equipe:**
+- `jarvis-youtube quadro` (HTML → PNG)
+- `quadros` (tira quadros do vídeo para conferir)
+- `narrar` (narração longa, ElevenLabs ou voz grátis, sem o corte de 900 caracteres)
+- `entregar`, `pedir`, `contratar`, `status`
+
+Os agentes rodam **um por vez** (fila), para não pesar na VPS. Os arquivos ficam em
+`/workspace/.jarvis-kb/youtube/producoes/<id>/`. O que já existia em `youtube/videos` aparece na página em "Arquivos
+feitos antes".
+
+Atualizar: `cd ~/jarvis/container && git pull && docker compose build && docker compose --profile web --profile
+telegram up -d --force-recreate jarvisweb telegram`.
+
 ## Jarvis 1.67.3: código no Telegram para confirmar trocas
 
 - Para trocar chave, endereço do gateway ou token (🎨 ChatGPT, 📸 Instagram, 🔑 Chaves), em vez da senha do painel

@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1220">
+<link rel="manifest" href="/manifest.webmanifest">
+<title>Jarvis · Estúdio YouTube</title>
+<style>
+:root{--bg:#0b1220;--pn:#111a2c;--pn2:#0b1424;--ln:#24324d;--ln2:#3b5480;--c:#38bdf8;--t:#e2ecff;--m:#7d8fb0;--ok:#34d399;--er:#fb7185;--ou:#fbbf24;--yt:#ef4444;
+--mono:ui-monospace,"Cascadia Code",Consolas,monospace}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--t);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+a{color:var(--c)}
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--ln);max-width:1500px;margin:0 auto}
+.logo{font:600 15px var(--mono);letter-spacing:.25em;color:var(--t);margin-right:auto}.logo b{color:var(--yt)}
+.logo small{display:block;letter-spacing:.08em;font-size:10px;color:var(--m);font-weight:400}
+.pill{font:11px var(--mono);padding:4px 9px;border:1px solid var(--ln);border-radius:20px;color:var(--m)}.pill.on{color:var(--ok);border-color:rgba(52,211,153,.45)}
+.btn{font:inherit;font-size:13px;color:var(--t);background:#16223a;border:1px solid var(--ln);border-radius:7px;padding:6px 11px;text-decoration:none;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+.btn:hover{border-color:var(--ln2)}.btn.pri{background:#0e4a6b;border-color:#1d7fae}.btn.ok{background:#0c4a37;border-color:#169b6d}.btn.per{color:var(--er)}.btn:disabled{opacity:.5;cursor:default}
+.btn.peq{padding:3px 8px;font-size:12px}
+h2{margin:0 0 8px;font:600 11px var(--mono);letter-spacing:.18em;color:var(--m);text-transform:uppercase;display:flex;align-items:center;gap:8px}
+.wrap{max-width:1500px;margin:0 auto;padding:12px 14px}
+.equipe{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;scrollbar-width:thin}
+.mb{flex:0 0 150px;border:1px solid var(--ln);border-radius:12px;padding:10px;background:var(--pn);cursor:pointer;position:relative;text-align:center}
+.mb:hover{border-color:var(--ln2)}.mb.sel{border-color:var(--c);box-shadow:0 0 0 1px var(--c)}.mb.off{opacity:.45}
+.av{width:46px;height:46px;border-radius:50%;margin:0 auto 6px;display:grid;place-items:center;font-size:22px;border:2px solid}
+.mb .nm{font-weight:600}.mb .cg{font-size:11.5px;color:var(--m);line-height:1.3;min-height:30px}
+.mb .st{position:absolute;top:8px;right:8px;width:9px;height:9px;border-radius:50%;background:var(--ln2)}
+.mb .st.trab{background:var(--ok);box-shadow:0 0 8px var(--ok);animation:pulsa 1.2s infinite}.mb .st.fila{background:var(--ou)}
+@keyframes pulsa{50%{opacity:.4}}
+.mb.novo{display:grid;place-items:center;color:var(--m);border-style:dashed;font-size:13px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:14px}
+@media(max-width:1050px){main{grid-template-columns:1fr}}
+.card{border:1px solid var(--ln);border-radius:12px;padding:12px;background:var(--pn)}
+.prods{display:flex;flex-direction:column;gap:6px;max-height:260px;overflow:auto}
+.pr{border:1px solid var(--ln);border-radius:9px;padding:7px 10px;cursor:pointer;background:var(--pn2);display:flex;gap:10px;align-items:center}
+.pr.sel{border-color:var(--c)}.pr .t{flex:1;min-width:0}.pr .t b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pr small{color:var(--m)}.barra{display:flex;gap:2px}.barra i{width:10px;height:6px;border-radius:2px;background:var(--ln)}
+.barra i.aprovado{background:var(--ok)}.barra i.aguardando{background:var(--ou)}.barra i.trabalhando,.barra i.conversando{background:var(--c)}
+.passos{display:flex;gap:4px;overflow-x:auto;padding:4px 0 8px}
+.ps{flex:1 0 105px;border:1px solid var(--ln);border-radius:9px;padding:6px 7px;cursor:pointer;background:var(--pn2);font-size:12px;line-height:1.3}
+.ps.sel{border-color:var(--c);box-shadow:0 0 0 1px var(--c)}.ps .n{font:10px var(--mono);color:var(--m)}
+.ps .e{font-size:10.5px;margin-top:3px}.e.aprovado{color:var(--ok)}.e.aguardando{color:var(--ou)}.e.trabalhando,.e.conversando{color:var(--c)}.e.pendente{color:var(--m)}
+.det{border-top:1px solid var(--ln);padding-top:10px;display:flex;flex-direction:column;gap:9px}
+.det .cab{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.det .cab .dn{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--m)}
+.mini{width:24px;height:24px;border-radius:50%;display:inline-grid;place-items:center;font-size:13px;border:1.5px solid}
+.nota{background:var(--pn2);border:1px solid var(--ln);border-radius:9px;padding:9px 11px;white-space:pre-wrap;font-size:13.5px}
+.arqs{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+.arq{border:1px solid var(--ln);border-radius:9px;padding:6px;background:#070d18;font-size:12px;color:var(--m);display:flex;flex-direction:column;gap:5px;min-width:0}
+.arq img,.arq video{width:100%;border-radius:6px;background:#000;cursor:zoom-in;max-height:300px;object-fit:contain}
+.arq audio{width:100%}.arq .nmA{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.arq.texto{grid-column:1/-1}.md{max-height:420px;overflow:auto;color:var(--t);font-size:13.5px;padding:4px 6px}
+.md h1,.md h2,.md h3{font:600 14px/1.4 system-ui;color:var(--c);letter-spacing:0;text-transform:none;margin:10px 0 4px}
+.md ul{margin:4px 0;padding-left:20px}.md code{background:#16223a;padding:0 4px;border-radius:4px;font-size:12px}
+.md pre{background:#16223a;padding:8px;border-radius:6px;overflow:auto;font-size:12px}
+.acoes{display:flex;gap:6px;flex-wrap:wrap}
+textarea,input,select{width:100%;font:inherit;font-size:13.5px;color:var(--t);background:var(--pn2);border:1px solid var(--ln);border-radius:8px;padding:8px}
+textarea{min-height:64px;resize:vertical}label{display:block;font-size:12px;color:var(--m);margin-top:6px}
+.hist{font-size:12px;color:var(--m);max-height:160px;overflow:auto;border-left:2px solid var(--ln);padding-left:9px}
+.chat{display:flex;flex-direction:column;height:calc(100vh - 250px);min-height:460px}
+@media(max-width:1050px){.chat{height:auto;min-height:0}}
+.chat .cab{display:flex;gap:10px;align-items:center;padding-bottom:8px;border-bottom:1px solid var(--ln)}
+.chat .cab .nm{font-weight:600;font-size:15px}.chat .cab .cg{font-size:12px;color:var(--m)}
+.msgs{flex:1;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:10px 2px;min-height:240px;max-height:62vh}
+.bal{border-radius:11px;padding:8px 11px;font-size:13.5px;white-space:pre-wrap;max-width:94%;word-wrap:break-word}
+.bal.dono{align-self:flex-end;background:rgba(56,189,248,.14);border:1px solid var(--ln)}
+.bal.agente{align-self:flex-start;background:var(--pn2);border:1px solid var(--ln)}
+.bal.colega{align-self:center;background:transparent;border:1px dashed var(--ln);color:var(--m);font-size:12.5px}
+.bal small{display:block;color:var(--m);font-size:10.5px;margin-top:3px}
+.digitando{color:var(--m);font-size:12.5px;padding:2px}
+.vazio{color:var(--m);font-size:13px}
+dialog{background:var(--pn);color:var(--t);border:1px solid var(--ln2);border-radius:12px;max-width:560px;width:calc(100% - 24px)}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+.zoom{position:fixed;inset:0;background:rgba(0,0,0,.88);display:none;place-items:center;z-index:9;cursor:zoom-out}
+.zoom img{max-width:96vw;max-height:94vh}
+.linha{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+details summary{cursor:pointer;color:var(--m);font-size:12.5px}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><b>▶</b> ESTÚDIO YOUTUBE<small>a equipe do canal · cada etapa com dono e a sua aprovação</small></div>
+  <span class="pill" id="pSit">…</span>
+  <a class="btn" href="/">← Painel</a><a class="btn" href="/escritorio">🏢 Escritório</a>
+</header>
+<div class="wrap">
+  <h2>EQUIPE <span class="vazio" style="letter-spacing:0;text-transform:none;font:12px system-ui">toque em alguém para conversar</span></h2>
+  <div class="equipe" id="equipe"></div>
+</div>
+<div class="wrap" style="padding-top:0"><main>
+  <section style="display:flex;flex-direction:column;gap:14px;min-width:0">
+    <div class="card">
+      <h2>PRODUÇÕES <button class="btn peq pri" id="bNova" style="margin-left:auto">＋ Nova produção</button></h2>
+      <div class="prods" id="prods"></div>
+    </div>
+    <div class="card" id="cProd" style="display:none">
+      <h2 id="pTit" style="letter-spacing:.05em;text-transform:none;font-size:14px;color:var(--t)"></h2>
+      <div class="passos" id="passos"></div>
+      <div class="det" id="det"></div>
+    </div>
+    <div class="card" id="cAntigos" style="display:none">
+      <details><summary>📁 Arquivos feitos antes do Estúdio (youtube/videos)</summary><div id="antigos" style="margin-top:8px;font-size:13px"></div></details>
+    </div>
+  </section>
+  <aside class="card chat" id="chat">
+    <div class="cab" id="chCab"></div>
+    <div class="msgs" id="msgs"></div>
+    <div class="digitando" id="dig"></div>
+    <label style="margin-top:0"><select id="chProd"></select></label>
+    <div class="linha" style="margin-top:6px"><textarea id="chTxt" style="flex:1" placeholder="Escreva para…"></textarea></div>
+    <div class="linha" style="margin-top:6px"><button class="btn pri" id="chEnv">Enviar</button><span class="vazio" id="chMsg"></span></div>
+  </aside>
+</main></div>
+
+<dialog id="dNova"><form method="dialog" id="fNova">
+  <h2>NOVA PRODUÇÃO</h2>
+  <label>Título (pode ser provisório)<input id="nTit" required maxlength="120"></label>
+  <label>Formato<select id="nFmt"><option value="horizontal">Vídeo 16:9 (1920x1080)</option><option value="vertical">Shorts 9:16 (1080x1920)</option></select></label>
+  <label>A ideia, com o que você já sabe (público, tom, referências, o que não quer)<textarea id="nIdeia" style="min-height:110px"></textarea></label>
+  <p class="vazio">O Rafael começa pelo briefing. Cada etapa só anda quando você aprovar.</p>
+  <div class="linha"><button class="btn pri" value="ok">Criar e começar</button><button class="btn" value="cancel" formnovalidate>Cancelar</button></div>
+</form></dialog>
+
+<dialog id="dMembro"><form method="dialog" id="fMembro">
+  <h2 id="mTit">MEMBRO DA EQUIPE</h2>
+  <div class="linha"><label style="flex:1">Nome<input id="mNome" maxlength="30" required></label><label style="width:80px">Emoji<input id="mEmoji" maxlength="4"></label><label style="width:70px">Cor<input id="mCor" type="color" style="height:38px;padding:2px"></label></div>
+  <label>Cargo<input id="mCargo" maxlength="60"></label>
+  <label>Instruções suas para ele(a): estilo, preferências, o que evitar<textarea id="mInstr" style="min-height:110px" maxlength="4000"></textarea></label>
+  <details id="mBaseBox"><summary>Ver o papel padrão (o que ele já sabe fazer)</summary><div class="nota" id="mBase" style="margin-top:6px;font-size:12.5px"></div></details>
+  <label style="display:flex;gap:8px;align-items:center;color:var(--t)"><input type="checkbox" id="mAtivo" style="width:auto"> Ativo na equipe</label>
+  <div class="linha" style="margin-top:10px"><button class="btn pri" value="ok">Salvar</button><button class="btn" value="cancel" formnovalidate>Cancelar</button><button class="btn per" type="button" id="mRemover">Remover</button></div>
+  <span class="vazio" id="mMsg"></span>
+</form></dialog>
+<div class="zoom" id="zoom"><img alt=""></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const post=async(u,b)=>{try{const r=await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b||{})});return await r.json()}catch(e){return{ok:false,erro:"sem conexão"}}};
+const EST={pendente:"· pendente",trabalhando:"🔧 trabalhando",conversando:"💬 em conversa",aguardando:"⏳ sua aprovação",aprovado:"✅ aprovado"};
+let D={equipe:[],producoes:[],situacao:{fila:[]}},selM=localStorage.getItem("yt-m")||"estrategista",selP=localStorage.getItem("yt-p")||"",selE="",msgsN=-1;
+const mb=id=>D.equipe.find(m=>m.id===id)||{nome:id,emoji:"🧑",cor:"#94a3b8",cargo:""};
+const urlA=(pid,a)=>"/api/youtube/arquivo?c="+encodeURIComponent(pid?`producoes/${pid}/${a}`:a);
+function md(t){ // Markdown simples, sempre escapado
+  let h=esc(t).replace(/```([\s\S]*?)```/g,(m,c)=>`<pre>${c}</pre>`);
+  h=h.split("\n").map(l=>{let m;if(m=l.match(/^(#{1,3})\s+(.*)/))return`<h3>${m[2]}</h3>`;
+    if(m=l.match(/^\s*[-*]\s+\[( |x|X)\]\s+(.*)/))return`<div>${m[1]===" "?"☐":"☑"} ${m[2]}</div>`;
+    if(m=l.match(/^\s*[-*]\s+(.*)/))return`<div>• ${m[1]}</div>`;return l?`<div>${l}</div>`:"<br>"}).join("");
+  return h.replace(/\*\*([^*]+)\*\*/g,"<b>$1</b>").replace(/`([^`]+)`/g,"<code>$1</code>")}
+function equipe(){const s=D.situacao||{};
+  $("equipe").innerHTML=D.equipe.map(m=>`<div class="mb ${m.id===selM?"sel":""} ${m.ativo===false?"off":""}" data-id="${esc(m.id)}">
+    <span class="st ${m.trabalhando?"trab":m.na_fila?"fila":""}" title="${m.trabalhando?"trabalhando agora":m.na_fila?"na fila":"livre"}"></span>
+    <div class="av" style="border-color:${esc(m.cor)};background:${esc(m.cor)}22">${esc(m.emoji)}</div>
+    <div class="nm">${esc(m.nome)}</div><div class="cg">${esc(m.cargo)}</div></div>`).join("")+`<div class="mb novo" id="mNovo">＋ Contratar alguém</div>`;
+  $("equipe").querySelectorAll(".mb[data-id]").forEach(el=>el.onclick=()=>{selM=el.dataset.id;localStorage.setItem("yt-m",selM);msgsN=-1;equipe();chat(true);if(innerWidth<1050)$("chat").scrollIntoView({behavior:"smooth"})});
+  $("mNovo").onclick=()=>editar(null);
+  const t=s.trabalhando?mb(s.trabalhando):null;
+  $("pSit").textContent=t?`${t.emoji} ${t.nome} trabalhando${s.fila.length?` · ${s.fila.length} na fila`:""}`:(s.fila.length?`${s.fila.length} na fila`:"equipe livre");
+  $("pSit").className="pill"+(t?" on":"")}
+function prods(){const ps=D.producoes;
+  $("prods").innerHTML=ps.length?ps.map(p=>{const at=p.etapas.find(e=>e.estado!=="aprovado");
+    return`<div class="pr ${p.id===selP?"sel":""}" data-id="${esc(p.id)}"><div class="t"><b>${esc(p.titulo)}</b><small>${p.formato==="vertical"?"Shorts":"16:9"} · ${at?esc(at.nome)+" — "+EST[at.estado]:"✅ concluída"}</small></div>
+    <div class="barra">${p.etapas.map(e=>`<i class="${e.estado}" title="${esc(e.nome)}"></i>`).join("")}</div></div>`}).join(""):'<div class="vazio">Nenhuma produção ainda. Clique em ＋ Nova produção (ou peça ao Jarvis / ao Rafael).</div>';
+  $("prods").querySelectorAll(".pr").forEach(el=>el.onclick=()=>{selP=el.dataset.id;selE="";localStorage.setItem("yt-p",selP);prods();producao();selChat()});
+  producao();selChat()}
+function producao(){const p=D.producoes.find(x=>x.id===selP);$("cProd").style.display=p?"":"none";if(!p)return;
+  $("pTit").innerHTML=`${esc(p.titulo)} <span class="vazio" style="font-weight:400">${p.formato==="vertical"?"Shorts 9:16":"16:9"} · criada ${esc(p.criado)}</span> <button class="btn peq per" id="pApagar" style="margin-left:auto">🗑</button>`;
+  $("pApagar").onclick=async()=>{if(!confirm(`Apagar a produção “${p.titulo}”? (vai para a lixeira da pasta)`))return;await post("/api/youtube/apagar",{producao:p.id});selP="";carregar()};
+  if(!selE||!p.etapas.some(e=>e.id===selE))selE=(p.etapas.find(e=>e.estado!=="aprovado")||p.etapas[p.etapas.length-1]).id;
+  $("passos").innerHTML=p.etapas.map((e,i)=>{const m=mb(e.dono);return`<div class="ps ${e.id===selE?"sel":""}" data-id="${e.id}"><div class="n">${i+1} · ${esc(m.emoji)} ${esc(m.nome)}</div>${esc(e.nome)}<div class="e ${e.estado}">${EST[e.estado]}</div></div>`}).join("");
+  $("passos").querySelectorAll(".ps").forEach(el=>el.onclick=()=>{selE=el.dataset.id;producao()});
+  const e=p.etapas.find(x=>x.id===selE),m=mb(e.dono);
+  const arqs=e.arquivos.map(a=>{const u=urlA(p.id,a),x=a.toLowerCase();
+    if(/\.(png|jpe?g|webp|gif)$/.test(x))return`<div class="arq"><img src="${u}&v=${encodeURIComponent(p.atualizado||"")}" loading="lazy" alt="" data-zoom><span class="nmA">${esc(a)}</span></div>`;
+    if(/\.(mp4|webm|mov)$/.test(x))return`<div class="arq"><video src="${u}" controls preload="metadata" playsinline></video><span class="nmA">${esc(a)}</span></div>`;
+    if(/\.(mp3|wav|ogg|m4a)$/.test(x))return`<div class="arq"><audio src="${u}" controls preload="metadata"></audio><span class="nmA">${esc(a)}</span></div>`;
+    if(/\.(md|txt|srt|json)$/.test(x))return`<div class="arq texto"><span class="nmA">📄 ${esc(a)} · <a href="${u}" target="_blank">abrir</a></span><div class="md" data-md="${esc(u)}">carregando…</div></div>`;
+    return`<div class="arq"><a href="${u}" target="_blank">📎 ${esc(a)}</a></div>`}).join("");
+  const podeIni=e.estado==="pendente"||e.estado==="conversando",podeApr=e.estado==="aguardando"||(e.estado==="conversando"&&e.arquivos.length);
+  $("det").innerHTML=`<div class="cab"><b>${esc(e.nome)}</b><span class="dn"><span class="mini" style="border-color:${esc(m.cor)}">${esc(m.emoji)}</span>${esc(m.nome)} · ${esc(m.cargo)}</span><span class="e ${e.estado}">${EST[e.estado]}</span></div>
+    <div class="vazio">Entrega esperada: ${esc(e.entregar)}</div>
+    ${e.nota?`<div class="nota">${esc(e.nota)}</div>`:""}
+    ${arqs?`<div class="arqs">${arqs}</div>`:(e.estado==="pendente"?'<div class="vazio">Ainda não começou. Ela começa sozinha quando a etapa anterior for aprovada, ou clique em ▶ Começar.</div>':"")}
+    <textarea id="eTxt" placeholder="${podeApr?"Comentário (opcional ao aprovar; obrigatório para pedir ajuste). Seja específico: ex. “fonte maior no título, fundo mais escuro, legenda embaixo”":"Instrução para "+esc(m.nome)+" (opcional)"}"></textarea>
+    <div class="acoes">${podeApr?`<button class="btn ok" id="eApr">✅ Aprovar e seguir</button><button class="btn" id="eAj">✏️ Pedir ajuste</button>`:""}
+      ${podeIni?`<button class="btn pri" id="eIni">▶ ${e.estado==="pendente"?"Começar":"Continuar"} com ${esc(m.nome)}</button>`:""}
+      ${e.estado==="trabalhando"?`<span class="vazio">🔧 ${esc(m.nome)} está nisso (ou na fila). Você é avisado no Telegram quando entregar.</span>`:""}
+      ${e.estado==="aprovado"?`<button class="btn" id="eReab">↩ Reabrir esta etapa</button>`:""}
+      <button class="btn" id="eFalar">💬 Conversar com ${esc(m.nome)}</button></div>
+    ${e.historico&&e.historico.length?`<details><summary>Histórico da etapa (${e.historico.length})</summary><div class="hist">${e.historico.slice().reverse().map(h=>`<div>${esc(h.quando)} · ${esc(h.texto)}</div>`).join("")}</div></details>`:""}`;
+  $("det").querySelectorAll("[data-md]").forEach(async el=>{try{el.innerHTML=md(await (await fetch(el.dataset.md)).text())}catch(x){el.textContent="não abriu"}});
+  $("det").querySelectorAll("[data-zoom]").forEach(im=>im.onclick=()=>{$("zoom").querySelector("img").src=im.src;$("zoom").style.display="grid"});
+  const acao=async(a,b)=>{const r=await post("/api/youtube/"+a,{producao:p.id,etapa:e.id,texto:$("eTxt").value,...(b||{})});if(!r.ok)alert("⚠ "+r.erro);await carregar()};
+  if($("eApr"))$("eApr").onclick=()=>acao("aprovar");
+  if($("eAj"))$("eAj").onclick=()=>{if(!$("eTxt").value.trim()){$("eTxt").focus();$("eTxt").placeholder="Diga o que ajustar…";return}acao("ajustar")};
+  if($("eIni"))$("eIni").onclick=()=>acao("iniciar");
+  if($("eReab"))$("eReab").onclick=()=>{if(confirm("Reabrir esta etapa? As seguintes continuam como estão."))acao("reabrir")};
+  $("eFalar").onclick=()=>{selM=e.dono;localStorage.setItem("yt-m",selM);msgsN=-1;equipe();selChat();chat(true);$("chat").scrollIntoView({behavior:"smooth"});$("chTxt").focus({preventScroll:true})}}
+function selChat(){const at=$("chProd").value;$("chProd").innerHTML=`<option value="">Conversa geral (sem produção)</option>`+D.producoes.slice(0,15).map(p=>`<option value="${esc(p.id)}">Sobre: ${esc(p.titulo)}</option>`).join("");
+  $("chProd").value=selP&&D.producoes.some(p=>p.id===selP)?selP:(at||"")}
+async function chat(rolar){const m=mb(selM);
+  $("chCab").innerHTML=`<div class="av" style="width:40px;height:40px;margin:0;font-size:19px;border-color:${esc(m.cor)};background:${esc(m.cor)}22">${esc(m.emoji)}</div><div style="flex:1"><div class="nm">${esc(m.nome)}</div><div class="cg">${esc(m.cargo)}</div></div><button class="btn peq" id="chEd">⚙️</button>`;
+  $("chEd").onclick=()=>editar(m);$("chTxt").placeholder=`Escreva para ${m.nome}…`;
+  let r;try{r=await (await fetch("/api/youtube/conversa?m="+encodeURIComponent(selM))).json()}catch(x){return}
+  const ms=r.mensagens||[];
+  if(ms.length!==msgsN){$("msgs").innerHTML=ms.length?ms.map(x=>{const pr=x.prod?D.producoes.find(p=>p.id===x.prod):null;
+      return`<div class="bal ${x.p==="dono"?"dono":x.p==="colega"?"colega":"agente"}">${esc(x.x)}<small>${new Date(x.t*1000).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}${pr?" · "+esc(pr.titulo):""}${x.o&&x.o!=="painel"?" · "+esc(x.o):""}</small></div>`}).join(""):`<div class="vazio">Comece a conversa com ${esc(m.nome)}.</div>`;
+    msgsN=ms.length;rolar=true}
+  if(rolar)$("msgs").scrollTop=1e9;
+  const eq=D.equipe.find(x=>x.id===selM)||{};
+  $("dig").textContent=eq.trabalhando?`${m.nome} está trabalhando…`:eq.na_fila?`${m.nome} está na fila (um agente por vez)…`:""}
+$("chEnv").onclick=async()=>{const t=$("chTxt").value.trim();if(!t)return;$("chEnv").disabled=true;
+  const r=await post("/api/youtube/falar",{membro:selM,texto:t,producao:$("chProd").value});$("chEnv").disabled=false;
+  if(!r.ok){$("chMsg").textContent="⚠ "+r.erro;return}$("chTxt").value="";$("chMsg").textContent="";await carregar();chat(true)};
+$("chTxt").onkeydown=e=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey))$("chEnv").click()};
+$("bNova").onclick=()=>{$("fNova").reset();$("dNova").showModal()};
+$("dNova").onclose=async()=>{if($("dNova").returnValue!=="ok")return;
+  const r=await post("/api/youtube/nova",{titulo:$("nTit").value,formato:$("nFmt").value,ideia:$("nIdeia").value});
+  if(!r.ok){alert("⚠ "+r.erro);return}selP=r.producao.id;localStorage.setItem("yt-p",selP);selE="";await carregar()};
+let edM=null;
+function editar(m){edM=m;$("mTit").textContent=m?`${m.emoji} ${m.nome}`.toUpperCase():"CONTRATAR ALGUÉM";
+  $("mNome").value=m?m.nome:"";$("mEmoji").value=m?m.emoji:"🧑‍💼";$("mCor").value=m?m.cor:"#94a3b8";$("mCargo").value=m?m.cargo:"";
+  $("mInstr").value=m?m.instrucoes||"":"";$("mAtivo").checked=m?m.ativo!==false:true;$("mBase").textContent=m&&m.instrucoes_base||"";
+  $("mBaseBox").style.display=m&&m.instrucoes_base?"":"none";$("mRemover").style.display=m&&!m.fixo?"":"none";$("mMsg").textContent="";
+  $("mInstr").placeholder=m?"":"O que essa pessoa faz, como deve trabalhar e o que entrega (ex.: “Especialista em thumbnails: 3 opções por vídeo, contraste alto, texto de até 4 palavras”)";
+  $("dMembro").showModal()}
+$("fMembro").onsubmit=async ev=>{if(ev.submitter&&ev.submitter.value!=="ok")return;ev.preventDefault();
+  const b={nome:$("mNome").value,emoji:$("mEmoji").value,cor:$("mCor").value,cargo:$("mCargo").value,instrucoes:$("mInstr").value,ativo:$("mAtivo").checked};
+  if(edM)b.id=edM.id;const r=await post("/api/youtube/membro",b);if(!r.ok){$("mMsg").textContent="⚠ "+r.erro;return}
+  $("dMembro").close();selM=r.membro.id;localStorage.setItem("yt-m",selM);msgsN=-1;await carregar();chat(true)};
+$("mRemover").onclick=async()=>{if(!edM||!confirm(`Tirar ${edM.nome} da equipe? (a conversa fica guardada)`))return;
+  const r=await post("/api/youtube/membro_remover",{id:edM.id});if(!r.ok){$("mMsg").textContent="⚠ "+r.erro;return}$("dMembro").close();selM="estrategista";await carregar();chat(true)};
+$("zoom").onclick=()=>$("zoom").style.display="none";
+let assinatura="";
+async function carregar(){let r;try{r=await (await fetch("/api/youtube")).json()}catch(x){return}D=r;
+  const nova=JSON.stringify([r.equipe.map(m=>[m.id,m.nome,m.emoji,m.cor,m.cargo,m.ativo,m.trabalhando,m.na_fila]),r.producoes.map(p=>[p.id,p.atualizado]),r.situacao.trabalhando,r.situacao.fila.length]);
+  if(!D.equipe.some(m=>m.id===selM))selM="estrategista";
+  if(nova!==assinatura){const foco=document.activeElement&&document.activeElement.id==="eTxt"?$("eTxt").value:null;assinatura=nova;equipe();prods();
+    if(foco!==null&&$("eTxt")){$("eTxt").value=foco;$("eTxt").focus()}}
+  const ant=r.antigos||[];$("cAntigos").style.display=ant.length?"":"none";
+  $("antigos").innerHTML=ant.map(a=>`<div><a href="${urlA("",a.caminho)}" target="_blank">${esc(a.caminho.replace(/^videos\//,""))}</a> <span class="vazio">${(a.tamanho/1048576).toFixed(1)} MB</span></div>`).join("")}
+(async()=>{await carregar();chat(true);setInterval(carregar,4000);setInterval(()=>chat(false),3500)})();
+</script>
+</body>
+</html>

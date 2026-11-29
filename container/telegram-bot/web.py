@@ -391,7 +391,7 @@ MANIFESTO = {
               {"src": "/static/icone-512.png", "sizes": "512x512", "type": "image/png"},
               {"src": "/static/icone-mask-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}],
     "shortcuts": [{"name": "Reginaldo", "short_name": "Reginaldo", "url": "/#reginaldo", "icons": [{"src": "/static/icone-192.png", "sizes": "192x192"}]},
-                  {"name": "Estrategista", "short_name": "Estrategista", "url": "/#estrategista", "icons": [{"src": "/static/icone-192.png", "sizes": "192x192"}]},
+                  {"name": "Estúdio YouTube", "short_name": "YouTube", "url": "/youtube", "icons": [{"src": "/static/icone-192.png", "sizes": "192x192"}]},
                   {"name": "Servidores", "short_name": "Servidores", "url": "/#servidores", "icons": [{"src": "/static/icone-192.png", "sizes": "192x192"}]},
                   {"name": "Escritório", "short_name": "Escritório", "url": "/escritorio", "icons": [{"src": "/static/icone-192.png", "sizes": "192x192"}]}],
     # compartilhar do celular (foto, vídeo, PDF, link) direto para o Jarvis
@@ -495,6 +495,49 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(dados)
 
+    def _arquivo(self, caminho, tipo=None):
+        """Arquivo grande (vídeo/áudio) em pedaços, com Range (para o player poder avançar)."""
+        import mimetypes
+        tipo = tipo or mimetypes.guess_type(caminho)[0] or "application/octet-stream"
+        if tipo.startswith("text/") or caminho.endswith((".md", ".srt", ".txt", ".json")):
+            tipo = "text/plain; charset=utf-8"  # texto sempre como texto puro (nada de HTML rodando no painel)
+        tam = os.path.getsize(caminho)
+        ini, fim = 0, tam - 1
+        faixa = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range") or "")
+        if faixa and tam:
+            a, b = faixa.groups()
+            if a:
+                ini, fim = int(a), min(int(b) if b else tam - 1, tam - 1)
+            elif b:
+                ini = max(0, tam - int(b))
+            if ini > fim:
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{tam}")
+                self.end_headers()
+                return
+            self.send_response(206)
+            self.send_header("Content-Range", f"bytes {ini}-{fim}/{tam}")
+        else:
+            self.send_response(200)
+        self.send_header("Content-Type", tipo)
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Cache-Control", "private, no-cache")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Length", str(fim - ini + 1 if tam else 0))
+        self.end_headers()
+        with open(caminho, "rb") as f:
+            f.seek(ini)
+            falta = fim - ini + 1 if tam else 0
+            while falta > 0:
+                b = f.read(min(1 << 16, falta))
+                if not b:
+                    break
+                try:
+                    self.wfile.write(b)
+                except (BrokenPipeError, ConnectionResetError):
+                    return
+                falta -= len(b)
+
     def _html(self, html, code=200):
         dados = html.encode()
         self.send_response(code)
@@ -571,6 +614,40 @@ class Handler(BaseHTTPRequestHandler):
                     chatgpt._ocupado.update(ate=0, acao="")
             threading.Thread(target=rodar_animar, daemon=True).start()
             return self._json({"ok": True})
+        return self._json({"erro": "ação desconhecida"}, 404)
+
+    def _youtube_post(self, acao, dados):
+        import youtube as yt
+        pid, eid = str(dados.get("producao") or ""), str(dados.get("etapa") or "")
+        try:
+            if acao == "falar":
+                m = yt.falar(dados.get("membro"), dados.get("texto"), pid, "painel")
+                return self._json({"ok": True, "nome": m["nome"]})
+            if acao == "membro":
+                return self._json({"ok": True, "membro": yt.salvar_membro(dados)})
+            if acao == "membro_remover":
+                yt.remover_membro(str(dados.get("id") or ""))
+                return self._json({"ok": True})
+            if acao == "nova":
+                return self._json({"ok": True, "producao": yt.nova_producao(dados.get("titulo"), dados.get("formato"),
+                                                                            dados.get("ideia"), "painel")})
+            if acao == "apagar":
+                yt.apagar_producao(pid)
+                return self._json({"ok": True})
+            if acao == "iniciar":
+                yt.iniciar_etapa(pid, eid, str(dados.get("texto") or "")[:3000])
+                return self._json({"ok": True})
+            if acao == "aprovar":
+                prox = yt.aprovar(pid, eid, str(dados.get("texto") or ""), dados.get("seguir", True) is not False)
+                return self._json({"ok": True, "proxima": prox["nome"] if prox else None})
+            if acao == "ajustar":
+                yt.ajustar(pid, eid, str(dados.get("texto") or "")[:3000])
+                return self._json({"ok": True})
+            if acao == "reabrir":
+                yt.reabrir(pid, eid)
+                return self._json({"ok": True})
+        except yt.Erro as e:
+            return self._json({"ok": False, "erro": str(e)}, 400)
         return self._json({"erro": "ação desconhecida"}, 404)
 
     def _instagram_post(self, acao, dados):
@@ -1015,6 +1092,32 @@ class Handler(BaseHTTPRequestHandler):
             ctx.pop("atendimento")
             return self._json(dict(ctx, mesas=escritorio.mesas(), situacao=sit, setores=escritorio.SETORES,
                                    projeto=estado.ler()["projeto"]))
+        if url.path == "/youtube":  # 🎬 Estúdio YouTube
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "youtube.html"), encoding="utf-8") as f:
+                return self._html(f.read())
+        if url.path == "/api/youtube":
+            import youtube as yt
+            sit = yt.situacao()
+            eq = []
+            for m in yt.equipe():
+                ultimo = (yt.conversa(m["id"], 1) or [{}])[-1]
+                eq.append({**m, "instrucoes_base": yt.PAPEIS[m["id"]][4] if m["id"] in yt.PAPEIS else "",
+                           "trabalhando": sit["trabalhando"] == m["id"],
+                           "na_fila": sum(1 for j in sit["fila"] if j["agente"] == m["id"]),
+                           "ultimo": {"t": ultimo.get("t"), "p": ultimo.get("p")}})
+            return self._json({"equipe": eq, "producoes": yt.producoes()[:40], "situacao": sit,
+                               "antigos": yt.arquivos_antigos(), "etapas": [{"id": i, "nome": n, "dono": d, "entregar": o}
+                                                                          for i, n, d, o in yt.ETAPAS]})
+        if url.path == "/api/youtube/conversa":
+            import youtube as yt
+            q = urllib.parse.parse_qs(url.query)
+            return self._json({"mensagens": yt.conversa(q.get("m", [""])[0], 120)})
+        if url.path == "/api/youtube/arquivo":
+            import youtube as yt
+            c = yt.caminho_arquivo(urllib.parse.parse_qs(url.query).get("c", [""])[0])
+            if not c:
+                return self._json({"erro": "não encontrado"}, 404)
+            return self._arquivo(c)
         if url.path == "/escritorio":
             caminho = os.path.join(os.path.dirname(os.path.abspath(__file__)), "escritorio.html")
             with open(caminho, encoding="utf-8") as f:
@@ -1354,6 +1457,8 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/confirmacao/codigo":  # código no Telegram no lugar da senha do painel
             ok, txt = mandar_codigo()
             return self._json({"ok": ok, "texto": txt, "erro": None if ok else txt})
+        if url.path.startswith("/api/youtube/"):
+            return self._youtube_post(url.path.rsplit("/", 1)[1], dados)
         if url.path.startswith("/api/chatgpt/"):
             return self._chatgpt_post(url.path.rsplit("/", 1)[1], dados)
         if url.path.startswith("/api/instagram/"):

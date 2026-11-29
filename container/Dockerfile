@@ -12,7 +12,7 @@ RUN echo 'Acquire::Retries "5";' > /etc/apt/apt.conf.d/80-retries
 # Outras versões (7.4, 8.1, 8.2, 8.4) usam o PPA ondrej/php automaticamente.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl gnupg git unzip zip nano less sudo tzdata software-properties-common \
-      sqlite3 mariadb-client openssh-client sshpass jq ripgrep python3 python3-pip ffmpeg fonts-dejavu-core fonts-dejavu-extra \
+      sqlite3 mariadb-client openssh-client sshpass jq ripgrep python3 python3-pip ffmpeg fonts-dejavu-core fonts-dejavu-extra fonts-roboto fonts-lato fonts-open-sans fonts-noto-core fonts-noto-color-emoji \
  && if [ "$PHP_VERSION" != "8.3" ]; then add-apt-repository -y ppa:ondrej/php && apt-get update; fi \
  && apt-get install -y --no-install-recommends \
       php${PHP_VERSION}-cli php${PHP_VERSION}-mysql php${PHP_VERSION}-sqlite3 php${PHP_VERSION}-mbstring \
@@ -97,7 +97,8 @@ RUN install -m 755 /opt/jarvis-bots/jarvis-busca /usr/local/bin/jarvis-busca \
  && install -m 755 /opt/jarvis-bots/jarvis-pessoal /usr/local/bin/jarvis-pessoal \
  && install -m 755 /opt/jarvis-bots/jarvis-estrategista /usr/local/bin/jarvis-estrategista \
  && install -m 755 /opt/jarvis-bots/jarvis-gpt /usr/local/bin/jarvis-gpt \
- && install -m 755 /opt/jarvis-bots/jarvis-instagram /usr/local/bin/jarvis-instagram
+ && install -m 755 /opt/jarvis-bots/jarvis-instagram /usr/local/bin/jarvis-instagram \
+ && install -m 755 /opt/jarvis-bots/jarvis-youtube /usr/local/bin/jarvis-youtube
 RUN chmod +x /usr/local/bin/primeiro-uso /usr/local/bin/jarvis-extras \
  && echo 'alias jarvis-auto="claude --dangerously-skip-permissions"' >> /home/dev/.bashrc \
  && echo '[ -f ~/.jarvis-ok ] || echo ">> Primeira vez? Rode: primeiro-uso"' >> /home/dev/.bashrc

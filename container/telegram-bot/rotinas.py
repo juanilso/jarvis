@@ -30,7 +30,7 @@ import jarvis_core as core
 TOKEN = os.environ.get("JARVIS_GATILHO_TOKEN", "").strip()
 ARQ = os.path.join(core.CONFIG_DIR, "rotinas.jsonl")
 ACOES = {"hermes", "jarvis", "pesquisar", "tendencias", "ideia", "avisar", "status", "atender",
-         "pagamento", "avisar_dono_cofre", "reginaldo", "estrategista", "chatgpt", "instagram", "painel_consultar", "painel_teste", "atendimento_cmd", "treinar_atendimento", "filme", "jogos",
+         "pagamento", "avisar_dono_cofre", "reginaldo", "estrategista", "chatgpt", "instagram", "youtube", "painel_consultar", "painel_teste", "atendimento_cmd", "treinar_atendimento", "filme", "jogos",
          "previa", "site_testar"}
 _lock = threading.Lock()
 
@@ -336,6 +336,8 @@ def executar(dados, publicar, pool, estado):
         ok = estrategista.em_segundo_plano(texto, "jarvis", entregar)
         return 200, {"ok": ok, "texto": "📈 Passei para o Estrategista; ele responde aqui e no Telegram." if ok
                      else "⏳ O Estrategista está terminando outra coisa; mande de novo em instantes."}
+    if acao == "youtube":  # 🎬 Estúdio YouTube: equipe, produções, entregas, pedidos entre agentes
+        return _youtube(dados)
     if acao == "chatgpt":  # agente ChatGPT: imagem, vídeo, animação, pedido livre
         return _chatgpt(dados, publicar)
     if acao == "instagram":  # publicar no Instagram (imagem/carrossel/Reels da galeria ou dos jogos)
@@ -507,3 +509,51 @@ def _instagram(dados):
     except (ValueError, instagram.Erro) as e:
         return 422, {"ok": False, "erro": str(e)[:400]}
     return 200, {"ok": True, "texto": f"✅ publicado no Instagram: {r.get('link') or r.get('id')}", **r}
+
+
+def _youtube(dados):
+    import youtube as yt
+    op = str(dados.get("op") or "")
+    de = str(dados.get("de") or "")
+    quem = yt.membro(de)
+    try:
+        if op == "equipe":
+            linhas = [f"{m['emoji']} {m['nome']} ({m['id']}): {m['cargo']}" + ("" if m.get("ativo", True) else " — desativado")
+                      for m in yt.equipe()]
+            return 200, {"ok": True, "texto": "\n".join(linhas)}
+        if op == "status":
+            pid = str(dados.get("producao") or "")
+            if pid:
+                return 200, {"ok": True, "texto": yt._contexto_producao(yt.producao(pid))}
+            ps = yt.producoes()[:10]
+            if not ps:
+                return 200, {"ok": True, "texto": "nenhuma produção ainda"}
+            return 200, {"ok": True, "texto": "\n".join(
+                f"{p['id']} “{p['titulo']}”: " + (f"{e['nome']} ({e['estado']})" if (e := yt.etapa_atual(p)) else "✅ concluída")
+                for p in ps)}
+        if op == "falar":
+            m = yt.falar(dados.get("nome"), dados.get("texto"), str(dados.get("producao") or ""), "jarvis")
+            return 200, {"ok": True, "texto": f"{m['emoji']} Passei para {m['nome']}; responde no painel e no Telegram."}
+        if op == "pedir":
+            m = yt.enfileirar(dados.get("nome"), str(dados.get("texto") or ""), str(dados.get("producao") or ""), "",
+                              "agente", de=(quem["nome"] if quem else "Jarvis"))
+            return 200, {"ok": True, "texto": f"✅ pedido na fila de {m['nome']}"}
+        if op == "nova":
+            p = yt.nova_producao(dados.get("titulo"), str(dados.get("formato") or "horizontal"), str(dados.get("ideia") or ""),
+                                 "jarvis" if not quem else quem["nome"])
+            return 200, {"ok": True, "texto": f"✅ produção {p['id']} criada; o briefing já está com o Rafael"}
+        if op == "contratar":
+            if quem and quem["id"] != "estrategista":
+                return 403, {"ok": False, "erro": "só o Rafael (chefe da equipe) ou o dono contratam"}
+            m = yt.salvar_membro({"nome": dados.get("nome"), "cargo": dados.get("cargo"),
+                                  "instrucoes": dados.get("instrucoes"), "emoji": dados.get("emoji") or "🧑‍💼"})
+            yt._avisar(f"🎬 Nova pessoa na equipe do YouTube: {m['nome']} ({m['cargo']}). Dá para editar ou "
+                       "desativar no Estúdio.")
+            return 200, {"ok": True, "texto": f"✅ {m['nome']} entrou na equipe (id {m['id']})"}
+        if op == "entregar":
+            e = yt.entregar(str(dados.get("producao") or ""), str(dados.get("etapa") or ""), dados.get("arquivos") or [],
+                            str(dados.get("nota") or ""), quem["nome"] if quem else "")
+            return 200, {"ok": True, "texto": f"📦 entregue: {e['nome']} ({len(e['arquivos'])} arquivo(s)); aguardando o dono"}
+    except yt.Erro as e:
+        return 422, {"ok": False, "erro": str(e)}
+    return 400, {"ok": False, "erro": "op desconhecida"}

@@ -1,0 +1,581 @@
+"""🎬 Estúdio YouTube: uma equipe de agentes com nome, cada um cuidando de uma etapa, e você aprovando cada passo.
+
+Por que existe: num vídeo feito "de uma vez", roteiro e narração saíram ótimos, mas ninguém definiu o layout e o
+resultado ficou feio. Aqui cada produção passa por etapas com dono e aprovação sua:
+  1 Briefing (Rafael, estrategista e chefe da equipe)   2 Roteiro (Camila)
+  3 Layout e identidade visual, com quadros de prova (Bruno)   4 Narração (Lúcia)
+  5 Prova de montagem: 10 a 15 s no layout aprovado (Diego)   6 Vídeo final (Diego)
+  7 Revisão de qualidade (Helena)   8 Título, descrição e thumbnail (Paulo)
+Nada passa para a próxima etapa sem você aprovar. "Pedir ajuste" devolve ao dono da etapa com o seu comentário.
+
+- Os nomes, cargos e instruções são editáveis no painel; o Rafael pode contratar membros novos (jarvis-youtube contratar).
+- Fale com qualquer um pelo painel (/youtube) ou pelo Jarvis ("Jarvis, fala com o Bruno…").
+- Cada agente é uma sessão própria do Claude (memória dele), com a pasta da produção como área de trabalho. Rodam UM
+  POR VEZ (fila), para não pesar na VPS.
+- Arquivos: <KB>/youtube/producoes/<id>/ (briefing.md, roteiro.md, layout/, narracao/, prova/, final/, revisao.md,
+  publicacao.md). O Rafael continua com plano.md, checklist.md e decisoes.md em <KB>/youtube/.
+"""
+import json
+import os
+import re
+import threading
+import time
+import unicodedata
+import uuid
+
+KB = os.path.expanduser(os.environ.get("KB_DIR", "/workspace/.jarvis-kb"))
+DIR = os.path.join(KB, "youtube")
+PROD = os.path.join(DIR, "producoes")
+ARQ_EQUIPE = os.path.join(DIR, "equipe.json")
+CONVERSAS = os.path.join(DIR, "equipe-conversas")
+_trava = threading.RLock()
+_fila = []
+_fila_cv = threading.Condition()
+_estado = {"agente": "", "desde": 0, "acao": ""}
+_pedidos_agentes = {}  # produção → [instantes] (freio para agentes não ficarem pedindo um ao outro sem parar)
+
+LIMITES = """LIMITES DO CANAL (não negocie): nada de cortes de transmissão de jogos ou de filmes/séries, nem reupload de
+trailers (só link oficial); nada de pessoas reais geradas por IA (jogadores, artistas), escudos/logos oficiais ou
+personagens com direitos autorais; imagens oficiais de filmes só do TMDB, com a atribuição; não invente números
+(placar, audiência, preço) nem depoimentos. Vídeo de jogo é resumo com dados, placar e narração."""
+
+FERRAMENTAS = """FERRAMENTAS (rode no terminal; a pasta atual é a da produção):
+- `jarvis-youtube entregar <producao> <etapa> --arquivos a b … --nota "o que fez e o que decidir"` → sua entrega vai
+  para a aprovação do dono (ele vê no painel e é avisado no Telegram). SEM isso a etapa não anda.
+- `jarvis-youtube pedir <agente> <producao> "pedido com contexto"` → passa algo a outro colega (use com motivo).
+- `jarvis-youtube status [<producao>]` → etapas, donos e o que já foi aprovado.
+- `jarvis-youtube quadro pagina.html saida.png [--tamanho 1920x1080]` → renderiza HTML/CSS em PNG (Chromium, com
+  as fontes instaladas: confira com `fc-list : family | sort -u`). É o jeito de o layout aprovado e o vídeo final
+  ficarem IGUAIS: o mesmo modelo HTML gera os quadros de prova e as cenas do vídeo.
+- `jarvis-youtube quadros video.mp4 pasta/ [--n 8]` → extrai quadros de um vídeo para conferir (abra os PNGs com Read).
+- `jarvis-youtube narrar texto.txt saida.mp3 [--voz ID]` → narração (ElevenLabs ou voz gratuita do Jarvis).
+- `jarvis-gpt imagem "descrição" --formato horizontal|retrato|quadrado` → imagem com IA (ChatGPT, plano ilimitado).
+- ffmpeg (já limitado para não travar a VPS), Python com Pillow. Um render pesado por vez.
+Antes de entregar algo visual, ABRA os PNGs com Read e corrija: texto cortado ou pequeno, pouco contraste, poluição,
+elementos fora da área segura, fontes trocadas."""
+
+PAPEIS = {
+    "estrategista": ("Rafael", "Estrategista e chefe da equipe", "📈", "#38bdf8", """Você planeja o canal e coordena a
+equipe. Em cada produção você escreve o briefing (briefing.md): objetivo do vídeo, público, formato (16:9 ou Shorts
+9:16), duração alvo, tom, referência de estilo, o que NÃO fazer, critério de sucesso. Você pode criar produções
+(`jarvis-youtube producao nova "título" --formato horizontal|vertical --ideia "…"`) e contratar membros
+(`jarvis-youtube contratar --nome X --cargo "…" --instrucoes "…"`) quando faltar alguém (ex.: um especialista em
+thumbnails). Registre decisões do canal em ../../decisoes.md."""),
+    "roteirista": ("Camila", "Roteirista", "✍️", "#f472b6", """Você escreve o roteiro (roteiro.md) a partir do briefing
+aprovado: gancho forte nos 5 primeiros segundos, cenas numeradas com tempo estimado, texto de NARRAÇÃO de cada cena,
+TEXTO NA TELA (curto, no máximo 6 palavras por vez), indicação VISUAL de cada cena (o que o Bruno vai desenhar) e CTA
+no fim. Português do Brasil natural, frases curtas para ouvir. Confira a duração: ~150 palavras por minuto."""),
+    "arte": ("Bruno", "Diretor de arte (layout)", "🎨", "#10b981", """Você define o LAYOUT antes de qualquer montagem —
+é a etapa que mais pesa na qualidade. Entregue:
+1. layout.md: formato e resolução (1920x1080 ou 1080x1920), área segura (margens de 5%; em Shorts, nada importante nos
+   20% de baixo nem na lateral direita), grade, paleta (hex, com contraste AA), fontes e tamanhos (título ≥ 80 px e
+   texto ≥ 52 px em 1080p; no máximo 2 famílias), estilo de legenda (posição, caixa, destaque da palavra), lower
+   thirds, transições, ritmo (troca visual a cada 3 a 6 s), movimento (zoom suave, entrada de texto), música/efeitos.
+2. layout/modelo.html: o modelo HTML/CSS com as cenas-tipo (abertura, cena com texto, cena com dado/lista, legenda,
+   encerramento), que o Diego vai usar para montar. Fundos e ilustrações: jarvis-gpt imagem (sem texto na imagem; o
+   texto vem do HTML, que fica nítido e editável).
+3. layout/quadro-1.png … quadro-5.png renderizados com `jarvis-youtube quadro`, usando textos REAIS do roteiro, e
+   layout/thumbnail.png (rosto não; objeto/emoção, 3 a 4 palavras grandes).
+Se o dono não gostar, faça 2 ou 3 direções diferentes (A/B/C) em vez de pequenos ajustes."""),
+    "locucao": ("Lúcia", "Locução e áudio", "🎙️", "#fbbf24", """Você faz a narração a partir do roteiro aprovado:
+narracao/texto.txt (só o que é falado, com pontuação pensada para o ritmo; números por extenso quando soar melhor) e
+narracao/narracao.mp3 com `jarvis-youtube narrar`. Se a voz ainda não foi escolhida, entregue antes uma amostra de 20 s.
+Confira duração (ffprobe) e diga se bate com o roteiro. Sugira música de fundo livre de direitos e volume (-18 a -22 dB
+sob a voz)."""),
+    "editor": ("Diego", "Editor de vídeo", "🎬", "#a78bfa", """Você monta o vídeo usando SOMENTE o layout aprovado
+(layout.md, layout/modelo.html e os quadros aprovados são a referência exata: mesmas fontes, tamanhos, cores e
+posições). Método recomendado: renderize cada cena do modelo HTML em PNG (`jarvis-youtube quadro`), anime com ffmpeg
+(zoom suave, entradas), sincronize com narracao.mp3 e as legendas.
+- Etapa "prova": só 10 a 15 s (abertura + 1 cena com legenda) em prova/prova.mp4, mais 3 quadros extraídos com
+  `jarvis-youtube quadros`. Compare com os quadros aprovados ANTES de entregar.
+- Etapa "final": o vídeo completo em final/video.mp4 (H.264, AAC, 30 fps, +faststart), legendas em final/legendas.srt.
+  Extraia quadros e confira com o layout antes de entregar. Um render por vez."""),
+    "revisora": ("Helena", "Revisora de qualidade", "🔎", "#fb7185", """Você confere o vídeo final antes do dono:
+extraia ~10 quadros (`jarvis-youtube quadros`) e compare com os quadros do layout aprovado; confira áudio (voz clara,
+música baixa, sem cortes ou silêncio longo), sincronia de legendas, ortografia, duração, área segura, e as regras do
+canal. Escreva revisao.md com ✅/❌ por item. Achou ❌? Peça ao Diego (`jarvis-youtube pedir editor …`) e só
+entregue quando estiver ✅, ou entregue explicando o que ficou pendente."""),
+    "publicacao": ("Paulo", "Publicação e SEO", "🚀", "#22d3ee", """Você prepara a publicação (publicacao.md): 3 opções
+de título (até 60 caracteres, sem caça-clique enganoso), descrição (2 primeiras linhas fortes, capítulos com tempo,
+créditos/atribuições obrigatórias), tags, hashtags (até 3), categoria, horário sugerido, comentário fixado e a
+thumbnail final (confira com o Bruno). Pesquise na web regras atuais do YouTube quando precisar. Você não publica:
+o dono publica (ou aprova a publicação automática quando ela existir)."""),
+}
+ORDEM = list(PAPEIS)
+
+ETAPAS = [  # id, nome, quem (papel), o que entregar
+    ("briefing", "Briefing e estratégia", "estrategista", "briefing.md"),
+    ("roteiro", "Roteiro", "roteirista", "roteiro.md"),
+    ("layout", "Layout e identidade visual", "arte", "layout.md, layout/modelo.html, layout/quadro-*.png, layout/thumbnail.png"),
+    ("narracao", "Narração", "locucao", "narracao/texto.txt, narracao/narracao.mp3"),
+    ("prova", "Prova de montagem (10 a 15 s)", "editor", "prova/prova.mp4 + 3 quadros"),
+    ("final", "Vídeo final", "editor", "final/video.mp4, final/legendas.srt"),
+    ("revisao", "Revisão de qualidade", "revisora", "revisao.md"),
+    ("publicacao", "Título, descrição e thumbnail", "publicacao", "publicacao.md, thumbnail final"),
+]
+NOMES_ETAPA = {e[0]: e[1] for e in ETAPAS}
+ESTADOS = ("pendente", "trabalhando", "conversando", "aguardando", "aprovado")
+
+
+class Erro(RuntimeError):
+    pass
+
+
+def _gravar_json(caminho, dados):
+    os.makedirs(os.path.dirname(caminho), exist_ok=True)
+    tmp = caminho + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(dados, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, caminho)
+
+
+def _ler_json(caminho, padrao):
+    try:
+        with open(caminho, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return padrao
+
+
+def _slug(txt, n=40):
+    t = unicodedata.normalize("NFKD", str(txt)).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", "-", t).strip("-")[:n] or "item"
+
+
+# ------------------------------------------------------------------ equipe
+def equipe():
+    salvos = {m["id"]: m for m in _ler_json(ARQ_EQUIPE, []) if isinstance(m, dict) and m.get("id")}
+    lista = []
+    for pid in ORDEM:
+        nome, cargo, emoji, cor, instr = PAPEIS[pid]
+        m = {"id": pid, "nome": nome, "cargo": cargo, "emoji": emoji, "cor": cor, "instrucoes": "", "fixo": True,
+             "ativo": True, **{k: v for k, v in salvos.get(pid, {}).items() if k in ("nome", "cargo", "emoji", "cor",
+                                                                                     "instrucoes", "ativo")}}
+        lista.append(m)
+    for mid, m in salvos.items():  # contratados pelo Rafael ou por você
+        if mid not in PAPEIS:
+            lista.append({"emoji": "🧑‍💼", "cor": "#94a3b8", "instrucoes": "", "ativo": True, **m, "fixo": False})
+    return lista
+
+
+def membro(ref):
+    """Por id ou nome (sem acento, sem maiúscula)."""
+    r = _slug(ref or "")
+    for m in equipe():
+        if r in (m["id"], _slug(m["nome"])) or (r and _slug(m["nome"]).split("-")[0] == r):
+            return m
+    return None
+
+
+def salvar_membro(dados):
+    with _trava:
+        salvos = [m for m in _ler_json(ARQ_EQUIPE, []) if isinstance(m, dict)]
+        mid = str(dados.get("id") or "").strip()
+        novo = not mid
+        if novo:
+            nome = str(dados.get("nome") or "").strip()
+            if not nome:
+                raise Erro("falta o nome")
+            mid = "m-" + _slug(nome, 20)
+            if any(m["id"] == mid for m in equipe()):
+                mid += "-" + uuid.uuid4().hex[:4]
+        elif not any(m["id"] == mid for m in equipe()):
+            raise Erro("membro não encontrado")
+        atual = next((m for m in salvos if m.get("id") == mid), {"id": mid})
+        for k, lim in (("nome", 30), ("cargo", 60), ("emoji", 4), ("cor", 9), ("instrucoes", 4000)):
+            if k in dados:
+                v = str(dados[k] or "").strip()[:lim]
+                if k == "cor" and v and not re.fullmatch(r"#[0-9a-fA-F]{6}", v):
+                    continue
+                if v or k == "instrucoes":
+                    atual[k] = v
+        if "ativo" in dados:
+            atual["ativo"] = bool(dados["ativo"])
+        if novo:
+            atual.setdefault("cargo", "Especialista")
+            atual["criado"] = time.strftime("%Y-%m-%d")
+        nomes = [_slug(m["nome"]) for m in equipe() if m["id"] != mid]
+        if _slug(atual.get("nome", "")) in nomes:
+            raise Erro("já existe alguém com esse nome na equipe")
+        salvos = [m for m in salvos if m.get("id") != mid] + [atual]
+        _gravar_json(ARQ_EQUIPE, salvos)
+    return membro(mid)
+
+
+def remover_membro(mid):
+    if mid in PAPEIS:
+        raise Erro("os membros fixos não saem; dá para trocar nome e instruções ou desativar")
+    with _trava:
+        _gravar_json(ARQ_EQUIPE, [m for m in _ler_json(ARQ_EQUIPE, []) if m.get("id") != mid])
+
+
+def _instrucoes(m):
+    base = PAPEIS[m["id"]][4] if m["id"] in PAPEIS else ""
+    return (base + ("\n\nINSTRUÇÕES DO DONO PARA VOCÊ:\n" + m["instrucoes"] if m.get("instrucoes") else "")).strip()
+
+
+# ------------------------------------------------------------------ produções
+def _caminho(pid):
+    if not re.fullmatch(r"[a-z0-9-]{3,60}", pid or ""):
+        raise Erro("produção inválida")
+    return os.path.join(PROD, pid)
+
+
+def producao(pid):
+    p = _ler_json(os.path.join(_caminho(pid), "producao.json"), None)
+    if not p:
+        raise Erro(f"produção não encontrada: {pid}")
+    return p
+
+
+def producoes():
+    os.makedirs(PROD, exist_ok=True)
+    lista = []
+    for n in sorted(os.listdir(PROD), reverse=True):
+        p = _ler_json(os.path.join(PROD, n, "producao.json"), None)
+        if p:
+            lista.append(p)
+    return lista
+
+
+def _salvar_producao(p):
+    p["atualizado"] = time.strftime("%Y-%m-%d %H:%M")
+    _gravar_json(os.path.join(_caminho(p["id"]), "producao.json"), p)
+
+
+def _etapa(p, eid):
+    e = next((x for x in p["etapas"] if x["id"] == eid), None)
+    if not e:
+        raise Erro(f"etapa desconhecida: {eid} (use: {', '.join(x['id'] for x in p['etapas'])})")
+    return e
+
+
+def _hist(e, txt):
+    e.setdefault("historico", []).append({"quando": time.strftime("%Y-%m-%d %H:%M"), "texto": txt[:1500]})
+    e["historico"] = e["historico"][-40:]
+
+
+def nova_producao(titulo, formato="horizontal", ideia="", origem="painel", comecar=True):
+    titulo = (titulo or "").strip()[:120]
+    if not titulo:
+        raise Erro("falta o título (pode ser provisório)")
+    formato = "vertical" if formato in ("vertical", "shorts", "9:16") else "horizontal"
+    pid = time.strftime("%Y%m%d") + "-" + _slug(titulo, 32)
+    if os.path.exists(os.path.join(PROD, pid)):
+        pid += "-" + uuid.uuid4().hex[:4]
+    p = {"id": pid, "titulo": titulo, "formato": formato, "ideia": (ideia or "").strip()[:4000], "origem": origem,
+         "criado": time.strftime("%Y-%m-%d %H:%M"),
+         "etapas": [{"id": i, "nome": n, "dono": d, "entregar": o, "estado": "pendente", "arquivos": [], "nota": "",
+                     "historico": []} for i, n, d, o in ETAPAS]}
+    os.makedirs(_caminho(pid), exist_ok=True)
+    _salvar_producao(p)
+    if comecar:
+        iniciar_etapa(pid, "briefing")
+    return producao(pid)
+
+
+def apagar_producao(pid):
+    import shutil
+    c = _caminho(pid)
+    lixo = os.path.join(DIR, ".lixeira")
+    os.makedirs(lixo, exist_ok=True)
+    shutil.move(c, os.path.join(lixo, f"{pid}-{int(time.time())}"))  # não apaga de vez: vai para .lixeira
+
+
+def etapa_atual(p):
+    return next((e for e in p["etapas"] if e["estado"] != "aprovado"), None)
+
+
+def _contexto_producao(p, eid=None):
+    linhas = [f"PRODUÇÃO {p['id']}: “{p['titulo']}” · formato {'Shorts 9:16 (1080x1920)' if p['formato'] == 'vertical' else '16:9 (1920x1080)'}",
+              f"Pasta: {_caminho(p['id'])} (é a sua pasta de trabalho)"]
+    if p.get("ideia"):
+        linhas.append(f"Ideia do dono: {p['ideia']}")
+    for e in p["etapas"]:
+        dono = membro(e["dono"])
+        marca = {"aprovado": "✅ aprovado", "aguardando": "⏳ aguardando aprovação", "trabalhando": "🔧 em produção",
+                 "conversando": "💬 em conversa", "pendente": "· pendente"}[e["estado"]]
+        arqs = (" — arquivos: " + ", ".join(e["arquivos"])) if e["arquivos"] else ""
+        linhas.append(f"- {e['id']} · {e['nome']} ({dono['nome'] if dono else e['dono']}): {marca}{arqs}")
+        if e["estado"] == "aprovado" and e.get("nota_dono"):
+            linhas.append(f"  comentário do dono ao aprovar: {e['nota_dono']}")
+    if eid:
+        e = _etapa(p, eid)
+        linhas.append(f"\nSUA ETAPA AGORA: {e['id']} · {e['nome']}. Entregar: {e['entregar']}.")
+        linhas.append("Leia antes os arquivos das etapas APROVADAS (são decisões do dono; não mude sem ele pedir).")
+        ajustes = [h["texto"] for h in e.get("historico", []) if h["texto"].startswith("✏️")]
+        if ajustes:
+            linhas.append("Ajustes que o dono pediu nesta etapa: " + " | ".join(ajustes[-4:]))
+    return "\n".join(linhas)
+
+
+def iniciar_etapa(pid, eid, extra="", origem="painel"):
+    with _trava:
+        p = producao(pid)
+        e = _etapa(p, eid)
+        e["estado"] = "trabalhando"
+        _hist(e, "▶ iniciada" + (f": {extra}" if extra else ""))
+        _salvar_producao(p)
+    texto = f"Comece a etapa “{e['nome']}” da produção “{p['titulo']}”." + (f"\nPedido do dono: {extra}" if extra else "")
+    enfileirar(e["dono"], texto, pid, eid, origem)
+
+
+def entregar(pid, eid, arquivos, nota, quem=""):
+    pasta = _caminho(pid)
+    validos = []
+    for a in arquivos or []:
+        real = os.path.realpath(a if os.path.isabs(a) else os.path.join(pasta, a))
+        if real.startswith(os.path.realpath(pasta) + os.sep) and os.path.exists(real):
+            validos.append(os.path.relpath(real, pasta))
+    with _trava:
+        p = producao(pid)
+        e = _etapa(p, eid)
+        e.update(estado="aguardando", arquivos=sorted(set(validos)) or e["arquivos"], nota=(nota or "").strip()[:3000])
+        _hist(e, f"📦 entregue{(' por ' + quem) if quem else ''}: {e['nota'][:300]}")
+        _salvar_producao(p)
+    dono = membro(e["dono"])
+    _avisar(f"📦 {dono['nome'] if dono else quem} entregou “{e['nome']}” de “{p['titulo']}”. Aprove ou peça ajuste no "
+            f"Estúdio YouTube (/youtube).\n{e['nota'][:600]}")
+    return e
+
+
+def aprovar(pid, eid, comentario="", seguir=True):
+    with _trava:
+        p = producao(pid)
+        e = _etapa(p, eid)
+        e["estado"] = "aprovado"
+        e["nota_dono"] = (comentario or "").strip()[:1500]
+        _hist(e, "✅ aprovado pelo dono" + (f": {comentario}" if comentario else ""))
+        _salvar_producao(p)
+        prox = etapa_atual(p)
+    if seguir and prox and prox["estado"] == "pendente":
+        iniciar_etapa(pid, prox["id"])
+    return prox
+
+
+def ajustar(pid, eid, comentario, origem="painel"):
+    comentario = (comentario or "").strip()
+    if not comentario:
+        raise Erro("diga o que ajustar (quanto mais específico, melhor)")
+    with _trava:
+        p = producao(pid)
+        e = _etapa(p, eid)
+        e["estado"] = "trabalhando"
+        _hist(e, f"✏️ {comentario}")
+        _salvar_producao(p)
+    enfileirar(e["dono"], f"O dono pediu AJUSTE na etapa “{e['nome']}”: {comentario}\nRefaça o que for preciso e "
+                          "entregue de novo.", pid, eid, origem)
+
+
+def reabrir(pid, eid):
+    """Volta uma etapa aprovada (as seguintes ficam como estão; o dono decide)."""
+    with _trava:
+        p = producao(pid)
+        e = _etapa(p, eid)
+        e["estado"] = "conversando"
+        _hist(e, "↩ reaberta pelo dono")
+        _salvar_producao(p)
+
+
+# ------------------------------------------------------------------ conversas e fila
+def _arq_conversa(mid):
+    if mid == "estrategista":
+        return os.path.join(DIR, "conversa.jsonl")  # a mesma do 📈 Estrategista (o histórico continua)
+    return os.path.join(CONVERSAS, f"{_slug(mid)}.jsonl")
+
+
+def anotar(mid, papel, texto, origem="painel", producao_id="", etapa=""):
+    os.makedirs(CONVERSAS, exist_ok=True)
+    with open(_arq_conversa(mid), "a", encoding="utf-8") as f:
+        f.write(json.dumps({"t": time.time(), "p": papel, "x": texto[:8000], "o": origem, "prod": producao_id,
+                            "etapa": etapa}, ensure_ascii=False) + "\n")
+
+
+def conversa(mid, n=80):
+    try:
+        with open(_arq_conversa(mid), encoding="utf-8") as f:
+            return [json.loads(x) for x in f.readlines()[-n:]]
+    except (OSError, ValueError):
+        return []
+
+
+def situacao():
+    with _fila_cv:
+        fila = [{"agente": j["agente"], "texto": j["texto"][:80], "prod": j["prod"]} for j in _fila]
+    return {"trabalhando": _estado["agente"], "desde": _estado["desde"], "acao": _estado["acao"], "fila": fila}
+
+
+def enfileirar(mid, texto, prod="", etapa="", origem="painel", de=""):
+    m = membro(mid)
+    if not m:
+        raise Erro(f"não há ninguém chamado “{mid}” na equipe")
+    if not m.get("ativo", True):
+        raise Erro(f"{m['nome']} está desativado(a) na equipe")
+    if de:  # pedido entre agentes: freio de 12 por hora por produção
+        agora = time.time()
+        lst = [t for t in _pedidos_agentes.get(prod, []) if agora - t < 3600]
+        if len(lst) >= 12:
+            raise Erro("muitos pedidos entre agentes nesta produção na última hora; peça ao dono para decidir")
+        _pedidos_agentes[prod] = lst + [agora]
+    if m["id"] != "estrategista":  # o Rafael anota sozinho (estrategista.conversar), para não sair duplicado
+        anotar(m["id"], "dono" if not de else "colega", (f"[{de}] " if de else "") + texto, origem, prod, etapa)
+    with _fila_cv:
+        if len(_fila) >= 30:
+            raise Erro("a fila da equipe está cheia; espere terminarem")
+        _fila.append({"agente": m["id"], "texto": texto, "prod": prod, "etapa": etapa, "origem": origem, "de": de})
+        _fila_cv.notify()
+    _iniciar_trabalhador()
+    return m
+
+
+def _sistema(m, prod="", etapa=""):
+    eq = "\n".join(f"- {x['nome']} ({x['id']}): {x['cargo']}" for x in equipe() if x.get("ativo", True))
+    s = (f"Você é {m['nome']}, {m['cargo']} da equipe do canal do YouTube do Juanilson (o dono). Hoje é "
+         f"{time.strftime('%Y-%m-%d')}. Fale em português do Brasil, curto e direto; o detalhe vai para os arquivos.\n"
+         f"EQUIPE:\n{eq}\n\nSEU PAPEL:\n{_instrucoes(m)}\n\nCOMO A EQUIPE TRABALHA: cada produção tem etapas com dono; "
+         "o dono aprova cada uma. Você só trabalha na sua etapa ou no que te pedirem. Terminou? `jarvis-youtube "
+         "entregar`. Tem dúvida que só o dono responde? Pergunte (no máximo 3 perguntas, com sugestão de resposta) e "
+         "pare. Não publique nada, não crie contas, nada de senhas.\n\n" + FERRAMENTAS + "\n\n" + LIMITES)
+    if prod:
+        try:
+            s += "\n\n" + _contexto_producao(producao(prod), etapa or None)
+        except Erro:
+            pass
+    else:
+        ativas = [p for p in producoes()[:6] if etapa_atual(p)]
+        if ativas:
+            s += "\n\nPRODUÇÕES EM ANDAMENTO: " + "; ".join(
+                f"{p['id']} “{p['titulo']}” (etapa: {etapa_atual(p)['nome']})" for p in ativas)
+    return s
+
+
+def _rodar(job):
+    import jarvis_core as core
+    m = membro(job["agente"])
+    prod, etapa = job["prod"], job["etapa"]
+    cwd = _caminho(prod) if prod else DIR
+    os.makedirs(cwd, exist_ok=True)
+    sistema = _sistema(m, prod, etapa)
+    texto = (f"[de {job['de']}] " if job["de"] else "") + job["texto"]
+    if m["id"] == "estrategista":  # o Rafael é o 📈 Estrategista de antes (mesma sessão, plano e histórico)
+        import estrategista
+        final = estrategista.conversar(texto, job["origem"], extra_sistema=sistema, registro=None, cwd=cwd)
+        return final  # estrategista.conversar já anota a conversa
+    resposta, erros = [], []
+
+    def ev(e):
+        if e.get("tipo") == "resposta" and e.get("texto"):
+            resposta.append(e["texto"])
+        elif e.get("tipo") == "erro":
+            erros.append(e.get("texto", "erro"))
+    core.Execucao().rodar(core.Estado(f"yt-{m['id']}"), texto, False, ev, cwd=cwd, projeto=f"yt-{m['id']}",
+                          sistema=sistema, orquestrador=False)
+    final = "\n\n".join(resposta).strip() or ("⚠ " + "; ".join(erros) if erros else "(sem resposta)")
+    anotar(m["id"], "agente", final, job["origem"], prod, etapa)
+    return final
+
+
+def _trabalhador():
+    while True:
+        with _fila_cv:
+            while not _fila:
+                _fila_cv.wait()
+            job = _fila.pop(0)
+        m = membro(job["agente"]) or {"nome": job["agente"], "id": job["agente"]}
+        _estado.update(agente=m["id"], desde=time.time(), acao=job["texto"][:80])
+        try:
+            final = _rodar(job)
+        except Exception as e:  # noqa: BLE001
+            final = f"⚠ {type(e).__name__}: {str(e)[:300]}"
+            anotar(m["id"], "agente", final, job["origem"], job["prod"], job["etapa"])
+        finally:
+            _estado.update(agente="", desde=0, acao="")
+        if job["prod"] and job["etapa"]:  # terminou sem entregar: a etapa fica "em conversa" (ele perguntou algo)
+            with _trava:
+                try:
+                    p = producao(job["prod"])
+                    e = _etapa(p, job["etapa"])
+                    if e["estado"] == "trabalhando":
+                        e["estado"] = "conversando"
+                        _hist(e, f"💬 {m['nome']}: {final[:400]}")
+                        _salvar_producao(p)
+                        _avisar(f"💬 {m['nome']} ({e['nome']} de “{p['titulo']}”):\n{final[:1500]}")
+                except Erro:
+                    pass
+        elif job["origem"] in ("jarvis", "telegram", "whatsapp"):
+            _avisar(f"{m.get('emoji', '')} {m['nome']}:\n{final[:3000]}")
+
+
+_trab = {"ok": False}
+
+
+def _iniciar_trabalhador():
+    with _trava:
+        if not _trab["ok"]:
+            _trab["ok"] = True
+            threading.Thread(target=_trabalhador, daemon=True).start()
+
+
+def falar(ref, texto, prod="", origem="painel"):
+    """Você (ou o Jarvis por você) fala com um membro. Se houver produção, ele vê o contexto dela."""
+    texto = (texto or "").strip()[:6000]
+    if not texto:
+        raise Erro("escreva a mensagem")
+    etapa = ""
+    if prod:
+        p = producao(prod)
+        m = membro(ref)
+        e = next((x for x in p["etapas"] if m and x["dono"] == m["id"] and x["estado"] != "aprovado"), None)
+        etapa = e["id"] if e else ""
+    return enfileirar(ref, texto, prod, etapa, origem)
+
+
+def _avisar(txt):
+    try:
+        import rotinas
+        rotinas.avisar_telegram(txt[:3900])
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def arquivos_antigos():
+    """O que já existe em <KB>/youtube/videos (feito antes do Estúdio)."""
+    base = os.path.join(DIR, "videos")
+    out = []
+    for raiz, _, nomes in os.walk(base):
+        for n in sorted(nomes):
+            p = os.path.join(raiz, n)
+            out.append({"caminho": os.path.relpath(p, DIR), "tamanho": os.path.getsize(p)})
+            if len(out) >= 200:
+                return out
+    return out
+
+
+def caminho_arquivo(rel):
+    """Arquivo dentro de <KB>/youtube (para o painel mostrar); None se fora."""
+    real = os.path.realpath(os.path.join(DIR, rel or ""))
+    if real.startswith(os.path.realpath(DIR) + os.sep) and os.path.isfile(real) and "/.lixeira/" not in real:
+        return real
+    return None
+
+
+def situacao_escritorio():
+    s = situacao()
+    if s["trabalhando"]:
+        m = membro(s["trabalhando"])
+        return {"estado": "trabalhando", "texto": f"{m['nome'] if m else s['trabalhando']}: {s['acao']}"
+                + (f" (+{len(s['fila'])} na fila)" if s["fila"] else "")}
+    aguardando = sum(1 for p in producoes()[:20] for e in p["etapas"] if e["estado"] == "aguardando")
+    if aguardando:
+        return {"estado": "atencao", "texto": f"{aguardando} entrega(s) esperando sua aprovação"}
+    return {"estado": "livre", "texto": "equipe pronta (/youtube)"}
+
+
+REGRA = """## 🎬 Estúdio YouTube (equipe com nome)
+Vídeo para o YouTube é da EQUIPE do Estúdio, não seu: cada etapa tem dono e o dono do canal aprova cada uma.
+Equipe padrão: Rafael (estrategista e chefe), Camila (roteiro), Bruno (layout e identidade visual), Lúcia (narração),
+Diego (montagem), Helena (revisão), Paulo (publicação/SEO); o dono pode ter renomeado: `jarvis-youtube equipe`.
+- O dono quer um vídeo novo: `jarvis-youtube producao nova "título" --formato horizontal|vertical --ideia "…"`.
+- O dono quer falar com alguém ("fala com o Bruno…"): `jarvis-youtube falar <nome> "mensagem" [--producao ID]`.
+- Andamento: `jarvis-youtube status`. Responda em uma linha que passou (eles respondem no painel e no Telegram).
+Não monte vídeo do YouTube por fora da equipe (pular o layout aprovado foi o que deixou um vídeo feio)."""

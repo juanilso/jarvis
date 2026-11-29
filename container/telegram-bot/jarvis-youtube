@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""jarvis-youtube: a equipe do 🎬 Estúdio YouTube.
+
+Equipe e produções (passam pelo painel, onde a fila de agentes roda):
+  jarvis-youtube equipe
+  jarvis-youtube status [PRODUCAO]
+  jarvis-youtube falar NOME "mensagem" [--producao ID]
+  jarvis-youtube producao nova "título" [--formato horizontal|vertical] [--ideia "…"]
+  jarvis-youtube contratar --nome NOME --cargo "…" --instrucoes "…" [--emoji 🎯]
+  jarvis-youtube entregar PRODUCAO ETAPA --arquivos a b … --nota "o que fez"
+  jarvis-youtube pedir NOME PRODUCAO "pedido"
+Ferramentas (rodam aqui mesmo):
+  jarvis-youtube quadro pagina.html saida.png [--tamanho 1920x1080]   (HTML/CSS → PNG no Chromium)
+  jarvis-youtube quadros video.mp4 pasta/ [--n 8]                     (quadros do vídeo para conferir)
+  jarvis-youtube narrar texto.txt saida.mp3 [--voz ID_ELEVENLABS]     (narração longa)
+"""
+import argparse
+import json
+import os
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+
+if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help"):
+    print(__doc__)
+    sys.exit(0)
+
+
+def gatilho(dados, tempo=120):
+    tok = os.environ.get("JARVIS_GATILHO_TOKEN", "")
+    if not tok:
+        print("erro: falta o JARVIS_GATILHO_TOKEN (./automacoes-configurar.sh)", file=sys.stderr)
+        sys.exit(1)
+    proj = os.environ.get("JARVIS_PROJETO", "")
+    dados["de"] = proj[3:] if proj.startswith("yt-") else ("estrategista" if proj == "estrategista" else "")
+    req = urllib.request.Request(os.environ.get("JARVIS_GATILHO_URL", "http://jarvisweb:8090/api/gatilho"),
+                                 data=json.dumps({"acao": "youtube", **dados}).encode(),
+                                 headers={"Authorization": "Bearer " + tok, "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=tempo) as r:
+            res = json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        res = json.loads(e.read() or b"{}")
+    print(res.get("texto") or ("erro: " + str(res.get("erro"))))
+    sys.exit(0 if res.get("ok") else 1)
+
+
+def quadro(html, saida, tamanho):
+    w, h = (int(x) for x in tamanho.lower().split("x"))
+    raiz = subprocess.run(["npm", "root", "-g"], capture_output=True, text=True).stdout.strip()
+    js = r"""
+const path=require('path');const D=process.argv[1];
+const pw=require(require.resolve('playwright-core',{paths:[path.join(D,'@playwright/mcp'),D]}));
+const fs=require('fs');
+function candidatos(){const c=[undefined];if(process.env.JARVIS_CHROMIUM)c.push(process.env.JARVIS_CHROMIUM);
+  for(const raiz of [process.env.PLAYWRIGHT_BROWSERS_PATH,'/opt/ms-playwright'].filter(Boolean)){try{for(const d of fs.readdirSync(raiz))
+    for(const s of ['chrome-linux64/chrome','chrome-linux/chrome','chrome-linux/headless_shell','chrome-headless-shell-linux64/chrome-headless-shell'])
+      if(/^chromium/.test(d)&&fs.existsSync(path.join(raiz,d,s)))c.push(path.join(raiz,d,s))}catch(e){}}
+  for(const x of ['/usr/bin/chromium','/usr/bin/google-chrome'])if(fs.existsSync(x))c.push(x);return c}
+async function abrir(){let ult;for(const e of candidatos()){try{return await pw.chromium.launch({args:['--no-sandbox'],executablePath:e})}catch(x){ult=x}}throw ult}
+(async()=>{const b=await abrir();
+const p=await b.newPage({viewport:{width:+process.argv[3],height:+process.argv[4]},deviceScaleFactor:1});
+await p.goto('file://'+process.argv[2],{waitUntil:'networkidle'});await p.evaluate(()=>document.fonts.ready);
+await p.waitForTimeout(150);await p.screenshot({path:process.argv[5]});await b.close();})()
+.catch(e=>{console.error(e.message);process.exit(1)});"""
+    r = subprocess.run(["node", "-e", js, raiz, os.path.abspath(html), str(w), str(h), os.path.abspath(saida)],
+                       capture_output=True, text=True, timeout=120)
+    if r.returncode:
+        print("erro ao renderizar:", (r.stderr or "")[-400:], file=sys.stderr)
+        sys.exit(1)
+    print(f"✅ {saida} ({w}x{h})")
+
+
+def quadros(video, pasta, n):
+    dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", video],
+                               capture_output=True, text=True).stdout.strip() or 0)
+    if not dur:
+        print("erro: não consegui ler a duração do vídeo", file=sys.stderr)
+        sys.exit(1)
+    os.makedirs(pasta, exist_ok=True)
+    feitos = []
+    for i in range(n):
+        t = dur * (i + 0.5) / n
+        saida = os.path.join(pasta, f"quadro-{i + 1:02d}-{int(t // 60):02d}m{t % 60:04.1f}s.png")
+        subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-ss", f"{t:.2f}", "-i", video, "-frames:v",
+                        "1", saida], check=True, timeout=120)
+        feitos.append(saida)
+    print(f"✅ {len(feitos)} quadros em {pasta} (vídeo de {dur:.1f} s)")
+    for f in feitos:
+        print(" ", f)
+
+
+def narrar(arquivo, saida, voz):
+    sys.path.insert(0, "/opt/jarvis-bots")
+    import elevenlabs
+    with open(arquivo, encoding="utf-8") as f:
+        texto = f.read()
+    de = elevenlabs.narrar_mp3(texto, saida, voz)
+    dur = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", saida],
+                         capture_output=True, text=True).stdout.strip()
+    print(f"✅ {saida} ({float(dur or 0):.1f} s, voz {de})")
+
+
+cmd = sys.argv[1]
+ap = argparse.ArgumentParser(prog="jarvis-youtube " + cmd)
+if cmd == "equipe":
+    gatilho({"op": "equipe"})
+elif cmd == "status":
+    ap.add_argument("producao", nargs="?", default="")
+    a = ap.parse_args(sys.argv[2:])
+    gatilho({"op": "status", "producao": a.producao})
+elif cmd == "falar":
+    ap.add_argument("nome")
+    ap.add_argument("texto", nargs="+")
+    ap.add_argument("--producao", default="")
+    a = ap.parse_args(sys.argv[2:])
+    gatilho({"op": "falar", "nome": a.nome, "texto": " ".join(a.texto), "producao": a.producao})
+elif cmd == "producao":
+    ap.add_argument("sub", choices=["nova"])
+    ap.add_argument("titulo", nargs="+")
+    ap.add_argument("--formato", default="horizontal")
+    ap.add_argument("--ideia", default="")
+    a = ap.parse_args(sys.argv[2:])
+    gatilho({"op": "nova", "titulo": " ".join(a.titulo), "formato": a.formato, "ideia": a.ideia})
+elif cmd == "contratar":
+    ap.add_argument("--nome", required=True)
+    ap.add_argument("--cargo", required=True)
+    ap.add_argument("--instrucoes", default="")
+    ap.add_argument("--emoji", default="")
+    a = ap.parse_args(sys.argv[2:])
+    gatilho({"op": "contratar", "nome": a.nome, "cargo": a.cargo, "instrucoes": a.instrucoes, "emoji": a.emoji})
+elif cmd == "entregar":
+    ap.add_argument("producao")
+    ap.add_argument("etapa")
+    ap.add_argument("--arquivos", nargs="*", default=[])
+    ap.add_argument("--nota", default="")
+    a = ap.parse_args(sys.argv[2:])
+    gatilho({"op": "entregar", "producao": a.producao, "etapa": a.etapa, "nota": a.nota,
+             "arquivos": [os.path.abspath(x) for x in a.arquivos]})
+elif cmd == "pedir":
+    ap.add_argument("nome")
+    ap.add_argument("producao")
+    ap.add_argument("texto", nargs="+")
+    a = ap.parse_args(sys.argv[2:])
+    gatilho({"op": "pedir", "nome": a.nome, "producao": a.producao, "texto": " ".join(a.texto)})
+elif cmd == "quadro":
+    ap.add_argument("html")
+    ap.add_argument("saida")
+    ap.add_argument("--tamanho", default="1920x1080")
+    a = ap.parse_args(sys.argv[2:])
+    quadro(a.html, a.saida, a.tamanho)
+elif cmd == "quadros":
+    ap.add_argument("video")
+    ap.add_argument("pasta")
+    ap.add_argument("--n", type=int, default=8)
+    a = ap.parse_args(sys.argv[2:])
+    quadros(a.video, a.pasta, max(1, min(30, a.n)))
+elif cmd == "narrar":
+    ap.add_argument("arquivo")
+    ap.add_argument("saida")
+    ap.add_argument("--voz", default=None)
+    a = ap.parse_args(sys.argv[2:])
+    narrar(a.arquivo, a.saida, a.voz)
+else:
+    print(__doc__)
+    sys.exit(1)

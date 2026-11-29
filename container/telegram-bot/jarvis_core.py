@@ -293,7 +293,9 @@ class Execucao:
                 import estrategista
                 import instagram
                 import pessoal
-                sistema += "\n\n" + pessoal.REGRA + "\n" + estrategista.REGRA + "\n" + chatgpt.REGRA + "\n" + instagram.REGRA
+                import youtube
+                sistema += ("\n\n" + pessoal.REGRA + "\n" + estrategista.REGRA + "\n" + youtube.REGRA + "\n"
+                            + chatgpt.REGRA + "\n" + instagram.REGRA)
         if usar_sessao and not compactar and orquestrador:
             cmd += ["--append-system-prompt", ORQUESTRADOR]
         if sistema:  # regras extras (ex.: rotinas automáticas, só leitura)

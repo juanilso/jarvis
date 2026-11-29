@@ -182,6 +182,69 @@ def gerar_ogg(texto, voz=None, gratuita=None):
             return f.read(), origem
 
 
+def _pedacos(texto, maximo=1800):
+    """Divide um texto longo em trechos que terminam em fim de frase (para narração de vídeo)."""
+    frases = re.split(r"(?<=[.!?…])\s+", re.sub(r"[ \t]+", " ", texto or "").strip())
+    out, atual = [], ""
+    for f in frases:
+        while len(f) > maximo:  # frase enorme: corta em vírgula/espaço
+            corte = max(f.rfind(",", 0, maximo), f.rfind(" ", 0, maximo)) or maximo
+            out.append((atual + " " + f[:corte]).strip())
+            atual, f = "", f[corte:].lstrip(", ")
+        if len(atual) + len(f) + 1 > maximo:
+            out.append(atual.strip())
+            atual = f
+        else:
+            atual = (atual + " " + f).strip()
+    if atual:
+        out.append(atual)
+    return [x for x in out if x]
+
+
+def narrar_mp3(texto, destino, voz=None):
+    """Narração longa em MP3 (vídeos): ElevenLabs se configurada, senão a voz gratuita; trechos juntados com ffmpeg.
+    Devolve quem gerou ("elevenlabs" ou "gratuita")."""
+    c = config()
+    id_voz = c["voz"] if voz is None else ("" if voz == "-" else voz)
+    origem = "elevenlabs" if c["token"] and id_voz else "gratuita"
+    with tempfile.TemporaryDirectory() as tmp:
+        partes = []
+        for i, trecho in enumerate(_pedacos(texto)):
+            mp3 = os.path.join(tmp, f"{i:03d}.mp3")
+            feito = False
+            if origem == "elevenlabs":
+                corpo = {"text": trecho, "model_id": c["modelo"], "language_code": "pt",
+                         "voice_settings": {"stability": c["estabilidade"], "similarity_boost": 0.75,
+                                            "speed": c["velocidade"]}}
+                if c["modelo"] == "eleven_multilingual_v2":
+                    corpo.pop("language_code")
+                try:
+                    with open(mp3, "wb") as f:
+                        f.write(_req(f"/v1/text-to-speech/{id_voz}?output_format=mp3_44100_128", corpo, tempo=180,
+                                     aceitar="audio/mpeg"))
+                    feito = True
+                except Exception as e:  # noqa: BLE001
+                    print("elevenlabs: falhou, usando a voz gratuita:", str(e)[:200], flush=True)
+                    origem = "gratuita"
+            if not feito:  # voz gratuita: aceita até ~900 caracteres por vez
+                import jarvis_core
+                for j, sub in enumerate(_pedacos(trecho, 850)):
+                    mp3j = os.path.join(tmp, f"{i:03d}-{j:02d}.mp3")
+                    if not jarvis_core.gerar_mp3(sub, mp3j, voz=os.environ.get("JARVIS_VOZ_NARRACAO") or None):
+                        raise RuntimeError("não consegui gerar a voz")
+                    partes.append(mp3j)
+                continue
+            partes.append(mp3)
+        if not partes:
+            raise ValueError("nada para narrar")
+        lista = os.path.join(tmp, "lista.txt")
+        with open(lista, "w") as f:
+            f.writelines(f"file '{p}'\n" for p in partes)
+        subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", lista,
+                        "-ar", "44100", "-c:a", "libmp3lame", "-b:a", "160k", destino], check=True, timeout=600)
+    return origem
+
+
 def testar(texto="Oi! Aqui é o atendimento. Pode me mandar sua dúvida por áudio ou por escrito, do jeito que preferir."):
     ogg, origem = gerar_ogg(texto)
     return ogg, origem
