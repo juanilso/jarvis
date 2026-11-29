@@ -499,8 +499,11 @@ class Handler(BaseHTTPRequestHandler):
         """Arquivo grande (vídeo/áudio) em pedaços, com Range (para o player poder avançar)."""
         import mimetypes
         tipo = tipo or mimetypes.guess_type(caminho)[0] or "application/octet-stream"
-        if tipo.startswith("text/") or caminho.endswith((".md", ".srt", ".txt", ".json")):
-            tipo = "text/plain; charset=utf-8"  # texto sempre como texto puro (nada de HTML rodando no painel)
+        html = caminho.lower().endswith((".html", ".htm", ".svg"))
+        if html:  # modelo de layout: abre como página, mas sem script nenhum (CSP) e só com arquivos do próprio painel
+            tipo = "image/svg+xml" if caminho.lower().endswith(".svg") else "text/html; charset=utf-8"
+        elif tipo.startswith("text/") or caminho.endswith((".md", ".srt", ".txt", ".json")):
+            tipo = "text/plain; charset=utf-8"  # texto sempre como texto puro
         tam = os.path.getsize(caminho)
         ini, fim = 0, tam - 1
         faixa = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range") or "")
@@ -523,6 +526,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("Cache-Control", "private, no-cache")
         self.send_header("X-Content-Type-Options", "nosniff")
+        if html:
+            self.send_header("Content-Security-Policy", "default-src 'self' data:; script-src 'none'; object-src 'none'; "
+                             "style-src 'self' 'unsafe-inline' data: https://fonts.googleapis.com; "
+                             "font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; "
+                             "media-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
         self.send_header("Content-Length", str(fim - ini + 1 if tam else 0))
         self.end_headers()
         with open(caminho, "rb") as f:
@@ -1105,13 +1113,22 @@ class Handler(BaseHTTPRequestHandler):
                            "trabalhando": sit["trabalhando"] == m["id"],
                            "na_fila": sum(1 for j in sit["fila"] if j["agente"] == m["id"]),
                            "ultimo": {"t": ultimo.get("t"), "p": ultimo.get("p")}})
-            return self._json({"equipe": eq, "producoes": yt.producoes()[:40], "situacao": sit,
+            prods = yt.producoes()[:40]
+            for pr in prods:
+                pr["storyboard"] = yt.storyboard(pr["id"])
+            return self._json({"equipe": eq, "producoes": prods, "situacao": sit,
                                "antigos": yt.arquivos_antigos(), "etapas": [{"id": i, "nome": n, "dono": d, "entregar": o}
                                                                           for i, n, d, o in yt.ETAPAS]})
         if url.path == "/api/youtube/conversa":
             import youtube as yt
             q = urllib.parse.parse_qs(url.query)
             return self._json({"mensagens": yt.conversa(q.get("m", [""])[0], 120)})
+        if url.path.startswith("/youtube/arquivos/"):  # caminho "de verdade": o HTML do modelo acha as imagens dele
+            import youtube as yt
+            c = yt.caminho_arquivo(urllib.parse.unquote(url.path[len("/youtube/arquivos/"):]))
+            if not c:
+                return self._json({"erro": "não encontrado"}, 404)
+            return self._arquivo(c)
         if url.path == "/api/youtube/arquivo":
             import youtube as yt
             c = yt.caminho_arquivo(urllib.parse.parse_qs(url.query).get("c", [""])[0])

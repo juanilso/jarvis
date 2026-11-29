@@ -553,7 +553,14 @@ def _youtube(dados):
         if op == "entregar":
             e = yt.entregar(str(dados.get("producao") or ""), str(dados.get("etapa") or ""), dados.get("arquivos") or [],
                             str(dados.get("nota") or ""), quem["nome"] if quem else "")
-            return 200, {"ok": True, "texto": f"📦 entregue: {e['nome']} ({len(e['arquivos'])} arquivo(s)); aguardando o dono"}
+            aviso = ("\n⚠ não entraram: " + "; ".join(e["ignorados"])) if e.get("ignorados") else ""
+            return 200, {"ok": True, "texto": f"📦 entregue: {e['nome']} ({len(e['arquivos'])} arquivo(s): "
+                                              f"{', '.join(e['arquivos'][:12])}); aguardando o dono{aviso}"}
+        if op == "previa":
+            rels, ruins = yt.previa(de or "jarvis", str(dados.get("producao") or ""), dados.get("arquivos") or [],
+                                    str(dados.get("texto") or "")[:3000])
+            aviso = ("\n⚠ não entraram: " + "; ".join(ruins)) if ruins else ""
+            return 200, {"ok": True, "texto": f"👀 mostrei ao dono ({len(rels)} arquivo(s)) no painel e no Telegram{aviso}"}
     except yt.Erro as e:
         return 422, {"ok": False, "erro": str(e)}
     return 400, {"ok": False, "erro": "op desconhecida"}

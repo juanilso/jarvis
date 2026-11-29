@@ -111,6 +111,20 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.69: prévias da equipe e storyboard em fluxo
+
+- **Prévias na hora:** qualquer agente agora mostra imagem, vídeo, áudio ou o modelo de layout com `jarvis-youtube
+  previa arquivo… --texto "…"`. Aparece na conversa com ele, no Estúdio, já com as imagens e o player, e chega no
+  seu Telegram. As instruções proíbem o "veja o arquivo X" sem mandar a prévia.
+- **Modelo HTML ao vivo:** o `modelo.html` aparece como página, em escala, sem nenhum script rodando. Também vira um
+  PNG de prévia sozinho, no Chromium, igual ao vídeo.
+- **Arquivos de qualquer pasta do /workspace** entram na entrega ou na prévia: são copiados para a produção. Antes,
+  arquivos fora da pasta sumiam sem aviso; agora o agente e você veem o que não entrou e por quê.
+- **Etapa nova, Storyboard** (Bruno, depois do layout): o fluxo do vídeo cena por cena. Cada cena tem quadro, tempo,
+  texto na tela, narração, visual e transição, com setas entre elas. Você comenta cena por cena (💬) e manda tudo
+  junto num ajuste. O Diego só monta depois do storyboard aprovado. Produções antigas ganham a etapa sozinhas.
+- Entregas com imagem ou vídeo também chegam como álbum no Telegram.
+
 ## Jarvis 1.68: 🎬 Estúdio YouTube (equipe com nome, etapas e aprovação)
 
 Página própria: **/youtube** (botão no 🧠 Cérebro, atalho do app no celular e link no 📈 Estrategista).

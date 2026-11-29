@@ -9,6 +9,7 @@ Equipe e produções (passam pelo painel, onde a fila de agentes roda):
   jarvis-youtube contratar --nome NOME --cargo "…" --instrucoes "…" [--emoji 🎯]
   jarvis-youtube entregar PRODUCAO ETAPA --arquivos a b … --nota "o que fez"
   jarvis-youtube pedir NOME PRODUCAO "pedido"
+  jarvis-youtube previa arquivo1 [arquivo2 …|pasta] [--producao ID] --texto "o que é"   (mostra ao dono na hora)
 Ferramentas (rodam aqui mesmo):
   jarvis-youtube quadro pagina.html saida.png [--tamanho 1920x1080]   (HTML/CSS → PNG no Chromium)
   jarvis-youtube quadros video.mp4 pasta/ [--n 8]                     (quadros do vídeo para conferir)
@@ -138,6 +139,18 @@ elif cmd == "entregar":
     a = ap.parse_args(sys.argv[2:])
     gatilho({"op": "entregar", "producao": a.producao, "etapa": a.etapa, "nota": a.nota,
              "arquivos": [os.path.abspath(x) for x in a.arquivos]})
+elif cmd == "previa":
+    ap.add_argument("arquivos", nargs="+")
+    ap.add_argument("--producao", default="")
+    ap.add_argument("--texto", default="")
+    a = ap.parse_args(sys.argv[2:])
+    prod = a.producao
+    if not prod:  # rodando dentro da pasta de uma produção: é ela
+        partes = os.path.realpath(os.getcwd()).split(os.sep)
+        if "producoes" in partes and partes.index("producoes") + 1 < len(partes):
+            prod = partes[partes.index("producoes") + 1]
+    gatilho({"op": "previa", "producao": prod, "texto": a.texto, "arquivos": [os.path.abspath(x) for x in a.arquivos]},
+            tempo=400)
 elif cmd == "pedir":
     ap.add_argument("nome")
     ap.add_argument("producao")

@@ -71,6 +71,24 @@ textarea{min-height:64px;resize:vertical}label{display:block;font-size:12px;colo
 .vazio{color:var(--m);font-size:13px}
 dialog{background:var(--pn);color:var(--t);border:1px solid var(--ln2);border-radius:12px;max-width:560px;width:calc(100% - 24px)}
 dialog::backdrop{background:rgba(0,0,0,.6)}
+.ps{position:relative}.ps:not(:last-child)::after{content:"→";position:absolute;right:-9px;top:50%;transform:translateY(-50%);color:var(--ln2);font-size:12px;z-index:1}
+.modelo{grid-column:1/-1;border:1px solid var(--ln);border-radius:9px;background:#070d18;padding:6px;font-size:12px;color:var(--m)}
+.palco{position:relative;width:100%;overflow:hidden;border-radius:6px;background:#000}
+.palco iframe{position:absolute;left:0;top:0;border:0;transform-origin:0 0;background:#fff}
+.anx{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:5px;margin-top:6px}
+.anx img,.anx video{width:100%;border-radius:6px;background:#000;cursor:zoom-in;max-height:220px;object-fit:contain}
+.anx audio{width:100%}.anx a{font-size:12px;word-break:break-all}
+.sb{border-top:1px solid var(--ln);padding-top:10px;margin-top:4px}
+.fluxo{display:flex;gap:0;overflow-x:auto;padding:6px 2px 10px;align-items:stretch}
+.cena{flex:0 0 230px;border:1px solid var(--ln);border-radius:10px;background:var(--pn2);padding:7px;display:flex;flex-direction:column;gap:5px;font-size:12.5px}
+.cena.com{border-color:var(--ou)}.cena img{width:100%;border-radius:6px;background:#000;cursor:zoom-in;aspect-ratio:16/9;object-fit:contain}
+.cena.v img{aspect-ratio:9/16;max-height:300px}
+.cena .tm{font:10.5px var(--mono);color:var(--m)}.cena .tt{font-weight:600}.cena .tl{background:#16223a;border-radius:5px;padding:3px 6px;font-weight:600}
+.cena .nr{color:var(--t);opacity:.85}.cena .vs{color:var(--m);font-style:italic}
+.seta{flex:0 0 46px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--ln2);font-size:20px}
+.seta small{font:9.5px var(--mono);color:var(--m);text-align:center}
+.cmts{display:flex;flex-direction:column;gap:4px;margin:6px 0}.cmts div{font-size:12.5px;background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.35);border-radius:7px;padding:4px 8px;display:flex;gap:6px}
+.cmts div button{margin-left:auto;background:none;border:0;color:var(--m);cursor:pointer}
 .zoom{position:fixed;inset:0;background:rgba(0,0,0,.88);display:none;place-items:center;z-index:9;cursor:zoom-out}
 .zoom img{max-width:96vw;max-height:94vh}
 .linha{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
@@ -131,7 +149,7 @@ details summary{cursor:pointer;color:var(--m);font-size:12.5px}
   <div class="linha" style="margin-top:10px"><button class="btn pri" value="ok">Salvar</button><button class="btn" value="cancel" formnovalidate>Cancelar</button><button class="btn per" type="button" id="mRemover">Remover</button></div>
   <span class="vazio" id="mMsg"></span>
 </form></dialog>
-<div class="zoom" id="zoom"><img alt=""></div>
+<div class="zoom" id="zoom"><img alt=""><video controls playsinline style="display:none;max-width:96vw;max-height:94vh"></video></div>
 
 <script>
 const $=id=>document.getElementById(id);
@@ -140,7 +158,18 @@ const post=async(u,b)=>{try{const r=await fetch(u,{method:"POST",headers:{"Conte
 const EST={pendente:"· pendente",trabalhando:"🔧 trabalhando",conversando:"💬 em conversa",aguardando:"⏳ sua aprovação",aprovado:"✅ aprovado"};
 let D={equipe:[],producoes:[],situacao:{fila:[]}},selM=localStorage.getItem("yt-m")||"estrategista",selP=localStorage.getItem("yt-p")||"",selE="",msgsN=-1;
 const mb=id=>D.equipe.find(m=>m.id===id)||{nome:id,emoji:"🧑",cor:"#94a3b8",cargo:""};
-const urlA=(pid,a)=>"/api/youtube/arquivo?c="+encodeURIComponent(pid?`producoes/${pid}/${a}`:a);
+const urlA=(pid,a)=>"/youtube/arquivos/"+(pid?`producoes/${pid}/${a}`:a).split("/").map(encodeURIComponent).join("/");
+let cmtCena={};
+function midia(u,nome,v){const x=nome.toLowerCase();
+  if(/\.(png|jpe?g|webp|gif|svg)$/.test(x))return`<img src="${u}?v=${encodeURIComponent(v||"")}" loading="lazy" alt="" data-zoom title="${esc(nome)}">`;
+  if(/\.(mp4|webm|mov)$/.test(x))return`<video src="${u}" controls preload="metadata" playsinline></video>`;
+  if(/\.(mp3|wav|ogg|m4a)$/.test(x))return`<audio src="${u}" controls preload="metadata"></audio>`;
+  if(/\.html?$/.test(x))return`<a href="${u}" target="_blank">🧩 abrir o modelo ${esc(nome.split("/").pop())}</a>`;
+  return`<a href="${u}" target="_blank">📎 ${esc(nome.split("/").pop())}</a>`}
+function palco(u,vertical){const w=vertical?1080:1920,h=vertical?1920:1080;
+  return`<div class="palco" style="aspect-ratio:${w}/${h};${vertical?"max-width:340px":""}" data-w="${w}"><iframe src="${u}" sandbox="allow-same-origin" loading="lazy" style="width:${w}px;height:${h}px" title="modelo"></iframe></div>`}
+function ajustarPalcos(raiz){raiz.querySelectorAll(".palco").forEach(p=>{const f=p.querySelector("iframe");const ok=()=>f.style.transform=`scale(${p.clientWidth/+p.dataset.w})`;ok();new ResizeObserver(ok).observe(p)})}
+function zoomEm(raiz){raiz.querySelectorAll("[data-zoom]").forEach(im=>im.onclick=()=>{const z=$("zoom");z.querySelector("video").style.display="none";z.querySelector("img").style.display="";z.querySelector("img").src=im.src;z.style.display="grid"})}
 function md(t){ // Markdown simples, sempre escapado
   let h=esc(t).replace(/```([\s\S]*?)```/g,(m,c)=>`<pre>${c}</pre>`);
   h=h.split("\n").map(l=>{let m;if(m=l.match(/^(#{1,3})\s+(.*)/))return`<h3>${m[2]}</h3>`;
@@ -171,9 +200,10 @@ function producao(){const p=D.producoes.find(x=>x.id===selP);$("cProd").style.di
   $("passos").querySelectorAll(".ps").forEach(el=>el.onclick=()=>{selE=el.dataset.id;producao()});
   const e=p.etapas.find(x=>x.id===selE),m=mb(e.dono);
   const arqs=e.arquivos.map(a=>{const u=urlA(p.id,a),x=a.toLowerCase();
-    if(/\.(png|jpe?g|webp|gif)$/.test(x))return`<div class="arq"><img src="${u}&v=${encodeURIComponent(p.atualizado||"")}" loading="lazy" alt="" data-zoom><span class="nmA">${esc(a)}</span></div>`;
+    if(/\.(png|jpe?g|webp|gif)$/.test(x))return`<div class="arq"><img src="${u}?v=${encodeURIComponent(p.atualizado||"")}" loading="lazy" alt="" data-zoom><span class="nmA">${esc(a)}</span></div>`;
     if(/\.(mp4|webm|mov)$/.test(x))return`<div class="arq"><video src="${u}" controls preload="metadata" playsinline></video><span class="nmA">${esc(a)}</span></div>`;
     if(/\.(mp3|wav|ogg|m4a)$/.test(x))return`<div class="arq"><audio src="${u}" controls preload="metadata"></audio><span class="nmA">${esc(a)}</span></div>`;
+    if(/\.html?$/.test(x))return`<div class="modelo"><span class="nmA">🧩 ${esc(a)} · modelo ao vivo (sem scripts) · <a href="${u}" target="_blank">abrir em tela cheia</a></span>${palco(u,p.formato==="vertical")}</div>`;
     if(/\.(md|txt|srt|json)$/.test(x))return`<div class="arq texto"><span class="nmA">📄 ${esc(a)} · <a href="${u}" target="_blank">abrir</a></span><div class="md" data-md="${esc(u)}">carregando…</div></div>`;
     return`<div class="arq"><a href="${u}" target="_blank">📎 ${esc(a)}</a></div>`}).join("");
   const podeIni=e.estado==="pendente"||e.estado==="conversando",podeApr=e.estado==="aguardando"||(e.estado==="conversando"&&e.arquivos.length);
@@ -189,13 +219,32 @@ function producao(){const p=D.producoes.find(x=>x.id===selP);$("cProd").style.di
       <button class="btn" id="eFalar">💬 Conversar com ${esc(m.nome)}</button></div>
     ${e.historico&&e.historico.length?`<details><summary>Histórico da etapa (${e.historico.length})</summary><div class="hist">${e.historico.slice().reverse().map(h=>`<div>${esc(h.quando)} · ${esc(h.texto)}</div>`).join("")}</div></details>`:""}`;
   $("det").querySelectorAll("[data-md]").forEach(async el=>{try{el.innerHTML=md(await (await fetch(el.dataset.md)).text())}catch(x){el.textContent="não abriu"}});
-  $("det").querySelectorAll("[data-zoom]").forEach(im=>im.onclick=()=>{$("zoom").querySelector("img").src=im.src;$("zoom").style.display="grid"});
+  zoomEm($("det"));ajustarPalcos($("det"));storyboard(p);
   const acao=async(a,b)=>{const r=await post("/api/youtube/"+a,{producao:p.id,etapa:e.id,texto:$("eTxt").value,...(b||{})});if(!r.ok)alert("⚠ "+r.erro);await carregar()};
   if($("eApr"))$("eApr").onclick=()=>acao("aprovar");
   if($("eAj"))$("eAj").onclick=()=>{if(!$("eTxt").value.trim()){$("eTxt").focus();$("eTxt").placeholder="Diga o que ajustar…";return}acao("ajustar")};
   if($("eIni"))$("eIni").onclick=()=>acao("iniciar");
   if($("eReab"))$("eReab").onclick=()=>{if(confirm("Reabrir esta etapa? As seguintes continuam como estão."))acao("reabrir")};
   $("eFalar").onclick=()=>{selM=e.dono;localStorage.setItem("yt-m",selM);msgsN=-1;equipe();selChat();chat(true);$("chat").scrollIntoView({behavior:"smooth"});$("chTxt").focus({preventScroll:true})}}
+function storyboard(p){let box=$("sbBox");if(!box){box=document.createElement("div");box.id="sbBox";box.className="sb";$("cProd").appendChild(box)}
+  const sb=p.storyboard,e=p.etapas.find(x=>x.id==="storyboard")||{};
+  if(!sb||!sb.cenas.length){box.innerHTML=e.estado&&e.estado!=="pendente"?'<h2>🎞 STORYBOARD</h2><div class="vazio">O Bruno ainda está montando o fluxo das cenas.</div>':"";return}
+  const v=p.formato==="vertical",cm=cmtCena[p.id]||(cmtCena[p.id]={}),tot=sb.cenas.length?(sb.cenas[sb.cenas.length-1].fim||0):0;
+  const seg=t=>t==null?"?":`${Math.floor(t/60)}:${String(Math.round(t%60)).padStart(2,"0")}`;
+  box.innerHTML=`<h2>🎞 STORYBOARD · ${sb.cenas.length} cenas${tot?` · ${seg(tot)}`:""} <span class="e ${e.estado}" style="letter-spacing:0;text-transform:none;font:12px system-ui">${EST[e.estado]||""}</span></h2>
+    <div class="vazio">O fluxo do vídeo, cena por cena, antes de gerar. Toque em 💬 para comentar uma cena; os comentários vão juntos para o Bruno.</div>
+    <div class="fluxo">${sb.cenas.map((c,i)=>`${i?`<div class="seta">→<small>${esc(c.transicao||"")}</small></div>`:""}
+      <div class="cena ${v?"v":""} ${cm[c.n]?"com":""}">${c.quadro?`<img src="${urlA("",c.quadro)}?v=${encodeURIComponent(p.atualizado||"")}" loading="lazy" alt="" data-zoom>`:'<div class="vazio" style="aspect-ratio:16/9;display:grid;place-items:center;border:1px dashed var(--ln);border-radius:6px">sem quadro</div>'}
+      <div class="tm">CENA ${esc(c.n)} · ${seg(c.inicio)}–${seg(c.fim)}</div>${c.titulo?`<div class="tt">${esc(c.titulo)}</div>`:""}
+      ${c.texto_tela?`<div class="tl">“${esc(c.texto_tela)}”</div>`:""}${c.narracao?`<div class="nr">🎙 ${esc(c.narracao)}</div>`:""}
+      ${c.visual?`<div class="vs">🎥 ${esc(c.visual)}</div>`:""}<button class="btn peq" data-cena="${esc(c.n)}">💬 Comentar</button></div>`).join("")}</div>
+    <div class="cmts">${Object.entries(cm).map(([n,t])=>`<div>Cena ${esc(n)}: ${esc(t)}<button data-tira="${esc(n)}" title="tirar">✕</button></div>`).join("")}</div>
+    ${Object.keys(cm).length?`<button class="btn pri" id="sbEnviar">✏️ Mandar ${Object.keys(cm).length} comentário(s) para ${esc(mb(e.dono).nome)}</button>`:""}`;
+  zoomEm(box);
+  box.querySelectorAll("[data-cena]").forEach(b=>b.onclick=()=>{const n=b.dataset.cena,t=prompt(`O que mudar na cena ${n}?`,cm[n]||"");if(t===null)return;if(t.trim())cm[n]=t.trim();else delete cm[n];storyboard(p)});
+  box.querySelectorAll("[data-tira]").forEach(b=>b.onclick=()=>{delete cm[b.dataset.tira];storyboard(p)});
+  if($("sbEnviar"))$("sbEnviar").onclick=async()=>{const txt=Object.entries(cm).map(([n,t])=>`Cena ${n}: ${t}`).join("\n");
+    const r=await post("/api/youtube/ajustar",{producao:p.id,etapa:"storyboard",texto:txt});if(!r.ok){alert("⚠ "+r.erro);return}cmtCena[p.id]={};await carregar()}}
 function selChat(){const at=$("chProd").value;$("chProd").innerHTML=`<option value="">Conversa geral (sem produção)</option>`+D.producoes.slice(0,15).map(p=>`<option value="${esc(p.id)}">Sobre: ${esc(p.titulo)}</option>`).join("");
   $("chProd").value=selP&&D.producoes.some(p=>p.id===selP)?selP:(at||"")}
 async function chat(rolar){const m=mb(selM);
@@ -204,8 +253,9 @@ async function chat(rolar){const m=mb(selM);
   let r;try{r=await (await fetch("/api/youtube/conversa?m="+encodeURIComponent(selM))).json()}catch(x){return}
   const ms=r.mensagens||[];
   if(ms.length!==msgsN){$("msgs").innerHTML=ms.length?ms.map(x=>{const pr=x.prod?D.producoes.find(p=>p.id===x.prod):null;
-      return`<div class="bal ${x.p==="dono"?"dono":x.p==="colega"?"colega":"agente"}">${esc(x.x)}<small>${new Date(x.t*1000).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}${pr?" · "+esc(pr.titulo):""}${x.o&&x.o!=="painel"?" · "+esc(x.o):""}</small></div>`}).join(""):`<div class="vazio">Comece a conversa com ${esc(m.nome)}.</div>`;
-    msgsN=ms.length;rolar=true}
+      const an=(x.a||[]).length?`<div class="anx">${x.a.map(a=>midia(urlA("",a),a,x.t)).join("")}</div>`:"";
+      return`<div class="bal ${x.p==="dono"?"dono":x.p==="colega"?"colega":"agente"}">${esc(x.x)}${an}<small>${new Date(x.t*1000).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}${pr?" · "+esc(pr.titulo):""}${x.o&&x.o!=="painel"?" · "+esc(x.o):""}</small></div>`}).join(""):`<div class="vazio">Comece a conversa com ${esc(m.nome)}.</div>`;
+    msgsN=ms.length;rolar=true;zoomEm($("msgs"))}
   if(rolar)$("msgs").scrollTop=1e9;
   const eq=D.equipe.find(x=>x.id===selM)||{};
   $("dig").textContent=eq.trabalhando?`${m.nome} está trabalhando…`:eq.na_fila?`${m.nome} está na fila (um agente por vez)…`:""}
@@ -230,10 +280,10 @@ $("fMembro").onsubmit=async ev=>{if(ev.submitter&&ev.submitter.value!=="ok")retu
   $("dMembro").close();selM=r.membro.id;localStorage.setItem("yt-m",selM);msgsN=-1;await carregar();chat(true)};
 $("mRemover").onclick=async()=>{if(!edM||!confirm(`Tirar ${edM.nome} da equipe? (a conversa fica guardada)`))return;
   const r=await post("/api/youtube/membro_remover",{id:edM.id});if(!r.ok){$("mMsg").textContent="⚠ "+r.erro;return}$("dMembro").close();selM="estrategista";await carregar();chat(true)};
-$("zoom").onclick=()=>$("zoom").style.display="none";
+$("zoom").onclick=()=>{$("zoom").style.display="none";$("zoom").querySelector("video").pause()};
 let assinatura="";
 async function carregar(){let r;try{r=await (await fetch("/api/youtube")).json()}catch(x){return}D=r;
-  const nova=JSON.stringify([r.equipe.map(m=>[m.id,m.nome,m.emoji,m.cor,m.cargo,m.ativo,m.trabalhando,m.na_fila]),r.producoes.map(p=>[p.id,p.atualizado]),r.situacao.trabalhando,r.situacao.fila.length]);
+  const nova=JSON.stringify([r.equipe.map(m=>[m.id,m.nome,m.emoji,m.cor,m.cargo,m.ativo,m.trabalhando,m.na_fila]),r.producoes.map(p=>[p.id,p.atualizado,p.storyboard?JSON.stringify(p.storyboard).length:0]),r.situacao.trabalhando,r.situacao.fila.length]);
   if(!D.equipe.some(m=>m.id===selM))selM="estrategista";
   if(nova!==assinatura){const foco=document.activeElement&&document.activeElement.id==="eTxt"?$("eTxt").value:null;assinatura=nova;equipe();prods();
     if(foco!==null&&$("eTxt")){$("eTxt").value=foco;$("eTxt").focus()}}

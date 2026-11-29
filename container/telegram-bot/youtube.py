@@ -3,9 +3,9 @@
 Por que existe: num vídeo feito "de uma vez", roteiro e narração saíram ótimos, mas ninguém definiu o layout e o
 resultado ficou feio. Aqui cada produção passa por etapas com dono e aprovação sua:
   1 Briefing (Rafael, estrategista e chefe da equipe)   2 Roteiro (Camila)
-  3 Layout e identidade visual, com quadros de prova (Bruno)   4 Narração (Lúcia)
-  5 Prova de montagem: 10 a 15 s no layout aprovado (Diego)   6 Vídeo final (Diego)
-  7 Revisão de qualidade (Helena)   8 Título, descrição e thumbnail (Paulo)
+  3 Layout e identidade visual, com quadros de prova (Bruno)   4 Storyboard: o fluxo cena por cena (Bruno)
+  5 Narração (Lúcia)   6 Prova de montagem: 10 a 15 s no layout aprovado (Diego)   7 Vídeo final (Diego)
+  8 Revisão de qualidade (Helena)   9 Título, descrição e thumbnail (Paulo)
 Nada passa para a próxima etapa sem você aprovar. "Pedir ajuste" devolve ao dono da etapa com o seu comentário.
 
 - Os nomes, cargos e instruções são editáveis no painel; o Rafael pode contratar membros novos (jarvis-youtube contratar).
@@ -43,6 +43,10 @@ FERRAMENTAS = """FERRAMENTAS (rode no terminal; a pasta atual é a da produção
 - `jarvis-youtube entregar <producao> <etapa> --arquivos a b … --nota "o que fez e o que decidir"` → sua entrega vai
   para a aprovação do dono (ele vê no painel e é avisado no Telegram). SEM isso a etapa não anda.
 - `jarvis-youtube pedir <agente> <producao> "pedido com contexto"` → passa algo a outro colega (use com motivo).
+- `jarvis-youtube previa arquivo1 [arquivo2 …|pasta] [--producao ID] --texto "o que é e o que decidir"` → MOSTRA ao
+  dono na hora (aparece na sua conversa com ele, com as imagens/vídeos/áudios, e no Telegram). Use sempre que tiver
+  algo visual para ele ver ou escolher (opções A/B/C, um quadro, um trecho). .html vira imagem sozinho.
+  NUNCA diga "veja o arquivo X" sem mandar a prévia: o dono não vê a pasta, só o que você mostra.
 - `jarvis-youtube status [<producao>]` → etapas, donos e o que já foi aprovado.
 - `jarvis-youtube quadro pagina.html saida.png [--tamanho 1920x1080]` → renderiza HTML/CSS em PNG (Chromium, com
   as fontes instaladas: confira com `fc-list : family | sort -u`). É o jeito de o layout aprovado e o vídeo final
@@ -76,7 +80,12 @@ no fim. Português do Brasil natural, frases curtas para ouvir. Confira a duraç
    texto vem do HTML, que fica nítido e editável).
 3. layout/quadro-1.png … quadro-5.png renderizados com `jarvis-youtube quadro`, usando textos REAIS do roteiro, e
    layout/thumbnail.png (rosto não; objeto/emoção, 3 a 4 palavras grandes).
-Se o dono não gostar, faça 2 ou 3 direções diferentes (A/B/C) em vez de pequenos ajustes."""),
+Se o dono não gostar, faça 2 ou 3 direções diferentes (A/B/C) em vez de pequenos ajustes; mostre com `previa`.
+Na etapa STORYBOARD (depois do layout e do roteiro aprovados), monte o fluxo do vídeo cena por cena:
+storyboard.json = {"cenas": [{"n": 1, "inicio": 0, "fim": 5, "titulo": "Gancho", "narracao": "…", "texto_tela": "…",
+"visual": "o que aparece e como se move", "transicao": "corte|fade|zoom", "quadro": "storyboard/cena-01.png"}]}
+e um quadro por cena (storyboard/cena-NN.png), renderizado do modelo HTML aprovado com o texto real. O dono analisa o
+fluxo no painel e comenta cena por cena; o Diego só monta depois do storyboard aprovado."""),
     "locucao": ("Lúcia", "Locução e áudio", "🎙️", "#fbbf24", """Você faz a narração a partir do roteiro aprovado:
 narracao/texto.txt (só o que é falado, com pontuação pensada para o ritmo; números por extenso quando soar melhor) e
 narracao/narracao.mp3 com `jarvis-youtube narrar`. Se a voz ainda não foi escolhida, entregue antes uma amostra de 20 s.
@@ -84,7 +93,7 @@ Confira duração (ffprobe) e diga se bate com o roteiro. Sugira música de fund
 sob a voz)."""),
     "editor": ("Diego", "Editor de vídeo", "🎬", "#a78bfa", """Você monta o vídeo usando SOMENTE o layout aprovado
 (layout.md, layout/modelo.html e os quadros aprovados são a referência exata: mesmas fontes, tamanhos, cores e
-posições). Método recomendado: renderize cada cena do modelo HTML em PNG (`jarvis-youtube quadro`), anime com ffmpeg
+posições) e o storyboard aprovado (storyboard.json: ordem, tempos, texto e visual de cada cena). Método recomendado: renderize cada cena do modelo HTML em PNG (`jarvis-youtube quadro`), anime com ffmpeg
 (zoom suave, entradas), sincronize com narracao.mp3 e as legendas.
 - Etapa "prova": só 10 a 15 s (abertura + 1 cena com legenda) em prova/prova.mp4, mais 3 quadros extraídos com
   `jarvis-youtube quadros`. Compare com os quadros aprovados ANTES de entregar.
@@ -107,6 +116,7 @@ ETAPAS = [  # id, nome, quem (papel), o que entregar
     ("briefing", "Briefing e estratégia", "estrategista", "briefing.md"),
     ("roteiro", "Roteiro", "roteirista", "roteiro.md"),
     ("layout", "Layout e identidade visual", "arte", "layout.md, layout/modelo.html, layout/quadro-*.png, layout/thumbnail.png"),
+    ("storyboard", "Storyboard (fluxo das cenas)", "arte", "storyboard.json + storyboard/cena-01.png …"),
     ("narracao", "Narração", "locucao", "narracao/texto.txt, narracao/narracao.mp3"),
     ("prova", "Prova de montagem (10 a 15 s)", "editor", "prova/prova.mp4 + 3 quadros"),
     ("final", "Vídeo final", "editor", "final/video.mp4, final/legendas.srt"),
@@ -221,11 +231,22 @@ def _caminho(pid):
     return os.path.join(PROD, pid)
 
 
+def _completar(p):
+    """Produções criadas antes de uma etapa nova existir ganham a etapa (pendente), no lugar certo."""
+    tem = {e["id"]: e for e in p.get("etapas", [])}
+    if all(i in tem for i, *_ in ETAPAS):
+        return p
+    p["etapas"] = [tem.get(i) or {"id": i, "nome": n, "dono": d, "entregar": o, "estado": "pendente", "arquivos": [],
+                                  "nota": "", "historico": []} for i, n, d, o in ETAPAS] + \
+        [e for e in p.get("etapas", []) if e["id"] not in NOMES_ETAPA]
+    return p
+
+
 def producao(pid):
     p = _ler_json(os.path.join(_caminho(pid), "producao.json"), None)
     if not p:
         raise Erro(f"produção não encontrada: {pid}")
-    return p
+    return _completar(p)
 
 
 def producoes():
@@ -234,7 +255,7 @@ def producoes():
     for n in sorted(os.listdir(PROD), reverse=True):
         p = _ler_json(os.path.join(PROD, n, "producao.json"), None)
         if p:
-            lista.append(p)
+            lista.append(_completar(p))
     return lista
 
 
@@ -320,22 +341,131 @@ def iniciar_etapa(pid, eid, extra="", origem="painel"):
     enfileirar(e["dono"], texto, pid, eid, origem)
 
 
+WORKSPACE = os.path.realpath(os.environ.get("JARVIS_WORKSPACE", "/workspace"))
+EXT_VER = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".mp4", ".webm", ".mov", ".mp3", ".wav", ".m4a", ".ogg",
+           ".md", ".txt", ".srt", ".json", ".html", ".css", ".svg", ".pdf")
+
+
+def _tamanho(p):
+    return "1080x1920" if p and p.get("formato") == "vertical" else "1920x1080"
+
+
+def renderizar_html(html, tamanho="1920x1080"):
+    """Prévia em PNG de um modelo HTML (o mesmo Chromium que monta o vídeo). Devolve o caminho do PNG ou None."""
+    import subprocess
+    png = os.path.splitext(html)[0] + ".previa.png"
+    try:
+        r = subprocess.run(["jarvis-youtube", "quadro", html, png, "--tamanho", tamanho], capture_output=True, text=True,
+                           timeout=150)
+        return png if r.returncode == 0 and os.path.exists(png) else None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def _importar(arquivos, destino, base_rel):
+    """Leva os arquivos para dentro de `destino` (copia o que estiver fora, em qualquer pasta do /workspace).
+    Pastas viram a lista dos arquivos dentro delas. Devolve (relativos a base_rel, ignorados com motivo)."""
+    import shutil
+    ok, ruins = [], []
+    destino_r = os.path.realpath(destino)
+    lista = []
+    for a in arquivos or []:
+        real = os.path.realpath(a if os.path.isabs(a) else os.path.join(destino, a))
+        if os.path.isdir(real):
+            for raiz, _, nomes in os.walk(real):
+                lista += [os.path.join(raiz, n) for n in sorted(nomes) if n.lower().endswith(EXT_VER)][:40]
+        else:
+            lista.append(real)
+    for real in lista[:60]:
+        if not real.startswith(WORKSPACE + os.sep):
+            ruins.append(f"{real} (fora do /workspace)")
+            continue
+        if not os.path.isfile(real):
+            ruins.append(f"{real} (não existe)")
+            continue
+        if not real.startswith(destino_r + os.sep):  # fora da pasta: copia para dentro (previas/)
+            alvo = os.path.join(destino_r, "previas", os.path.basename(real))
+            os.makedirs(os.path.dirname(alvo), exist_ok=True)
+            if os.path.exists(alvo) and os.path.realpath(alvo) != real:
+                b, e = os.path.splitext(alvo)
+                alvo = f"{b}-{uuid.uuid4().hex[:4]}{e}"
+            shutil.copy2(real, alvo)
+            real = alvo
+        ok.append(real)
+    rels = []
+    for real in ok:
+        rels.append(os.path.relpath(real, base_rel))
+    return sorted(set(rels), key=rels.index), ruins
+
+
+def _com_previas_html(caminhos_abs, tamanho):
+    """Para cada .html, gera o PNG de prévia ao lado (o dono vê a imagem; o HTML abre também)."""
+    extra = []
+    for c in caminhos_abs:
+        if c.lower().endswith(".html"):
+            png = renderizar_html(c, tamanho)
+            if png:
+                extra.append(png)
+    return extra
+
+
+def _album(caminhos_abs, legenda):
+    itens = []
+    for c in caminhos_abs:
+        x = c.lower()
+        if x.endswith((".png", ".jpg", ".jpeg", ".webp")):
+            itens.append((c, "photo", ""))
+        elif x.endswith((".mp4", ".mov")):
+            itens.append((c, "video", ""))
+    if itens:
+        itens[0] = (itens[0][0], itens[0][1], legenda[:900])
+        try:
+            import rotinas
+            rotinas.avisar_telegram_album(itens[:10])
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def previa(mid, pid, arquivos, texto="", origem="agente"):
+    """Um agente mostra algo ao dono a qualquer hora (não é entrega): aparece na conversa dele, com as imagens,
+    vídeos e áudios, e vai para o Telegram."""
+    m = membro(mid) or {"id": mid or "jarvis", "nome": mid or "Jarvis", "emoji": "🧑"}
+    p = producao(pid) if pid else None
+    pasta = _caminho(pid) if pid else os.path.join(DIR, "previas", _slug(m["id"]))
+    os.makedirs(pasta, exist_ok=True)
+    rels, ruins = _importar(arquivos, pasta, DIR)
+    abs_ = [os.path.join(DIR, r) for r in rels]
+    for png in _com_previas_html(abs_, _tamanho(p)):
+        rels.append(os.path.relpath(png, DIR))
+        abs_.append(png)
+    if not rels:
+        raise Erro("nenhum arquivo para mostrar" + (": " + "; ".join(ruins) if ruins else ""))
+    anotar(m["id"], "agente", texto or "Prévia:", origem, pid or "", "", anexos=rels)
+    _album(abs_, f"{m.get('emoji', '')} {m['nome']}" + (f" · {p['titulo']}" if p else "") + (f"\n{texto}" if texto else ""))
+    return rels, ruins
+
+
 def entregar(pid, eid, arquivos, nota, quem=""):
     pasta = _caminho(pid)
-    validos = []
-    for a in arquivos or []:
-        real = os.path.realpath(a if os.path.isabs(a) else os.path.join(pasta, a))
-        if real.startswith(os.path.realpath(pasta) + os.sep) and os.path.exists(real):
-            validos.append(os.path.relpath(real, pasta))
+    p0 = producao(pid)
+    validos, ruins = _importar(arquivos, pasta, pasta)
+    for png in _com_previas_html([os.path.join(pasta, v) for v in validos], _tamanho(p0)):
+        validos.append(os.path.relpath(png, pasta))
+    if arquivos and not validos:
+        raise Erro("nenhum dos arquivos foi aceito: " + "; ".join(ruins))
     with _trava:
         p = producao(pid)
         e = _etapa(p, eid)
-        e.update(estado="aguardando", arquivos=sorted(set(validos)) or e["arquivos"], nota=(nota or "").strip()[:3000])
+        e.update(estado="aguardando", arquivos=list(dict.fromkeys(validos)) or e["arquivos"], nota=(nota or "").strip()[:3000])
+        if ruins:
+            e["nota"] += "\n⚠ não entraram: " + "; ".join(ruins)[:500]
         _hist(e, f"📦 entregue{(' por ' + quem) if quem else ''}: {e['nota'][:300]}")
         _salvar_producao(p)
     dono = membro(e["dono"])
     _avisar(f"📦 {dono['nome'] if dono else quem} entregou “{e['nome']}” de “{p['titulo']}”. Aprove ou peça ajuste no "
             f"Estúdio YouTube (/youtube).\n{e['nota'][:600]}")
+    _album([os.path.join(pasta, a) for a in e["arquivos"]], f"📦 {e['nome']} · {p['titulo']}")
+    e["ignorados"] = ruins
     return e
 
 
@@ -367,6 +497,31 @@ def ajustar(pid, eid, comentario, origem="painel"):
                           "entregue de novo.", pid, eid, origem)
 
 
+def storyboard(pid):
+    """Lê storyboard.json da produção (para o painel desenhar o fluxo). None se ainda não existe."""
+    sb = _ler_json(os.path.join(_caminho(pid), "storyboard.json"), None)
+    if isinstance(sb, list):
+        sb = {"cenas": sb}
+    if not isinstance(sb, dict) or not isinstance(sb.get("cenas"), list):
+        return None
+    cenas = []
+    for i, c in enumerate(sb["cenas"][:80]):
+        if not isinstance(c, dict):
+            continue
+        q = str(c.get("quadro") or "")
+        real = os.path.realpath(os.path.join(_caminho(pid), q)) if q else ""
+        cenas.append({**{k: c.get(k) for k in ("n", "inicio", "fim", "titulo", "narracao", "texto_tela", "visual",
+                                               "transicao")},
+                      "n": c.get("n") or i + 1,
+                      "quadro": os.path.relpath(real, DIR) if real and os.path.isfile(real) and real.startswith(
+                          os.path.realpath(_caminho(pid)) + os.sep) else ""})
+    return {"cenas": cenas}
+
+
+def comentar_cena(pid, n, comentario):
+    ajustar(pid, "storyboard", f"Cena {n}: {comentario}")
+
+
 def reabrir(pid, eid):
     """Volta uma etapa aprovada (as seguintes ficam como estão; o dono decide)."""
     with _trava:
@@ -384,11 +539,13 @@ def _arq_conversa(mid):
     return os.path.join(CONVERSAS, f"{_slug(mid)}.jsonl")
 
 
-def anotar(mid, papel, texto, origem="painel", producao_id="", etapa=""):
+def anotar(mid, papel, texto, origem="painel", producao_id="", etapa="", anexos=None):
     os.makedirs(CONVERSAS, exist_ok=True)
+    reg = {"t": time.time(), "p": papel, "x": texto[:8000], "o": origem, "prod": producao_id, "etapa": etapa}
+    if anexos:
+        reg["a"] = list(anexos)[:40]  # caminhos relativos a <KB>/youtube (o painel mostra)
     with open(_arq_conversa(mid), "a", encoding="utf-8") as f:
-        f.write(json.dumps({"t": time.time(), "p": papel, "x": texto[:8000], "o": origem, "prod": producao_id,
-                            "etapa": etapa}, ensure_ascii=False) + "\n")
+        f.write(json.dumps(reg, ensure_ascii=False) + "\n")
 
 
 def conversa(mid, n=80):
@@ -577,5 +734,6 @@ Equipe padrão: Rafael (estrategista e chefe), Camila (roteiro), Bruno (layout e
 Diego (montagem), Helena (revisão), Paulo (publicação/SEO); o dono pode ter renomeado: `jarvis-youtube equipe`.
 - O dono quer um vídeo novo: `jarvis-youtube producao nova "título" --formato horizontal|vertical --ideia "…"`.
 - O dono quer falar com alguém ("fala com o Bruno…"): `jarvis-youtube falar <nome> "mensagem" [--producao ID]`.
+- Mostrar algo visual ao dono: `jarvis-youtube previa arquivo… --texto "…"` (aparece no Estúdio e no Telegram).
 - Andamento: `jarvis-youtube status`. Responda em uma linha que passou (eles respondem no painel e no Telegram).
 Não monte vídeo do YouTube por fora da equipe (pular o layout aprovado foi o que deixou um vídeo feio)."""
