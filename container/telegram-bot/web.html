@@ -1756,7 +1756,7 @@ const MV=(()=>{
   let d={},timer=null,sel=[];
   const post=async(u,b)=>(await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b||{})})).json().catch(()=>({ok:false,erro:"sem conexão"}));
   function desenhar(){const c=d.config||{};
-    $("mgEstado").innerHTML=c.configurado?`✅ Conectado em <code>${esc(c.url_efetiva)}</code> · chave ${esc(c.chave)} · imagem: ${esc(c.modelo_imagem||"gpt-image-2")} · vídeo: ${esc(c.modelo_video||"(nenhum: use 🎞 Animar)")}`:"⚠ Sem chave: abra ⚙️ Configuração, cole a chave (e o endereço do gateway, se usar) e salve.";
+    $("mgEstado").innerHTML=c.configurado?`✅ Conectado em <code>${esc(c.url_efetiva)}</code> · chave ${esc(c.chave)} · imagem: ${esc(c.modelo_imagem||"gpt-image-2")} · vídeo: ${esc(c.modelo_video||"(nenhum: use 🎞 Animar)")}`:"⚠ Sem chave: "+esc(c.motivo||"abra ⚙️ Configuração, cole a chave e salve.");
     if(!c.configurado)$("mgCfgBox").open=true;
     for(const [id,k] of [["mgUrl","url"],["mgMTexto","modelo_texto"],["mgMImg","modelo_imagem"],["mgMVid","modelo_video"],["mgSeg","segundos"]])if(document.activeElement!==$(id))$(id).value=c[k]??"";
     if(document.activeElement!==$("mgQual"))$("mgQual").value=c.qualidade||"auto";
@@ -1786,7 +1786,10 @@ const MV=(()=>{
   $("mgTxt").onkeydown=e=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey))$("mgEnviar").click()};
   $("mgSalvar").onclick=async()=>{const b={url:$("mgUrl").value.trim(),modelo_texto:$("mgMTexto").value.trim(),modelo_imagem:$("mgMImg").value.trim(),modelo_video:$("mgMVid").value.trim(),qualidade:$("mgQual").value,segundos:+$("mgSeg").value||8,senha:$("mgSenha").value};
     if($("mgChave").value.trim())b.chave=$("mgChave").value.trim();
-    const r=await post("/api/chatgpt/config",b);$("mgCfgMsg").textContent=r.ok?"✔ salvo":"⚠ "+r.erro;if(r.ok){$("mgChave").value="";$("mgSenha").value="";d.config=r.config;desenhar()}};
+    const temChave=!!b.chave;const r=await post("/api/chatgpt/config",b);
+    if(!r.ok){$("mgCfgMsg").textContent="⚠ "+r.erro;alert("⚠ "+r.erro);return}
+    $("mgChave").value="";$("mgSenha").value="";d.config=r.config;desenhar();
+    $("mgCfgMsg").textContent=r.config.configurado?(temChave?"✔ chave salva (final "+r.config.chave.slice(-4)+"). Clique em 🧪 Testar.":"✔ salvo"):"⚠ salvei, mas continua sem chave: "+(r.config.motivo||"")};
   $("mgTestar").onclick=async()=>{$("mgCfgMsg").textContent="⏳ testando…";const r=await post("/api/chatgpt/testar");$("mgCfgMsg").textContent=(r.ok?"✅ ":"⚠ ")+r.texto};
   $("mgListar").onclick=async()=>{$("mgCfgMsg").textContent="⏳ buscando…";const r=await (await fetch("/api/chatgpt/modelos")).json().catch(()=>({ok:false,erro:"sem conexão"}));
     if(!r.ok){$("mgCfgMsg").textContent="⚠ "+r.erro;return}

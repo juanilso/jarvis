@@ -113,6 +113,9 @@ def definir(env, valor):
     if env == "CLOUDFLARE_ACCOUNT_ID":
         if not re.fullmatch(r"[0-9a-f]{32}", valor):
             raise ValueError("o ID da conta Cloudflare tem 32 caracteres (0-9, a-f)")
+    elif env == "OPENAI_API_KEY":  # chaves de gateway variam muito: qualquer caractere visível, sem espaço
+        if not re.fullmatch(r"[\x21-\x7e]{8,600}", valor):
+            raise ValueError("formato inesperado (sem espaços ou acentos; confira se copiou a chave inteira)")
     elif not re.fullmatch(r"[A-Za-z0-9_\-.:/+=]{12,400}", valor):
         raise ValueError("formato inesperado (sem espaços; confira se copiou a chave inteira)")
     with _trava:

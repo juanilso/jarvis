@@ -111,6 +111,13 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.67.1: chave do ChatGPT
+
+- O 🎨 ChatGPT agora diz **por que** está sem chave: desligada no painel (endereço trocado sem a chave), salva com
+  outro nome no .env, ou nenhuma.
+- Aceita chaves de gateway com qualquer caractere visível (antes, algumas eram recusadas).
+- A chave é conferida antes de salvar o resto: se for recusada, nada muda e o erro aparece em destaque.
+
 ## Jarvis 1.67: ChatGPT (imagem e vídeo) e Instagram
 
 **🎨 ChatGPT, diretor de arte** (🧠 Cérebro › 🎨 ChatGPT, atalho `/#chatgpt`)

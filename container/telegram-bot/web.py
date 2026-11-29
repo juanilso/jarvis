@@ -485,13 +485,13 @@ class Handler(BaseHTTPRequestHandler):
             if (muda_url or chave) and not self._senha_ok(dados):  # endereço e chave: pede a senha do painel de novo
                 return self._json({"erro": "senha do painel incorreta (precisa para trocar endereço ou chave)"}, 403)
             try:
+                if chave:  # a chave primeiro: se ela for recusada, nada é salvo (nem o endereço)
+                    chaves.definir(chatgpt.ENV_CHAVE, chave)
                 _, mudou = chatgpt.salvar_config(dados)
                 if mudou and not chave:  # endereço novo sem chave junto: a chave antiga não segue para outro servidor
                     chaves.remover(chatgpt.ENV_CHAVE)
-                if chave:
-                    chaves.definir(chatgpt.ENV_CHAVE, chave)
             except ValueError as e:
-                return self._json({"erro": str(e)}, 400)
+                return self._json({"erro": "não salvei: " + str(e)}, 400)
             if mudou or chave:
                 try:
                     rotinas.avisar_telegram("🎨 ChatGPT alterado pelo painel: " + ", ".join(

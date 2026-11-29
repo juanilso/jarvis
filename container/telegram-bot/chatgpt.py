@@ -136,11 +136,31 @@ def configurado():
     return bool(_chave())
 
 
+def motivo_sem_chave():
+    """Por que não há chave (para o painel explicar em vez de só dizer "sem chave")."""
+    try:
+        import chaves
+        no_painel = chaves._ler().get(ENV_CHAVE)
+        original = chaves._original.get(ENV_CHAVE, "")
+    except Exception:  # noqa: BLE001
+        no_painel, original = None, ""
+    if no_painel == "":
+        return ("a chave foi desligada no painel (isso acontece quando o endereço do gateway é trocado sem colar a "
+                "chave junto, ou quando ela é removida em 🔑 Chaves). Cole a chave de novo aqui, com a senha do painel"
+                + (", ou use “voltar ao .env” em 🔑 Chaves (há uma no .env)" if original else ""))
+    outras = [k for k in ("OPENAI_KEY", "CHATGPT_API_KEY", "GPT_API_KEY", "OPENAI_TOKEN", "JARVIS_VIDEO_GATEWAY_KEY")
+              if os.environ.get(k)]
+    if outras:
+        return (f"achei uma chave com outro nome ({', '.join(outras)}), mas o ChatGPT usa OPENAI_API_KEY. Cole a chave "
+                "aqui no painel (mais simples) ou renomeie no .env")
+    return "nenhuma chave salva. Abra ⚙️ Configuração, cole a chave, digite a senha do painel e clique em 💾 Salvar"
+
+
 def publico():
     c = config()
     k = _chave()
     return {**c, "url_efetiva": base(), "chave": ("···" + k[-4:]) if len(k) > 8 else ("definida" if k else ""),
-            "configurado": bool(k), "ocupado": ocupado(), "acao": _ocupado.get("acao", "")}
+            "configurado": bool(k), "motivo": "" if k else motivo_sem_chave(), "ocupado": ocupado(), "acao": _ocupado.get("acao", "")}
 
 
 # ------------------------------------------------------------------ HTTP
