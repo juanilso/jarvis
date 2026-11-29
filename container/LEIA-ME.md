@@ -111,6 +111,12 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.67.3: código no Telegram para confirmar trocas
+
+- Para trocar chave, endereço do gateway ou token (🎨 ChatGPT, 📸 Instagram, 🔑 Chaves), em vez da senha do painel
+  você pode tocar em **📲 Código no Telegram** e digitar o código de 6 dígitos. Ele vale 10 minutos e uma vez só, e 5
+  erros invalidam os códigos pendentes. A senha do painel continua valendo.
+
 ## Jarvis 1.67.2: senha de confirmação
 
 - Os campos "senha do painel" (🎨 ChatGPT, 📸 Instagram, 🔑 Chaves) não aceitam mais o preenchimento automático do

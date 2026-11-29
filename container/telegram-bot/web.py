@@ -42,14 +42,41 @@ import jogos_alertas  # noqa: E402
 jogos_alertas.iniciar()  # alerta X minutos antes de cada jogo (seu Telegram e/ou grupo)
 
 SENHA = os.environ.get("JARVIS_WEB_PASSWORD") or os.environ.get("PASSWORD", "")
-ERRO_SENHA = ("senha do painel incorreta: é a mesma que você usa para entrar no painel. Se o navegador preencheu o "
-              "campo sozinho (pode ser a senha do code-server ou do cofre), apague e digite")
+ERRO_SENHA = ("não confirmou: a senha do painel não bate e não é um código válido. Toque em “📲 Código no Telegram” "
+              "e digite o código que chegar")
+
+
+_codigos = {"lista": {}, "erros": 0}  # código de confirmação mandado no Telegram: {codigo: vence_em}
+
+
+def mandar_codigo():
+    """Manda no Telegram do dono um código de 6 dígitos que vale 10 min e uma vez (no lugar da senha do painel)."""
+    agora = time.time()
+    _codigos["lista"] = {c: t for c, t in _codigos["lista"].items() if t > agora}
+    if len(_codigos["lista"]) >= 3:
+        return False, "já mandei códigos há pouco; use o último que chegou no Telegram"
+    cod = f"{secrets.randbelow(1000000):06d}"
+    if not rotinas.avisar_telegram(f"🔐 Código para confirmar a troca no painel do Jarvis: {cod}\n"
+                                   "Vale 10 minutos, uma vez. Se não foi você, ignore e troque a senha do painel."):
+        return False, "não consegui mandar no Telegram (o bot do Telegram está configurado?)"
+    _codigos["lista"][cod] = agora + 600
+    _codigos["erros"] = 0
+    return True, "📲 mandei o código no seu Telegram; digite no campo de confirmação"
 
 
 def senha_confere(senha):
-    """Senha do painel digitada de novo (troca de chave/endereço). Ignora espaço no começo/fim (teclado do celular)."""
-    senha = str(senha or "")
-    return bool(SENHA) and (hmac.compare_digest(senha, SENHA) or hmac.compare_digest(senha.strip(), SENHA.strip()))
+    """Confirmação de troca de chave/endereço: a senha do painel OU o código mandado no Telegram.
+    Ignora espaço no começo/fim (teclado do celular)."""
+    senha = str(senha or "").strip()
+    if re.fullmatch(r"\d{6}", senha):
+        vence = _codigos["lista"].get(senha, 0)
+        if vence > time.time():
+            _codigos["lista"].pop(senha, None)
+            return True
+        _codigos["erros"] += 1
+        if _codigos["erros"] >= 5:  # muitos erros: invalida os códigos pendentes
+            _codigos["lista"].clear()
+    return bool(SENHA) and (hmac.compare_digest(senha, SENHA) or hmac.compare_digest(senha, SENHA.strip()))
 PORTA = int(os.environ.get("JARVIS_WEB_PORT", "8090"))
 HTML = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "web.html"), encoding="utf-8").read()
 
@@ -1324,6 +1351,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": False, "erro": str(e)[:300]}, 400)
             return self._json({"erro": "ação desconhecida"}, 404)
         dados = json.loads(self._corpo() or b"{}")
+        if url.path == "/api/confirmacao/codigo":  # código no Telegram no lugar da senha do painel
+            ok, txt = mandar_codigo()
+            return self._json({"ok": ok, "texto": txt, "erro": None if ok else txt})
         if url.path.startswith("/api/chatgpt/"):
             return self._chatgpt_post(url.path.rsplit("/", 1)[1], dados)
         if url.path.startswith("/api/instagram/"):
