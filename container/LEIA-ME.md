@@ -111,6 +111,15 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.71.1: Estúdio resiste ao gateway instável
+
+- Quando o gateway do Claude devolve uma página HTML (Cloudflare, limite, fora do ar) em vez da API, o pedido não se
+  perde:
+  - o Estúdio tenta de novo sozinho em 1, 2 e 3 minutos;
+  - passa 20 minutos com um agente por vez;
+  - avisa no Telegram uma vez;
+  - mostra no topo da página "⏸ gateway instável".
+
 ## Jarvis 1.71: equipe trabalhando em paralelo e ChatGPT pelo gateway do Claude
 
 - **Vários agentes ao mesmo tempo no 🎬 Estúdio** (padrão 3; ajuste de 1 a 6 em "⚡ ao mesmo tempo", no topo).

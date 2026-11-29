@@ -192,6 +192,7 @@ function equipe(){const s=D.situacao||{};
   $("mNovo").onclick=()=>editar(null);
   const rod=s.rodando||[];
   $("pSit").textContent=rod.length?`${rod.map(r=>mb(r.agente).emoji+" "+mb(r.agente).nome).join(", ")} trabalhando${s.fila.length?` · ${s.fila.length} na fila`:""}`:(s.fila.length?`${s.fila.length} na fila`:"equipe livre");
+  if(s.gateway_pausa||s.um_por_vez)$("pSit").textContent=(s.gateway_pausa?`⏸ gateway instável: tento de novo em ${Math.ceil(s.gateway_pausa/60)} min`:`🐢 gateway instável: um agente por vez (${Math.ceil(s.um_por_vez/60)} min)`)+(rod.length?` · ${rod.length} trabalhando`:"")+(s.fila.length?` · ${s.fila.length} na fila`:"");
   $("pSit").className="pill"+(rod.length?" on":"");
   if(document.activeElement!==$("pPar"))$("pPar").value=String(s.paralelos||3)}
 function prods(){const ps=D.producoes;

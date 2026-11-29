@@ -611,8 +611,11 @@ def situacao():
     with _fila_cv:
         fila = [{"agente": j["agente"], "texto": j["texto"][:80], "prod": j["prod"]} for j in _fila]
         rod = [dict(v) for v in _rodando.values()]
+    agora = time.time()
     return {"trabalhando": rod[0]["agente"] if rod else "", "rodando": rod, "fila": fila,
-            "paralelos": config_estudio()["paralelos"]}
+            "paralelos": config_estudio()["paralelos"],
+            "gateway_pausa": max(0, int(_cuidado["pausa_ate"] - agora)),
+            "um_por_vez": max(0, int(_cuidado["um_por_vez_ate"] - agora))}
 
 
 def enfileirar(mid, texto, prod="", etapa="", origem="painel", de=""):
@@ -697,9 +700,21 @@ def _rodar(job):
     return final
 
 
+# Gateway instável (respondeu página HTML/Cloudflare em vez da API): espera e roda um agente por vez por um tempo.
+ERRO_GATEWAY = re.compile(r"malformed response|StreamNoEvents|no_events|body is an HTML page|server cloudflare|"
+                          r"API Error: (?:5\d\d|429|529)|overloaded|rate.?limit|Too Many Requests", re.I)
+_cuidado = {"pausa_ate": 0, "um_por_vez_ate": 0, "erros": 0}
+
+
+def _limite_agora():
+    if _cuidado["um_por_vez_ate"] > time.time():
+        return 1
+    return config_estudio()["paralelos"]
+
+
 def _proximo():
     """Primeiro pedido da fila que pode começar agora (sem conflito com quem já está rodando). Chamar com _fila_cv."""
-    if len(_rodando) >= config_estudio()["paralelos"]:
+    if _cuidado["pausa_ate"] > time.time() or len(_rodando) >= _limite_agora():
         return None
     for i, j in enumerate(_fila):
         if _chave_job(j) not in _rodando and not (j["agente"] == "estrategista" and not j["prod"]
@@ -729,6 +744,23 @@ def _executar_job(job):
         except Exception as e:  # noqa: BLE001
             final = f"⚠ {type(e).__name__}: {str(e)[:300]}"
             anotar(m["id"], "agente", final, job["origem"], job["prod"], job["etapa"])
+        if ERRO_GATEWAY.search(final or "") and job.get("tentativa", 0) < 3:
+            n = job.get("tentativa", 0) + 1
+            espera = 60 * n
+            _cuidado["erros"] += 1
+            _cuidado["pausa_ate"] = max(_cuidado["pausa_ate"], time.time() + espera)
+            _cuidado["um_por_vez_ate"] = time.time() + 20 * 60  # 20 min com um agente por vez
+            anotar(m["id"], "agente", f"🔁 O gateway do Claude respondeu com erro (página da Cloudflare em vez da API). "
+                                      f"Tento de novo em {espera // 60} min (tentativa {n} de 3); enquanto isso a equipe "
+                                      "trabalha um por vez.", "sistema", job["prod"], job["etapa"])
+            with _fila_cv:
+                _fila.insert(0, {**job, "tentativa": n})
+            if n == 1:
+                _avisar("⚠ O gateway do Claude está devolvendo página da Cloudflare em vez de resposta (bloqueio, limite "
+                        "ou fora do ar). O Estúdio vai tentar de novo sozinho e trabalhar um agente por vez por 20 min.")
+            return
+        if not ERRO_GATEWAY.search(final or ""):
+            _cuidado["erros"] = 0
         _depois(job, m, final)
     finally:
         with _fila_cv:
