@@ -111,6 +111,25 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.74: Larissa, a designer da equipe, e o Reginaldo tocando as demandas com ela
+
+- **🖌️ Larissa, designer** (fixa na equipe do 🎬 Estúdio; nome e instruções editáveis).
+  - Faz thumbnails (3 opções), peças do vídeo (abertura, lower thirds com fundo transparente, cards, molduras,
+    encerramento), banner e avatar do canal e artes avulsas.
+  - O texto vai sempre em HTML, nítido; fundos e ilustrações vêm do ChatGPT.
+  - Mostra as opções com prévia e entrega um artes.md dizendo onde entra cada peça.
+  - Ajuda o Bruno no layout: ele decide a direção e ela executa.
+- **Etapa nova "Artes: thumbnail e peças"** (da Larissa).
+  - Começa quando o layout é aprovado, junto com o storyboard.
+  - A prova de montagem espera storyboard, narração e artes.
+  - O Diego monta com as peças dela, sem redesenhar.
+  - Produções antigas ganham a etapa (▶ para começar).
+- **O Reginaldo desenvolve as demandas com a equipe.**
+  - Quando ele fala com alguém do Estúdio, a resposta volta para ele ([RESPOSTA DA EQUIPE]).
+  - Ele confere, pede ajuste, combina com outro colega e leva a você o resultado ou a decisão.
+  - Arte avulsa (post, banner, convite, logo) ele pede direto à Larissa.
+  - Ele também pode contratar alguém para a equipe quando você pedir.
+
 ## Jarvis 1.73: Reginaldo vira o seu chefe de gabinete
 
 - **Ele sabe o que está acontecendo.** Cada mensagem para o Reginaldo leva um **panorama** montado na hora: quem da

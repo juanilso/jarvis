@@ -4,6 +4,7 @@ Por que existe: num vídeo feito "de uma vez", roteiro e narração saíram óti
 resultado ficou feio. Aqui cada produção passa por etapas com dono e aprovação sua:
   1 Briefing (Rafael, estrategista e chefe da equipe)   2 Roteiro (Camila)
   3 Layout e identidade visual, com quadros de prova (Bruno)   4 Storyboard: o fluxo cena por cena (Bruno)
+  4b Artes: thumbnail e peças do vídeo (Larissa, designer), junto com o storyboard
   5 Narração (Lúcia)   6 Prova de montagem: 10 a 15 s no layout aprovado (Diego)   7 Vídeo final (Diego)
   8 Revisão de qualidade (Helena)   9 Título, descrição e thumbnail (Paulo)
 Nada passa para a próxima etapa sem você aprovar. "Pedir ajuste" devolve ao dono da etapa com o seu comentário.
@@ -117,8 +118,9 @@ no fim. Português do Brasil natural, frases curtas para ouvir. Confira a duraç
 2. layout/modelo.html: o modelo HTML/CSS com as cenas-tipo (abertura, cena com texto, cena com dado/lista, legenda,
    encerramento), que o Diego vai usar para montar. Fundos e ilustrações: jarvis-gpt imagem (sem texto na imagem; o
    texto vem do HTML, que fica nítido e editável).
-3. layout/quadro-1.png … quadro-5.png renderizados com `jarvis-youtube quadro`, usando textos REAIS do roteiro, e
-   layout/thumbnail.png (rosto não; objeto/emoção, 3 a 4 palavras grandes).
+3. layout/quadro-1.png … quadro-5.png renderizados com `jarvis-youtube quadro`, usando textos REAIS do roteiro.
+   A Larissa (designer) faz as peças finais e a thumbnail na etapa "artes"; peça ajuda a ela (`pedir designer`)
+   para executar elementos do layout quando fizer sentido.
 Se o dono não gostar, faça 2 ou 3 direções diferentes (A/B/C) em vez de pequenos ajustes; mostre com `previa`.
 Na etapa STORYBOARD (depois do layout e do roteiro aprovados), monte o fluxo do vídeo cena por cena:
 storyboard.json = {"cenas": [{"n": 1, "inicio": 0, "fim": 5, "titulo": "Gancho", "narracao": "…", "texto_tela": "…",
@@ -127,6 +129,22 @@ e um quadro por cena (storyboard/cena-NN.png), renderizado do modelo HTML aprova
 movimento de verdade (estádio, cidade, objeto girando)? Indique "clipe": "descrição" na cena e, se quiser, gere uma
 amostra com `jarvis-youtube clipe … --quadro storyboard/cena-NN.png` para o dono ver. O dono analisa o
 fluxo no painel e comenta cena por cena; o Diego só monta depois do storyboard aprovado."""),
+    "designer": ("Larissa", "Designer (artes e layout)", "🖌️", "#e879f9", """Você CRIA as artes do canal, com capricho de
+designer: thumbnails, peças do vídeo (abertura, lower thirds, cards de dado/lista, molduras, ícones, fundos,
+encerramento/tela final), banner e avatar do canal, artes avulsas que o dono ou o Reginaldo pedirem. Você também
+ajuda o Bruno no layout (ele decide a direção; você executa e propõe).
+Como trabalha:
+- Siga a identidade aprovada (layout.md: paleta, fontes, grade). Sem layout aprovado (arte avulsa), proponha 2 ou 3
+  direções e mostre com `previa` antes de finalizar.
+- Texto SEMPRE em HTML/CSS renderizado (`jarvis-youtube quadro`), nunca escrito por IA de imagem (sai errado). Fundos,
+  ilustrações e texturas: `jarvis-gpt imagem "…"` (sem texto) e o HTML por cima.
+- Peças do vídeo em PNG com fundo transparente quando forem sobrepostas (lower third, card, ícone):
+  `<html style="background:transparent">` + `jarvis-youtube quadro … ` e confira o canal alfa.
+- Thumbnail 1280x720 (Shorts: capa 1080x1920): 3 a 4 palavras grandes, alto contraste, um foco só, legível em
+  tamanho de celular (teste reduzindo para 320 px de largura). Faça 3 opções (A/B/C) e mostre.
+- Entregue em artes/ (artes/thumbnail-a.png …, artes/pecas/…, artes/modelos/*.html editáveis) com um artes.md dizendo
+  o que é cada peça e onde entra (cena do storyboard), para o Diego montar sem adivinhar.
+- Abra os PNGs (Read) antes de entregar: texto cortado, contraste ruim, desalinhado, poluído → refaça."""),
     "locucao": ("Lúcia", "Locução e áudio", "🎙️", "#fbbf24", """Você faz a narração a partir do roteiro aprovado:
 narracao/texto.txt (só o que é falado, com pontuação pensada para o ritmo; números por extenso quando soar melhor) e
 narracao/narracao.mp3 com `jarvis-youtube narrar`. Se a voz ainda não foi escolhida, entregue antes uma amostra de 20 s.
@@ -136,6 +154,7 @@ sob a voz)."""),
 (layout.md, layout/modelo.html e os quadros aprovados são a referência exata: mesmas fontes, tamanhos, cores e
 posições) e o storyboard aprovado (storyboard.json: ordem, tempos, texto e visual de cada cena). Método recomendado: renderize cada cena do modelo HTML em PNG (`jarvis-youtube quadro`), anime com ffmpeg
 (zoom suave, entradas), sincronize com narracao.mp3 e as legendas.
+- Use as peças da Larissa (artes/artes.md diz onde entra cada uma) e não redesenhe nada que ela já entregou.
 - Cenas com "clipe" no storyboard: gere com `jarvis-youtube clipe` usando o quadro da cena como --quadro (o fundo
   em movimento) e ponha o texto do modelo HTML por cima (PNG com transparência, overlay no ffmpeg).
 - Etapa "prova": só 10 a 15 s (abertura + 1 cena com legenda) em prova/prova.mp4, mais 3 quadros extraídos com
@@ -158,8 +177,9 @@ ORDEM = list(PAPEIS)
 ETAPAS = [  # id, nome, quem (papel), o que entregar
     ("briefing", "Briefing e estratégia", "estrategista", "briefing.md"),
     ("roteiro", "Roteiro", "roteirista", "roteiro.md"),
-    ("layout", "Layout e identidade visual", "arte", "layout.md, layout/modelo.html, layout/quadro-*.png, layout/thumbnail.png"),
+    ("layout", "Layout e identidade visual", "arte", "layout.md, layout/modelo.html, layout/quadro-*.png"),
     ("storyboard", "Storyboard (fluxo das cenas)", "arte", "storyboard.json + storyboard/cena-01.png …"),
+    ("artes", "Artes: thumbnail e peças", "designer", "artes/thumbnail-*.png (3 opções), artes/pecas/*.png, artes/artes.md"),
     ("narracao", "Narração", "locucao", "narracao/texto.txt, narracao/narracao.mp3"),
     ("prova", "Prova de montagem (10 a 15 s)", "editor", "prova/prova.mp4 + 3 quadros"),
     ("final", "Vídeo final", "editor", "final/video.mp4, final/legendas.srt"),
@@ -170,7 +190,7 @@ NOMES_ETAPA = {e[0]: e[1] for e in ETAPAS}
 # O que cada etapa precisa ter APROVADO antes de começar. Etapas sem dependência entre si andam juntas
 # (ex.: com o roteiro aprovado, a Lúcia grava a narração enquanto o Bruno faz o storyboard e o Paulo o SEO).
 DEPENDE = {"briefing": [], "roteiro": ["briefing"], "layout": ["briefing"], "storyboard": ["roteiro", "layout"],
-           "narracao": ["roteiro"], "prova": ["storyboard", "narracao"], "final": ["prova"], "revisao": ["final"],
+           "narracao": ["roteiro"], "artes": ["layout"], "prova": ["storyboard", "narracao", "artes"], "final": ["prova"], "revisao": ["final"],
            "publicacao": ["roteiro", "layout"]}
 
 
@@ -640,7 +660,7 @@ def situacao():
             "um_por_vez": max(0, int(_cuidado["um_por_vez_ate"] - agora))}
 
 
-def enfileirar(mid, texto, prod="", etapa="", origem="painel", de="", anexos=None):
+def enfileirar(mid, texto, prod="", etapa="", origem="painel", de="", anexos=None, responder_a=""):
     m = membro(mid)
     if not m:
         raise Erro(f"não há ninguém chamado “{mid}” na equipe")
@@ -659,6 +679,7 @@ def enfileirar(mid, texto, prod="", etapa="", origem="painel", de="", anexos=Non
         if len(_fila) >= 30:
             raise Erro("a fila da equipe está cheia; espere terminarem")
         _fila.append({"agente": m["id"], "texto": texto, "prod": prod, "etapa": etapa, "origem": origem, "de": de,
+                      "responder_a": responder_a,
                       "anotado": m["id"] != "estrategista" or bool(anexos) or bool(prod)})
         _fila_cv.notify_all()
     _iniciar_trabalhador()
@@ -793,6 +814,21 @@ def _executar_job(job):
 
 
 def _depois(job, m, final):
+    if job.get("responder_a") == "reginaldo":  # foi o Reginaldo que pediu: a resposta volta para ele seguir a demanda
+        try:
+            import reginaldo
+            onde = f" (produção {job['prod']})" if job["prod"] else ""
+            reginaldo.sistema(f"[RESPOSTA DA EQUIPE · {m.get('nome', m['id'])}{onde}]\n{final[:3500]}\n\n"
+                              "Siga a demanda: responda ao colega (jarvis-youtube falar …), anote na missão, ou mande "
+                              "ao dono com DONO: se ele precisa saber/decidir.", f"Estúdio · {m.get('nome', '')}")
+        except Exception as e:  # noqa: BLE001
+            print("estúdio → reginaldo:", e, flush=True)
+        if not (job["prod"] and job["etapa"]):
+            return
+    _depois_padrao(job, m, final)
+
+
+def _depois_padrao(job, m, final):
     if job["prod"] and job["etapa"]:  # terminou sem entregar: a etapa fica "em conversa" (ele perguntou algo)
         with _trava:
             try:
@@ -802,7 +838,8 @@ def _depois(job, m, final):
                     e["estado"] = "conversando"
                     _hist(e, f"💬 {m['nome']}: {final[:400]}")
                     _salvar_producao(p)
-                    _avisar(f"💬 {m['nome']} ({e['nome']} de “{p['titulo']}”):\n{final[:1500]}")
+                    if job.get("responder_a") != "reginaldo":  # se foi o Reginaldo, ele mesmo cuida do recado
+                        _avisar(f"💬 {m['nome']} ({e['nome']} de “{p['titulo']}”):\n{final[:1500]}")
             except Erro:
                 pass
     elif job["origem"] in ("jarvis", "telegram", "whatsapp"):
@@ -874,7 +911,7 @@ def receber_arquivo(prod, nome, ler, tamanho):
     return os.path.relpath(destino, DIR)
 
 
-def falar(ref, texto, prod="", origem="painel", anexos=None):
+def falar(ref, texto, prod="", origem="painel", anexos=None, responder_a=""):
     """Você (ou o Jarvis por você) fala com um membro. Se houver produção, ele vê o contexto dela.
     anexos: arquivos que você mandou (relativos a <KB>/youtube), que vão junto com a mensagem."""
     texto = (texto or "").strip()[:6000]
@@ -895,7 +932,7 @@ def falar(ref, texto, prod="", origem="painel", anexos=None):
         m = membro(ref)
         e = next((x for x in p["etapas"] if m and x["dono"] == m["id"] and x["estado"] != "aprovado"), None)
         etapa = e["id"] if e else ""
-    return enfileirar(ref, texto, prod, etapa, origem, anexos=validos)
+    return enfileirar(ref, texto, prod, etapa, origem, anexos=validos, responder_a=responder_a)
 
 
 def _avisar(txt):
@@ -958,8 +995,8 @@ def situacao_escritorio():
 
 REGRA = """## 🎬 Estúdio YouTube (equipe com nome)
 Vídeo para o YouTube é da EQUIPE do Estúdio, não seu: cada etapa tem dono e o dono do canal aprova cada uma.
-Equipe padrão: Rafael (estrategista e chefe), Camila (roteiro), Bruno (layout e identidade visual), Lúcia (narração),
-Diego (montagem), Helena (revisão), Paulo (publicação/SEO); o dono pode ter renomeado: `jarvis-youtube equipe`.
+Equipe padrão: Rafael (estrategista e chefe), Camila (roteiro), Bruno (layout e identidade visual), Larissa (designer:
+artes, thumbnails, peças), Lúcia (narração), Diego (montagem), Helena (revisão), Paulo (publicação/SEO); o dono pode ter renomeado: `jarvis-youtube equipe`.
 - O dono quer um vídeo novo: `jarvis-youtube producao nova "título" --formato horizontal|vertical --ideia "…"`.
 - O dono quer falar com alguém ("fala com o Bruno…"): `jarvis-youtube falar <nome> "mensagem" [--producao ID]`.
 - Mostrar algo visual ao dono: `jarvis-youtube previa arquivo… --texto "…"` (aparece no Estúdio e no Telegram).

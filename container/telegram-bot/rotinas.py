@@ -534,8 +534,12 @@ def _youtube(dados):
                 f"{p['id']} “{p['titulo']}”: " + (f"{e['nome']} ({e['estado']})" if (e := yt.etapa_atual(p)) else "✅ concluída")
                 for p in ps)}
         if op == "falar":
-            m = yt.falar(dados.get("nome"), dados.get("texto"), str(dados.get("producao") or ""), "jarvis")
-            return 200, {"ok": True, "texto": f"{m['emoji']} Passei para {m['nome']}; responde no painel e no Telegram."}
+            pelo_reg = str(dados.get("chamador") or "") == "reginaldo"
+            m = yt.falar(dados.get("nome"), dados.get("texto"), str(dados.get("producao") or ""),
+                         "reginaldo" if pelo_reg else "jarvis", responder_a="reginaldo" if pelo_reg else "")
+            return 200, {"ok": True, "texto": f"{m['emoji']} Passei para {m['nome']}; " + (
+                "a resposta volta para você como [RESPOSTA DA EQUIPE]." if pelo_reg else
+                "responde no painel e no Telegram.")}
         if op == "pedir":
             m = yt.enfileirar(dados.get("nome"), str(dados.get("texto") or ""), str(dados.get("producao") or ""), "",
                               "agente", de=(quem["nome"] if quem else "Jarvis"))
@@ -546,7 +550,10 @@ def _youtube(dados):
             return 200, {"ok": True, "texto": f"✅ produção {p['id']} criada; o briefing já está com o Rafael"}
         if op == "contratar":
             if quem and quem["id"] != "estrategista":
-                return 403, {"ok": False, "erro": "só o Rafael (chefe da equipe) ou o dono contratam"}
+                return 403, {"ok": False, "erro": "só o Rafael (chefe da equipe), o Reginaldo ou o dono contratam"}
+            ok_, motivo_ = _quem_pode_mandar(dados)
+            if not ok_ and not quem:
+                return 403, {"ok": False, "erro": motivo_}
             m = yt.salvar_membro({"nome": dados.get("nome"), "cargo": dados.get("cargo"),
                                   "instrucoes": dados.get("instrucoes"), "emoji": dados.get("emoji") or "🧑‍💼"})
             yt._avisar(f"🎬 Nova pessoa na equipe do YouTube: {m['nome']} ({m['cargo']}). Dá para editar ou "
