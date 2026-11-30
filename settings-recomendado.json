@@ -55,6 +55,7 @@
       "Bash(jarvis-estrategista:*)",
       "Bash(jarvis-gpt:*)",
       "Bash(jarvis-youtube:*)",
+      "Bash(jarvis-imagem:*)",
       "Bash(jarvis-instagram:*)",
       "Bash(jarvis-memoria:*)",
       "Bash(jarvis-atendimento:*)"

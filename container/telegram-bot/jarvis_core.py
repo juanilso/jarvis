@@ -296,6 +296,11 @@ class Execucao:
                 import youtube
                 sistema += ("\n\n" + pessoal.REGRA + "\n" + estrategista.REGRA + "\n" + youtube.REGRA + "\n"
                             + chatgpt.REGRA + "\n" + instagram.REGRA)
+                try:
+                    import ferramentas
+                    sistema += "\n\n" + ferramentas.regra()
+                except Exception:  # noqa: BLE001
+                    pass
                 import papeis
                 if papeis.extra("jarvis"):  # instruções do dono para o Jarvis (🧠 Cérebro › 🧩 Agentes)
                     sistema += "\n\nINSTRUÇÕES DO DONO PARA VOCÊ (Jarvis):\n" + papeis.extra("jarvis")

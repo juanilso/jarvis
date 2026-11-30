@@ -100,7 +100,7 @@ FERRAMENTAS (rode no terminal; a pasta atual é a da produção):
   visão) dá nota e lista problemas. OBRIGATÓRIO antes de mostrar arte ao dono: critique, corrija, critique de novo
   (até 3 rodadas) e só mostre com nota ≥ 8.
 - `jarvis-youtube narrar texto.txt saida.mp3 [--voz ID]` → narração (ElevenLabs ou voz gratuita do Jarvis).
-- `jarvis-gpt imagem "descrição" --formato horizontal|retrato|quadrado` → imagem com IA (ChatGPT, plano ilimitado).
+- `jarvis-imagem "descrição em inglês" --saida arq.png [--formato horizontal|retrato|vertical|quadrado] [--ref img.png] [--transparente]` → imagem com IA na ordem de ferramentas do dono (veja 🧰 FERRAMENTAS abaixo).
 - ffmpeg (já limitado para não travar a VPS), Python com Pillow. Um render pesado por vez.
 {clipes}
 Antes de entregar algo visual, ABRA os PNGs com Read e corrija: texto cortado ou pequeno, pouco contraste, poluição,
@@ -137,7 +137,7 @@ no fim. Português do Brasil natural, frases curtas para ouvir. Confira a duraç
    texto ≥ 52 px em 1080p; no máximo 2 famílias), estilo de legenda (posição, caixa, destaque da palavra), lower
    thirds, transições, ritmo (troca visual a cada 3 a 6 s), movimento (zoom suave, entrada de texto), música/efeitos.
 2. layout/modelo.html: o modelo HTML/CSS com as cenas-tipo (abertura, cena com texto, cena com dado/lista, legenda,
-   encerramento), que o Diego vai usar para montar. Fundos e ilustrações: jarvis-gpt imagem (sem texto na imagem; o
+   encerramento), que o Diego vai usar para montar. Fundos e ilustrações: jarvis-imagem (sem texto na imagem; o
    texto vem do HTML, que fica nítido e editável).
 3. layout/quadro-1.png … quadro-5.png renderizados com `jarvis-youtube quadro`, usando textos REAIS do roteiro.
    A Larissa (designer) faz as peças finais e a thumbnail na etapa "artes"; peça ajuda a ela (`pedir designer`)
@@ -158,7 +158,7 @@ Como trabalha:
 - Siga a identidade aprovada (layout.md: paleta, fontes, grade). Sem layout aprovado (arte avulsa), proponha 2 ou 3
   direções e mostre com `previa` antes de finalizar.
 - Texto SEMPRE em HTML/CSS renderizado (`jarvis-youtube quadro`), nunca escrito por IA de imagem (sai errado). Fundos,
-  ilustrações e texturas: `jarvis-gpt imagem "…"` (sem texto) e o HTML por cima.
+  ilustrações, mascotes e texturas: `jarvis-imagem "…"` (com --transparente para recortes) (sem texto) e o HTML por cima.
 - Peças do vídeo em PNG com fundo transparente quando forem sobrepostas (lower third, card, ícone):
   `<html style="background:transparent">` + `jarvis-youtube quadro … ` e confira o canal alfa.
 - Thumbnail 1280x720 (Shorts: capa 1080x1920): 3 a 4 palavras grandes, alto contraste, um foco só, legível em
@@ -853,7 +853,7 @@ def gerar_prompt(mid, objetivo="", ao_terminar=None):
               "entregar com as ferramentas jarvis-youtube), critérios concretos (tamanhos em px, contraste, tempos), "
               "erros proibidos tirados dos ajustes e aprendizados, e quando perguntar ao dono. Não invente ferramentas; "
               "use só: jarvis-youtube (entregar, previa, pedir, quadro, quadros, narrar, clipe, fonte, criticar, status), "
-              "jarvis-gpt imagem, ffmpeg, Python/Pillow. Até 900 palavras. Devolva SÓ o papel, entre as linhas "
+              "jarvis-imagem, ffmpeg, Python/Pillow. Até 900 palavras. Devolva SÓ o papel, entre as linhas "
               "<<<PAPEL e PAPEL>>>.")
 
     def rodar():
@@ -989,6 +989,14 @@ def enfileirar(mid, texto, prod="", etapa="", origem="painel", de="", anexos=Non
     return m
 
 
+def _regra_ferr():
+    try:
+        import ferramentas
+        return ferramentas.regra()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def _ferramentas():
     try:
         import clipes
@@ -1004,7 +1012,8 @@ def _sistema(m, prod="", etapa=""):
          f"EQUIPE:\n{eq}\n\nSEU PAPEL:\n{_instrucoes(m)}\n\nCOMO A EQUIPE TRABALHA: cada produção tem etapas com dono; "
          "o dono aprova cada uma. Você só trabalha na sua etapa ou no que te pedirem. Terminou? `jarvis-youtube "
          "entregar`. Tem dúvida que só o dono responde? Pergunte (no máximo 3 perguntas, com sugestão de resposta) e "
-         "pare. Não publique nada, não crie contas, nada de senhas.\n\n" + _ferramentas() + "\n\n" + LIMITES)
+         "pare. Não publique nada, não crie contas, nada de senhas.\n\n" + _ferramentas() + "\n\n" + _regra_ferr()
+         + "\n\n" + LIMITES)
     if prod:
         try:
             s += "\n\n" + _contexto_producao(producao(prod), etapa or None)

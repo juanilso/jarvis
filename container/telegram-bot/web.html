@@ -207,6 +207,12 @@ textarea{flex:1;resize:none;padding:10px;height:46px;max-height:140px}
 #mpes .nota a{color:var(--c2);word-break:break-all}#mpes .nota .tg{display:inline-block;font:11px var(--mono);border:1px solid var(--ln);border-radius:10px;padding:0 7px;margin-right:4px}
 #mpes .pend{border:1px solid rgba(251,191,36,.45);border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:13px;white-space:pre-wrap}
 .mvF small{grid-column:1/-1;color:var(--m);font-size:12px}.mvF.ok{border-color:rgba(52,211,153,.5)}.mvF.ok small{color:#86efac}
+#mfer .caixa{width:min(860px,100%);background:#06111b;border:1px solid var(--ln2);border-radius:12px;padding:18px 22px;position:relative;display:flex;flex-direction:column;gap:10px}
+#mfer h2{font:500 15px var(--mono);letter-spacing:.2em;color:var(--c2);margin:0}#mfer .fechar{position:absolute;right:12px;top:10px}
+#mfer .cat{border:1px solid var(--ln);border-radius:10px;padding:10px 12px}#mfer .cat h3{margin:0 0 6px;font-size:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#mfer .fr{display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px dashed var(--ln);font-size:13px;flex-wrap:wrap}
+#mfer .fr .n{flex:1;min-width:220px}#mfer .fr button{padding:2px 8px;font-size:12px}#mfer .fr small{display:block;color:var(--m)}
+#mfer .ok{color:var(--ok,#34d399)}#mfer .er{color:#fb7185}#mfer .nc{color:var(--m)}
 #magt .caixa{width:min(860px,100%);background:#06111b;border:1px solid var(--ln2);border-radius:12px;padding:18px 22px;position:relative;display:flex;flex-direction:column;gap:10px}
 #magt h2{font:500 15px var(--mono);letter-spacing:.2em;color:var(--c2);margin:0}#magt .fechar{position:absolute;right:12px;top:10px}
 #magt details{border:1px solid var(--ln);border-radius:10px;padding:8px 12px}#magt summary{cursor:pointer;font-size:14px}
@@ -228,8 +234,8 @@ input.oculto{-webkit-text-security:disc}button.pedeCod{align-self:flex-start;pad
 .galGpt img,.galGpt video{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;background:#000;cursor:pointer}
 .galGpt .acoes{display:flex;gap:4px;flex-wrap:wrap}.galGpt .acoes button{padding:2px 6px;font-size:11.5px}
 #mig .post{border:1px solid var(--ln);border-radius:8px;padding:6px 10px;font-size:12.5px;margin-bottom:5px}#mig .post a{color:var(--c2)}
-#magt,#mgpt,#mig,#mest,#msrv,#mpes,#mvoz,#chaves,#gestao,#kb,#guia,#cerebro,#filmes{position:fixed;inset:0;background:rgba(2,6,10,.72);display:none;align-items:flex-start;justify-content:center;z-index:20;overflow:auto;padding:30px 12px}
-#magt.aberto,#mgpt.aberto,#mig.aberto,#mest.aberto,#msrv.aberto,#mpes.aberto,#mvoz.aberto,#chaves.aberto,#gestao.aberto,#kb.aberto,#guia.aberto,#cerebro.aberto,#filmes.aberto{display:flex}
+#mfer,#magt,#mgpt,#mig,#mest,#msrv,#mpes,#mvoz,#chaves,#gestao,#kb,#guia,#cerebro,#filmes{position:fixed;inset:0;background:rgba(2,6,10,.72);display:none;align-items:flex-start;justify-content:center;z-index:20;overflow:auto;padding:30px 12px}
+#mfer.aberto,#magt.aberto,#mgpt.aberto,#mig.aberto,#mest.aberto,#msrv.aberto,#mpes.aberto,#mvoz.aberto,#chaves.aberto,#gestao.aberto,#kb.aberto,#guia.aberto,#cerebro.aberto,#filmes.aberto{display:flex}
 #kb .caixa{width:min(980px,100%);background:#06111b;border:1px solid var(--ln2);border-radius:12px;padding:18px;position:relative}
 #kb .caixa>h2,#kb .caixa>h3{font:500 15px var(--mono);letter-spacing:.2em;color:var(--c2);margin:0 0 12px}#kb .caixa>h3{font-size:11px;color:var(--c);margin:14px 0 6px}
 #kb .lin{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#kb input[type=text]{flex:1;min-width:160px;padding:8px 10px;font:inherit;color:var(--t);background:#081420;border:1px solid var(--ln);border-radius:6px}
@@ -606,6 +612,15 @@ main{grid-template-columns:260px minmax(0,1fr) 290px}
   <div class="waDica" id="fmStatus"></div>
   <div id="fmVideos" class="lin"></div>
 </div></div>
+<div id="mfer"><div class="caixa">
+  <button class="fechar" id="mfFechar" title="Fechar">✕</button>
+  <h2>🧰 FERRAMENTAS</h2>
+  <p class="waDica">Diga quais ferramentas os agentes usam em cada tipo de trabalho e em que ordem (todos: YouTube, Jarvis, Reginaldo). Toda vez que uma falha, você vê aqui o erro real (limite, crédito, chave) e recebe um aviso com onde resolver. Em <b>estrito</b>, se todas falharem, o agente para e te avisa: nada de substituto improvisado.</p>
+  <div id="mfLista"></div>
+  <label class="waDica" style="display:flex;flex-direction:column;gap:4px">Outras ferramentas que você tem e quando usar (os agentes leem isto)
+    <textarea id="mfNotas" style="min-height:80px" placeholder="Ex.: tenho Canva Pro (ainda sem integração: se a arte precisar de template do Canva, me avise que eu faço); mascote sempre no estilo 3D Pixar; prefira o Gemini para foto realista"></textarea></label>
+  <div class="lin" style="display:flex;gap:8px"><button class="prim" id="mfSalvar">💾 Salvar</button><span class="waDica" id="mfMsg"></span></div>
+</div></div>
 <div id="magt"><div class="caixa">
   <button class="fechar" id="maFechar" title="Fechar">✕</button>
   <h2>🧩 AGENTES E PROMPTS</h2>
@@ -822,6 +837,7 @@ main{grid-template-columns:260px minmax(0,1fr) 290px}
   <button id="cbChaves" style="align-self:flex-start">🔑 Chaves e conexões (trocar, testar, remover)</button>
   <button id="btnMaos" style="align-self:flex-start">🎧 Mãos livres e reconhecimento da minha voz</button>
   <a href="/youtube" style="align-self:flex-start"><button type="button">🎬 Estúdio YouTube (equipe com nome, etapas e aprovação)</button></a>
+  <button id="btnFer" style="align-self:flex-start">🧰 Ferramentas (qual usar em cada trabalho, estado e erros)</button>
   <button id="btnAgt" style="align-self:flex-start">🧩 Agentes e prompts (o papel de cada um: Jarvis, Juliana, Reginaldo, ChatGPT)</button>
   <button id="btnGpt" style="align-self:flex-start">🎨 ChatGPT, diretor de arte (imagem e vídeo; chave e gateway)</button>
   <button id="btnIg" style="align-self:flex-start">📸 Instagram (conectar, jogos automáticos, publicações)</button>
@@ -1785,6 +1801,38 @@ const MV=(()=>{
   $("mvTestar").onclick=()=>gravar($("mvTestar"),"teste");
   $("btnMaos").onclick=()=>{$("cerebro").classList.remove("aberto");$("mvoz").classList.add("aberto");MAOS.pausar(true);$("mvTesteR").textContent="";carregar()};
   $("mvFechar").onclick=()=>{if(gr){gr.r.parar();gr=null}$("mvoz").classList.remove("aberto");MAOS.pausar(false)};
+})();
+
+/* ---------- 🧰 ferramentas ---------- */
+(()=>{
+  let D={};
+  const post=async(u,b)=>(await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b||{})})).json().catch(()=>({ok:false,texto:"sem conexão"}));
+  const quando=t=>t?new Date(t*1000).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"";
+  function desenhar(){const c=D.config,st=D.estado;
+    $("mfLista").innerHTML=Object.entries(D.categorias).map(([cat,tit])=>`<div class="cat"><h3>${esc(tit)}
+      <label style="font-weight:400;font-size:12.5px;display:flex;gap:5px;align-items:center"><input type="checkbox" data-estrito="${cat}" ${c.estrito[cat]?"checked":""}> estrito</label></h3>
+      ${c.ordem[cat].map((f,i)=>{const s=st[f],lig=!c.desligadas.includes(f);
+        const est=!s.configurada?'<span class="nc">❌ não configurada</span>':s.estado==="erro"?`<span class="er">⚠ ${esc(s.explica)} (${quando(s.quando)})</span>`:s.estado==="ok"?`<span class="ok">✅ funcionando (${quando(s.ultimo_ok)})</span>`:'<span class="nc">· ainda não usada</span>';
+        return`<div class="fr"><b>${i+1}.</b><div class="n">${esc(s.nome)}<small>${est}${s.estado==="erro"&&s.erro?" · "+esc(s.erro.slice(0,160)):""}<br>onde configurar: ${esc(s.onde)}</small></div>
+        <button data-sobe="${cat}|${i}" ${i?"":"disabled"}>▲</button><button data-desce="${cat}|${i}" ${i<c.ordem[cat].length-1?"":"disabled"}>▼</button>
+        <label style="display:flex;gap:4px;align-items:center;font-size:12px"><input type="checkbox" data-liga="${f}" ${lig?"checked":""}> ligada</label>
+        <button data-testa="${f}">🧪 Testar</button><span class="waDica" data-res="${f}"></span></div>`}).join("")}</div>`).join("");
+    if(document.activeElement!==$("mfNotas"))$("mfNotas").value=c.notas||"";
+    const mover=(cat,i,d)=>{const o=c.ordem[cat];[o[i],o[i+d]]=[o[i+d],o[i]];desenhar()};
+    $("mfLista").querySelectorAll("[data-sobe]").forEach(b=>b.onclick=()=>{const [c_,i]=b.dataset.sobe.split("|");mover(c_,+i,-1)});
+    $("mfLista").querySelectorAll("[data-desce]").forEach(b=>b.onclick=()=>{const [c_,i]=b.dataset.desce.split("|");mover(c_,+i,1)});
+    $("mfLista").querySelectorAll("[data-estrito]").forEach(x=>x.onchange=()=>c.estrito[x.dataset.estrito]=x.checked);
+    $("mfLista").querySelectorAll("[data-liga]").forEach(x=>x.onchange=()=>{const f=x.dataset.liga;c.desligadas=c.desligadas.filter(y=>y!==f);if(!x.checked)c.desligadas.push(f)});
+    $("mfLista").querySelectorAll("[data-testa]").forEach(b=>b.onclick=async()=>{const f=b.dataset.testa,out=$("mfLista").querySelector(`[data-res="${f}"]`);
+      b.disabled=true;out.textContent="⏳ testando de verdade…";const r=await post("/api/ferramentas/testar",{id:f});b.disabled=false;out.textContent=r.texto||"";await carregar(true)})}
+  async function carregar(manterMsg){try{D=await (await fetch("/api/ferramentas")).json()}catch(e){return}
+    const msgs={};if(manterMsg)$("mfLista").querySelectorAll("[data-res]").forEach(x=>msgs[x.dataset.res]=x.textContent);
+    desenhar();Object.entries(msgs).forEach(([k,v])=>{const x=$("mfLista").querySelector(`[data-res="${k}"]`);if(x)x.textContent=v})}
+  $("mfSalvar").onclick=async()=>{const c=D.config;const r=await post("/api/ferramentas/salvar",{ordem:c.ordem,estrito:c.estrito,desligadas:c.desligadas,notas:$("mfNotas").value});
+    $("mfMsg").textContent=r.ok?"✔ salvo: vale a partir da próxima tarefa de cada agente":"⚠ erro";if(r.ok){D.config=r.config;desenhar()}};
+  $("btnFer").onclick=()=>{$("cerebro").classList.remove("aberto");$("mfer").classList.add("aberto");carregar()};
+  $("mfFechar").onclick=()=>$("mfer").classList.remove("aberto");
+  if(location.hash==="#ferramentas")setTimeout(()=>$("btnFer").click(),400);
 })();
 
 /* ---------- 🧩 agentes e prompts ---------- */

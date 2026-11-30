@@ -30,7 +30,7 @@ import jarvis_core as core
 TOKEN = os.environ.get("JARVIS_GATILHO_TOKEN", "").strip()
 ARQ = os.path.join(core.CONFIG_DIR, "rotinas.jsonl")
 ACOES = {"hermes", "jarvis", "pesquisar", "tendencias", "ideia", "avisar", "status", "atender",
-         "pagamento", "avisar_dono_cofre", "reginaldo", "estrategista", "chatgpt", "instagram", "youtube", "reginaldo_ferramenta", "painel_consultar", "painel_teste", "atendimento_cmd", "treinar_atendimento", "filme", "jogos",
+         "pagamento", "avisar_dono_cofre", "reginaldo", "estrategista", "chatgpt", "instagram", "youtube", "reginaldo_ferramenta", "imagem", "painel_consultar", "painel_teste", "atendimento_cmd", "treinar_atendimento", "filme", "jogos",
          "previa", "site_testar"}
 _lock = threading.Lock()
 
@@ -338,6 +338,8 @@ def executar(dados, publicar, pool, estado):
                      else "⏳ O Estrategista está terminando outra coisa; mande de novo em instantes."}
     if acao == "youtube":  # 🎬 Estúdio YouTube: equipe, produções, entregas, pedidos entre agentes
         return _youtube(dados)
+    if acao == "imagem":  # imagem com IA pela ordem de ferramentas do dono (registra e avisa se falhar)
+        return _imagem(dados)
     if acao == "reginaldo_ferramenta":  # panorama, projetos e missões do Reginaldo
         return _reginaldo_ferramenta(dados, publicar, pool, estado)
     if acao == "chatgpt":  # agente ChatGPT: imagem, vídeo, animação, pedido livre
@@ -727,3 +729,30 @@ def _reginaldo_ferramenta(dados, publicar, pool, estado):
     except ValueError as e:
         return 400, {"ok": False, "erro": str(e)}
     return 400, {"ok": False, "erro": "comando desconhecido"}
+
+
+def _imagem(dados):
+    import ferramentas
+    try:
+        saida = os.path.realpath(str(dados.get("saida") or ""))
+        raiz = os.path.realpath(os.environ.get("JARVIS_WORKSPACE", "/workspace"))
+        if not saida.startswith(raiz + os.sep):
+            return 400, {"ok": False, "erro": "a saída precisa ficar em /workspace"}
+        refs = [_arquivo_workspace(r) for r in (dados.get("refs") or [])[:6]]
+        so = str(dados.get("ferramenta") or "") or None
+        if so and so not in ferramentas.FERRAMENTAS:
+            return 400, {"ok": False, "erro": f"ferramenta desconhecida: {so}"}
+        png, de, tentativas = ferramentas.imagem(str(dados.get("texto") or "")[:30000], str(dados.get("formato") or "quadrado"),
+                                                 refs, bool(dados.get("transparente")), so)
+    except ValueError as e:
+        return 400, {"ok": False, "erro": str(e)}
+    except RuntimeError as e:
+        return 422, {"ok": False, "erro": f"{e}\n\nAVISE O DONO com esses erros (ele já foi notificado e resolve no "
+                                          "painel) e pare: não entregue substituto improvisado."}
+    os.makedirs(os.path.dirname(saida), exist_ok=True)
+    if not saida.lower().endswith(".png"):
+        saida += ".png"
+    with open(saida, "wb") as f:
+        f.write(png)
+    extra = ("\n(antes falharam: " + "; ".join(tentativas) + ")") if tentativas else ""
+    return 200, {"ok": True, "texto": f"✅ imagem salva em {saida} ({de}){extra}", "arquivo": saida, "de": de}

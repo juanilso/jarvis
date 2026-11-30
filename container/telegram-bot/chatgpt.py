@@ -41,7 +41,7 @@ PADRAO = {"url": "", "modelo_texto": "", "modelo_imagem": "gpt-image-2", "modelo
           "qualidade": "auto", "segundos": 8, "fonte": "propria"}
 # fonte "claude": usa o MESMO gateway já configurado para o Claude (ANTHROPIC_BASE_URL + a chave dele, no .env.claude),
 # pedindo os modelos GPT dele. Nada novo para cadastrar; a chave do Claude só vai para o endereço do próprio Claude.
-TAMANHOS = {"quadrado": "1024x1024", "vertical": "1024x1536", "horizontal": "1536x1024", "retrato": "1024x1536"}
+TAMANHOS = {"quadrado": "1024x1024", "vertical": "1024x1536", "horizontal": "1536x1024", "retrato": "1024x1536"}  # noqa: E501
 _trava = threading.Lock()
 _ocupado = {"ate": 0, "acao": ""}
 _auto = {}  # modelo de texto escolhido sozinho (por endereço)
@@ -382,8 +382,9 @@ def _png(caminho, maximo=1536):
     return b.getvalue()
 
 
-def imagem_bytes(prompt, formato="quadrado", referencias=None, qualidade=None):
-    """Devolve (png_bytes, de_onde). referencias: caminhos de imagens (edição / referência de estilo)."""
+def imagem_bytes(prompt, formato="quadrado", referencias=None, qualidade=None, fundo=None):
+    """Devolve (png_bytes, de_onde). referencias: caminhos de imagens (edição / referência de estilo).
+    fundo="transparent": PNG com fundo transparente (mascote, ícone, recorte)."""
     c = config()
     tam = TAMANHOS.get(formato, formato if re.fullmatch(r"\d{3,4}x\d{3,4}|auto", str(formato)) else "1024x1024")
     q = qualidade or c["qualidade"]
@@ -394,6 +395,8 @@ def imagem_bytes(prompt, formato="quadrado", referencias=None, qualidade=None):
             campos = {"model": modelo, "prompt": prompt[:30000], "size": tam, "n": "1"}
             if q != "auto":
                 campos["quality"] = q
+            if fundo:
+                campos.update(background=fundo, output_format="png")
             arqs = [("image[]", f"ref{i}.png", _png(p), "image/png") for i, p in enumerate(referencias[:8])]
             corpo, tipo = _multipart(campos, arqs)
             r = _pedir("/images/edits", corpo, tipo, tempo=400)
@@ -401,6 +404,8 @@ def imagem_bytes(prompt, formato="quadrado", referencias=None, qualidade=None):
             corpo = {"model": modelo, "prompt": prompt[:30000], "size": tam, "n": 1}
             if q != "auto":
                 corpo["quality"] = q
+            if fundo:
+                corpo.update(background=fundo, output_format="png")
             r = _pedir("/images/generations", corpo, tempo=400)
         dados = _bytes_da_resposta(r)
         if dados:
@@ -697,7 +702,8 @@ def situacao_escritorio():
 REGRA = """## ChatGPT (imagem e vídeo)
 Imagem e vídeo com IA (artes de post, banners, capas, thumbnails, fundos de vídeo, Reels) são do agente **ChatGPT**
 (chave/gateway do dono, plano ilimitado: pode usar à vontade). Comandos (rodam na hora e devolvem o caminho do arquivo):
-- `jarvis-gpt imagem "descrição" [--formato quadrado|retrato|horizontal] [--ref arquivo.png]`
+- Imagem para qualquer trabalho: prefira `jarvis-imagem "…" --saida arq.png` (segue a ordem de ferramentas do dono).
+- `jarvis-gpt imagem "descrição" [--formato quadrado|retrato|horizontal] [--ref arquivo.png]` (só ChatGPT, vai à galeria)
 - `jarvis-gpt video "descrição" [--formato vertical|horizontal] [--segundos 8] [--imagem arquivo.png]`
 - `jarvis-gpt animar arquivo.png [--formato vertical]`  (vídeo grátis com zoom; use se não houver modelo de vídeo)
 - `jarvis-gpt pedir "pedido completo"` (o agente decide e responde no painel e no Telegram) · `jarvis-gpt galeria`

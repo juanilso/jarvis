@@ -1101,6 +1101,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"erro": "não encontrado"}, 404)
             with open(it["arquivo"], "rb") as f:
                 return self._bytes(f.read(), "video/mp4" if it["tipo"] == "video" else "image/png", "private, max-age=86400")
+        if url.path == "/api/ferramentas":  # 🧰 central de ferramentas
+            import ferramentas
+            return self._json({"config": ferramentas.config(), "estado": ferramentas.estado(),
+                               "categorias": ferramentas.CATEGORIAS})
         if url.path == "/api/papeis":  # papéis (prompts) dos agentes fora do Estúdio
             import papeis
             return self._json({"agentes": papeis.todos()})
@@ -1571,6 +1575,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": ok, "texto": txt, "erro": None if ok else txt})
         if url.path.startswith("/api/youtube/"):
             return self._youtube_post(url.path.rsplit("/", 1)[1], dados)
+        if url.path in ("/api/ferramentas/salvar", "/api/ferramentas/testar"):
+            import ferramentas
+            if url.path.endswith("/salvar"):
+                return self._json({"ok": True, "config": ferramentas.salvar(dados)})
+            fid = str(dados.get("id") or "")
+            if fid not in ferramentas.FERRAMENTAS:
+                return self._json({"ok": False, "texto": "ferramenta desconhecida"}, 400)
+            return self._json(ferramentas.testar(fid))
         if url.path.startswith("/api/papeis/"):
             import papeis
             acao_p, aid = url.path.rsplit("/", 1)[1], str(dados.get("id") or "")

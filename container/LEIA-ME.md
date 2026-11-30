@@ -111,6 +111,26 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.77: 🧰 central de ferramentas (sem improviso e sem "limite" inventado)
+
+- **🧠 Cérebro › 🧰 Ferramentas.**
+  - Para cada tipo de trabalho (imagem/ilustração, vídeo com IA, voz, texto na arte/layout) você escolhe a ordem das
+    ferramentas: ChatGPT imagem, Gemini (Nano Banana), Cloudflare FLUX, Gemini Omni, ChatGPT vídeo, animar, ElevenLabs,
+    voz grátis, HTML.
+  - Você também liga e desliga cada uma e marca **estrito**: se todas falharem, o agente para e te avisa, em vez de
+    entregar algo improvisado.
+  - Há um campo para outras ferramentas que você tem e quando usar (ex.: Canva).
+- **Erro real, com data, para cada ferramenta.** O sistema separa os tipos de falha: limite/cota, sem crédito, chave
+  inválida, conteúdo recusado e instável. Há um botão 🧪 Testar com geração real.
+- **Aviso quando uma ferramenta falha:** pelo WhatsApp (Reginaldo) ou Telegram, no máximo um a cada 2 h por
+  ferramenta, com a causa e onde resolver (chave, crédito, plano).
+- **Os agentes recebem no prompt a sua ordem e o estado atual de cada ferramenta**: YouTube, Jarvis e Reginaldo.
+  Ficam proibidos de inventar limite e de fazer mascote, personagem ou ilustração "na mão" (Pillow/SVG/HTML).
+- **`jarvis-imagem "…" --saida arq.png [--transparente] [--ref img]`** é o caminho único para imagem: segue a sua
+  ordem, cai para a próxima se uma falhar, registra e avisa. `--transparente` gera PNG com fundo transparente no
+  ChatGPT (bom para mascote e recortes).
+- Vídeo (clipes) e ElevenLabs também registram falhas e avisam. Na voz, a narração segue com a voz grátis.
+
 ## Jarvis 1.76: gerente de produção, mudanças em cascata, prompts de todos os agentes e sala do YouTube
 
 - **🧭 Marcos, gerente de produção** (fixo na equipe do Estúdio).

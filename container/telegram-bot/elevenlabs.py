@@ -225,6 +225,11 @@ def narrar_mp3(texto, destino, voz=None):
                     feito = True
                 except Exception as e:  # noqa: BLE001
                     print("elevenlabs: falhou, usando a voz gratuita:", str(e)[:200], flush=True)
+                    try:
+                        import ferramentas
+                        ferramentas.falhou("elevenlabs", e)  # você é avisado (crédito/chave) e a narração segue
+                    except Exception:  # noqa: BLE001
+                        pass
                     origem = "gratuita"
             if not feito:  # voz gratuita: aceita até ~900 caracteres por vez
                 import jarvis_core

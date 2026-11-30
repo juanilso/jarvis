@@ -251,13 +251,21 @@ def gerar(prompt, saida, formato="horizontal", quadro=None, quadro_final=None, s
         anterior, motor = m["interacao"], "gemini"
         formato = m.get("formato", formato)
         prop = "9:16" if formato == "vertical" else "16:9"
-    if motor == "chatgpt":
-        import chatgpt
-        mp4, modelo = chatgpt.video_bytes(prompt, formato, segundos, quadro)
-        iid = ""
-    else:
-        mp4, iid, modelo = gemini(prompt, prop, resolucao, leia(quadro), leia(quadro_final), anterior, segundos,
-                                  modelo_fixo)
+    import ferramentas
+    fid = "chatgpt_video" if motor == "chatgpt" else "gemini_video"
+    try:
+        if motor == "chatgpt":
+            import chatgpt
+            mp4, modelo = chatgpt.video_bytes(prompt, formato, segundos, quadro)
+            iid = ""
+        else:
+            mp4, iid, modelo = gemini(prompt, prop, resolucao, leia(quadro), leia(quadro_final), anterior, segundos,
+                                      modelo_fixo)
+        ferramentas.ok(fid)
+    except Exception as e:  # noqa: BLE001
+        _tipo, explica = ferramentas.falhou(fid, e)
+        raise Erro(f"{ferramentas.FERRAMENTAS[fid][0]} falhou: {explica} ({str(e)[:250]}). Onde resolver: "
+                   f"{ferramentas.FERRAMENTAS[fid][2]}. Avise o dono com esse erro real e espere; não improvise.") from None
     os.makedirs(os.path.dirname(os.path.abspath(saida)), exist_ok=True)
     with open(saida, "wb") as f:
         f.write(mp4)
