@@ -51,6 +51,7 @@ PADRAO = {"ligas": list(LIGAS), "marca": "", "canais": True, "rodape": "Bom jogo
           "video": "desligado",  # desligado · animado (grátis: arte com zoom + cartões animados) · ia (fundo em vídeo pelo Gemini Omni)
           "sem_limite_1_70": True,
           "video_limite": 0,  # 0 = sem limite de gasto (decisão do dono, 29/11/2026)
+          "destaques_reais": True,  # ⭐ fotos reais dos destaques (quando os 2 times do jogo destaque têm foto)
           "arte_provedor": "gemini",  # quem desenha a arte do banner: gemini ou chatgpt (cai para os outros se falhar)
           "video_provedor": "gemini",  # quem gera o fundo com IA: gemini (Omni Flash) ou gateway (/v1/videos do seu gateway)
           "video_modelo_gateway": "",  # ID do modelo de vídeo na lista do gateway (/modelos)
@@ -102,6 +103,8 @@ def salvar_config(novo):
         c["video"] = novo["video"]
     if novo.get("video_provedor") in ("gemini", "gateway", "chatgpt"):
         c["video_provedor"] = novo["video_provedor"]
+    if "destaques_reais" in novo:
+        c["destaques_reais"] = bool(novo["destaques_reais"])
     if novo.get("arte_provedor") in ("gemini", "chatgpt"):
         c["arte_provedor"] = novo["arte_provedor"]
     if "video_modelo_gateway" in novo:

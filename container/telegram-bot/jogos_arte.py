@@ -1,4 +1,6 @@
 """Fundo do banner dos jogos gerado por IA (estádio, bola, jogadores GENÉRICOS nas cores dos times do jogo destaque).
+Com ⭐ destaques cadastrados (foto real enviada pelo dono) para os dois times, a IA faz só o estádio e as fotos entram
+por cima (destaques.py). A IA nunca gera o rosto de um jogador real.
 
 Regras do que é pedido à IA: nada de jogadores reais (direito de imagem), nada de escudos/logos/marcas, nada de texto.
 Provedores, nesta ordem (usa as chaves dos ajudantes): Gemini (modelo de imagem) → Cloudflare Workers AI (FLUX).
@@ -347,8 +349,35 @@ def _vertical(bruto):
     return fundo
 
 
+def _fundo_com_destaques(dia, destaque, pasta):
+    """Jogo destaque com foto real dos dois destaques (⭐): a IA faz só o estádio, sem pessoas (as fotos entram na capa,
+    jogos_imagem). Devolve (estádio, de_onde) ou None (falta foto, desligado ou erro: segue o banner de sempre)."""
+    try:
+        import destaques
+        import jogos
+        if not jogos.config().get("destaques_reais", True) or not destaque:
+            return None
+        if not (destaques.de(destaque.get("casa")) and destaques.de(destaque.get("fora"))):
+            return None
+        cache = os.path.join(pasta, f"{dia.isoformat()}-estadio-{destaques.slug(destaque.get('casa'))}.png")
+        if os.path.exists(cache):
+            fundo, origem = Image.open(cache).convert("RGB"), "estádio do dia (já gerado)"
+        else:
+            import ferramentas
+            png, origem, _t = ferramentas.imagem(destaques.pedido_estadio(destaque), "vertical")
+            fundo = _vertical(png)
+            fundo.save(cache, optimize=True)
+        return fundo, f"{origem} (estádio para as fotos reais dos destaques)"
+    except Exception as e:  # noqa: BLE001
+        print("destaques no banner:", e, flush=True)
+        return None
+
+
 def fundo_ia(dia, destaque, pasta):
     """Devolve (imagem PIL 1080x1920, de_onde) ou (None, motivo). Guarda a arte do dia para não gerar de novo."""
+    com_fotos = _fundo_com_destaques(dia, destaque, pasta)
+    if com_fotos:
+        return com_fotos
     cache = os.path.join(pasta, f"{dia.isoformat()}-arte.png")
     if os.path.exists(cache):
         try:

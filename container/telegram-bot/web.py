@@ -873,6 +873,33 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"mensagens": atendente.historico_chat(at), "ocupado": atendente.ocupado(n),
                                "pendente": ({"motivo": p["motivo"], "qual": p["qual"], "quando": p["quando"]} if p else None),
                                "procedimentos": atendente.ler_proc(at)})
+        if url.path == "/api/jogos/destaques":  # ⭐ fotos reais dos destaques por time
+            import destaques
+            import jogos
+            n = urllib.parse.parse_qs(url.query).get("ver", [""])[0]
+            if n:
+                r = destaques.de(n)
+                if not r:
+                    return self._json({"erro": "não encontrado"}, 404)
+                with open(r["foto"], "rb") as f:
+                    dados_img = f.read()
+                self.send_response(200)
+                self.send_header("Content-Type", "image/png")
+                self.send_header("Content-Length", str(len(dados_img)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(dados_img)
+                return
+            hoje = jogos.do_dia() or {}
+            times = []
+            for j in (hoje.get("jogos") or [])[:12]:
+                for k in ("casa", "fora"):
+                    if j.get(k) and j[k] not in times:
+                        times.append(j[k])
+            destaque = ((hoje.get("jogos") or [None])[0]) or {}
+            return self._json({"destaques": destaques.lista(), "times_hoje": times,
+                               "jogo_destaque": f"{destaque.get('casa', '')} x {destaque.get('fora', '')}" if destaque else "",
+                               "ligado": jogos.config().get("destaques_reais", True)})
         if url.path == "/api/jogos/uniformes":
             import jogos
             import jogos_arte
@@ -1448,6 +1475,14 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:  # noqa: BLE001
                 return self._json({"ok": False, "erro": str(e)[:200]}, 400)
             return self._json({"ok": True, "salvo": slug, "uniformes": jogos_arte.uniformes(jogos.DIR)})
+        if url.path == "/api/jogos/destaque_foto":  # ⭐ foto real do destaque de um time (corpo = imagem)
+            import destaques
+            q = urllib.parse.parse_qs(url.query)
+            try:
+                r = destaques.salvar_foto(q.get("time", [""])[0], self._corpo(), q.get("origem", [""])[0])
+            except ValueError as e:
+                return self._json({"ok": False, "erro": str(e)}, 400)
+            return self._json({"ok": True, "destaque": r, "destaques": destaques.lista()})
         if url.path == "/api/jogos/musica":  # música de fundo do vídeo dos jogos (o arquivo vem no corpo)
             import jogos
             import jogos_video
@@ -1708,6 +1743,29 @@ class Handler(BaseHTTPRequestHandler):
             threading.Thread(target=atendente._seguro, args=(atendente.conversar, texto_at, n, "painel", None),
                              kwargs={"voz": voz_at}, daemon=True).start()
             return self._json({"ok": True})
+        if url.path == "/api/jogos/destaque":  # ⭐ salvar nome/origem/espelhar, apagar ou sugerir o camisa 10
+            import destaques
+            import jogos
+            acao = str(dados.get("acao") or "salvar")
+            time_nome = str(dados.get("time") or "").strip()
+            try:
+                if acao == "apagar":
+                    destaques.apagar(time_nome)
+                elif acao == "sugerir":
+                    jogo = next((j for j in ((jogos.do_dia() or {}).get("jogos") or [])
+                                 if time_nome in (j.get("casa"), j.get("fora"))), None)
+                    if not jogo:
+                        return self._json({"erro": "esse time não está nos jogos de hoje"}, 400)
+                    nome = destaques.sugerir_camisa10(jogo, "casa" if jogo.get("casa") == time_nome else "fora")
+                    return self._json({"ok": True, "sugestao": nome})
+                elif acao == "ligar":
+                    jogos.salvar_config({"destaques_reais": bool(dados.get("ligado"))})
+                else:
+                    destaques.salvar(time_nome, jogador=dados.get("jogador"), origem=dados.get("origem"),
+                                     espelhar=dados.get("espelhar"))
+            except ValueError as e:
+                return self._json({"erro": str(e)}, 400)
+            return self._json({"ok": True, "destaques": destaques.lista()})
         if url.path == "/api/jogos/uniforme_texto":  # descrição do uniforme de um time (corrigir/apagar)
             import jogos_arte
             try:

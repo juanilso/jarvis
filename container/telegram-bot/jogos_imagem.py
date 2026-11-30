@@ -378,6 +378,23 @@ def abertura(jogo, dia, cfg, faixa_escura=True):
     return img
 
 
+def _capa_destaques(fundo, jogo, dia, cfg, pasta):
+    """⭐ Capa com as fotos reais dos destaques (destaques.py) + o jogo/hora/canal embaixo. Devolve o caminho ou None."""
+    try:
+        import destaques
+        img = destaques.montar(fundo, jogo)
+        if img is None:
+            return None
+        img = img.convert("RGBA")
+        img.alpha_composite(abertura(jogo, dia, {**cfg, "_pasta": pasta}))
+        cam = os.path.join(pasta, f"{dia.isoformat()}-jogos-capa.png")
+        img.convert("RGB").save(cam, optimize=True)
+        return cam
+    except Exception as e:  # noqa: BLE001
+        print("capa dos destaques:", e, flush=True)
+        return None
+
+
 def _desenhar_arte(jogos, dia, cfg, pasta, info):
     import jogos_arte
     fundo, origem = jogos_arte.fundo_ia(dia, jogos[0], cfg.get("_pasta_arte") or pasta)
@@ -386,6 +403,10 @@ def _desenhar_arte(jogos, dia, cfg, pasta, info):
         return None
     paginas = [jogos[i:i + POR_PAGINA_ARTE] for i in range(0, len(jogos), POR_PAGINA_ARTE)]
     caminhos = []
+    capa = _capa_destaques(fundo, jogos[0], dia, cfg, pasta) if "fotos reais" in (origem or "") else None
+    if capa:
+        caminhos.append(capa)
+        info["capa_destaques"] = capa
     for i, p in enumerate(paginas, 1):
         cam = os.path.join(pasta, f"{dia.isoformat()}-jogos-{i}.png")
         _pagina_arte(fundo, p, dia, {**cfg, "_pasta": pasta}, i, len(paginas)).save(cam, optimize=True)

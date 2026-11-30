@@ -382,6 +382,17 @@ main{grid-template-columns:260px minmax(0,1fr) 290px}
     <label><span><input type="checkbox" id="jgTgAuto"> Ao gerar, mandar no meu Telegram (banner + vídeos + imagem da TV)</span></label>
     <label><span>Formatos: <input type="checkbox" id="jgFmtV"> 📱 Vertical (Status/Reels) &nbsp; <input type="checkbox" id="jgFmtH"> 📺 Horizontal (TV)</span></label>
     <div style="grid-column:1/-1;display:flex;flex-direction:column;gap:8px;border:1px solid var(--ln);border-radius:8px;padding:10px">
+    <div class="waDica"><b>⭐ Destaques (foto real)</b>: o jogador de cada time no banner (o camisa 10, por padrão). Mande a foto <b>você</b> (de preferência PNG sem fundo, da cintura para cima) e diga de onde ela veio. Quando os 2 times do 1º jogo têm foto, a IA faz só o estádio (sem pessoas) e o banner ganha uma <b>capa</b> (1ª imagem): mandante à esquerda, visitante à direita, um virado para o outro (use “espelhar” se a foto vier olhando para fora), e embaixo o jogo, a hora e o canal. A capa <b>não vai para o Instagram</b>, só canal/WhatsApp/Telegram. A IA nunca desenha rosto de jogador real. Sem foto de um dos dois, sai o banner de sempre. <span id="jdHoje"></span></div>
+    <label><span><input type="checkbox" id="jdLigado"> Usar as fotos reais no banner quando houver</span></label>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <input id="jdTime" list="jdTimes" placeholder="time (como aparece na lista)" style="width:180px"><datalist id="jdTimes"></datalist>
+      <input id="jdJog" placeholder="jogador (ex.: camisa 10)" style="width:160px"><button id="jdSug" title="procura no elenco da ESPN quem usa a 10 (só o nome)">🔎 Quem é o 10?</button>
+      <input id="jdOrig" placeholder="origem/licença da foto (obrigatório)" style="flex:1;min-width:200px">
+      <label style="display:inline"><input type="checkbox" id="jdEsp"> espelhar</label>
+      <input type="file" id="jdArq" accept="image/png,image/jpeg,image/webp" style="max-width:220px"><button id="jdEnviar">Salvar</button></div>
+    <div id="jdLista" style="display:flex;gap:10px;flex-wrap:wrap"></div>
+    </div>
+    <div style="grid-column:1/-1;display:flex;flex-direction:column;gap:8px;border:1px solid var(--ln);border-radius:8px;padding:10px">
     <div class="waDica"><b>👕 Uniformes</b>: os 2 jogadores do fundo são genéricos (não existem) e vestem o uniforme dos times do 1º jogo. Qualquer time (Série D, internacionais…) é descrito sozinho pelo Claude na 1ª vez e fica guardado abaixo; se algum sair errado, corrija o texto. Para ficar idêntico, mande uma foto do uniforme. Para os escudos aparecerem, ligue "Escudos dos times".</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="jgUniTime" placeholder="nome do time como aparece na lista (ex.: Flamengo)" style="flex:1;min-width:220px">
       <input type="file" id="jgUniArq" accept="image/*" style="max-width:230px"><button id="jgUniEnviar">Enviar</button></div>
@@ -1371,7 +1382,7 @@ async function jgCarregar(){const j=await api("/api/jogos");if(!j||!j.config)ret
   if(document.activeElement!==$("jgProv"))$("jgProv").value=c.video_provedor||"gemini";if(document.activeElement!==$("jgArteProv"))$("jgArteProv").value=c.arte_provedor||"gemini";if(document.activeElement!==$("jgModGw"))$("jgModGw").value=c.video_modelo_gateway||"";
   $("jgRoteiro").checked=!!c.roteiro_claude;$("jgModGwL").style.display=$("jgProv").value==="gateway"?"":"none";
   if(!$("jg").contains(document.activeElement)){const fm=c.video_formatos||["vertical"];$("jgFmtV").checked=fm.includes("vertical");$("jgTgAuto").checked=c.telegram_ao_gerar!==false;$("jgFmtH").checked=fm.includes("horizontal");$("jgVolume").value=c.musica_volume??70;$("jgVolTxt").textContent=$("jgVolume").value;}
-  jgUni();
+  jgUni();jdCarregar();
   $("jgMusicaInfo").innerHTML=j.musica?'🎵 música enviada · <a href="/api/jogos/video?f=musica" target="_blank">ouvir</a>':"sem música (o animado sai mudo; o de IA sai com a torcida)";$("jgMusicaApagar").style.display=j.musica?"":"none";
   if(j.gerado&&j.gerado!==jgGerado){jgGerado=j.gerado;$("jgTexto").value=j.texto||"";
     $("jgImgs").innerHTML=j.imagens?Array.from({length:j.imagens},(_,i)=>`<a href="/api/jogos/imagem?n=${i+1}&t=${j.gerado}" target="_blank"><img src="/api/jogos/imagem?n=${i+1}&t=${j.gerado}" alt="jogos ${i+1}"></a>`).join(""):'<div class="waDica">sem imagem</div>';
@@ -1409,6 +1420,25 @@ function jgDesc(d){d=d||{};const ks=Object.keys(d).sort();$("jgDescN").textConte
   $("jgDescLista").querySelectorAll("a[data-t]").forEach(a=>a.onclick=e=>{e.preventDefault();$("jgDescTime").value=a.dataset.t;$("jgDescTxt").value=a.dataset.x;$("jgDescTxt").focus()})}
 $("jgDescSalvar").onclick=async()=>{const r=await api("/api/jogos/uniforme_texto",{time:$("jgDescTime").value.trim(),texto:$("jgDescTxt").value.trim()});
   if(r.erro){$("jgMsg").textContent="⚠ "+r.erro;return}$("jgMsg").textContent="✅ uniforme salvo: use 🎨 Nova arte para ver";$("jgDescTime").value="";$("jgDescTxt").value="";jgDesc(r.descricoes)};
+async function jdCarregar(){const r=await fetch("/api/jogos/destaques").then(r=>r.json()).catch(()=>null);if(!r)return;
+  $("jdLigado").checked=r.ligado!==false;$("jdTimes").innerHTML=(r.times_hoje||[]).map(t=>`<option value="${esc(t)}">`).join("");
+  $("jdHoje").textContent=r.jogo_destaque&&r.jogo_destaque.trim()!=="x"?"Jogo destaque de hoje: "+r.jogo_destaque+".":"";
+  $("jdLista").innerHTML=(r.destaques||[]).map(d=>`<div style="text-align:center;font-size:12px;max-width:110px">${d.tem_foto?`<img src="/api/jogos/destaques?ver=${encodeURIComponent(d.time)}&t=${Date.now()}" style="width:96px;height:120px;object-fit:contain;background:#222;border-radius:8px;display:block;${d.espelhar?"transform:scaleX(-1)":""}">`:'<div style="width:96px;height:120px;background:#222;border-radius:8px;display:flex;align-items:center;justify-content:center">sem foto</div>'}<b>${esc(d.time)}</b><br>${esc(d.jogador||"")}<br><span class="waDica" title="${esc(d.origem||"")}">fonte: ${esc((d.origem||"—").slice(0,30))}</span><br><a href="#" data-ed="${esc(d.time)}">editar</a> · <a href="#" data-ap="${esc(d.time)}">✕</a></div>`).join("")||'<span class="waDica">nenhum destaque cadastrado</span>';
+  const dl=r.destaques||[];
+  $("jdLista").querySelectorAll("a[data-ed]").forEach(a=>a.onclick=e=>{e.preventDefault();const d=dl.find(x=>x.time===a.dataset.ed)||{};$("jdTime").value=d.time||"";$("jdJog").value=d.jogador||"";$("jdOrig").value=d.origem||"";$("jdEsp").checked=!!d.espelhar});
+  $("jdLista").querySelectorAll("a[data-ap]").forEach(a=>a.onclick=async e=>{e.preventDefault();if(!confirm("Tirar o destaque de "+a.dataset.ap+"?"))return;await api("/api/jogos/destaque",{acao:"apagar",time:a.dataset.ap});jdCarregar()})}
+$("jdLigado").onchange=()=>api("/api/jogos/destaque",{acao:"ligar",ligado:$("jdLigado").checked});
+$("jdSug").onclick=async()=>{const t=$("jdTime").value.trim();if(!t){$("jgMsg").textContent="⚠ escolha o time";return}$("jgMsg").textContent="🔎 procurando no elenco…";
+  const r=await api("/api/jogos/destaque",{acao:"sugerir",time:t});if(r.erro){$("jgMsg").textContent="⚠ "+r.erro;return}
+  if(r.sugestao){$("jdJog").value=r.sugestao;$("jgMsg").textContent="✅ camisa 10 pela ESPN: "+r.sugestao+" (confira)"}else $("jgMsg").textContent="não achei o 10 no elenco da ESPN; escreva o nome"};
+$("jdEnviar").onclick=async()=>{const t=$("jdTime").value.trim(),o=$("jdOrig").value.trim(),f=$("jdArq").files[0];
+  if(!t){$("jgMsg").textContent="⚠ diga o time";return}
+  if(f){if(!o){$("jgMsg").textContent="⚠ diga de onde veio a foto (origem/licença)";return}
+    const r=await fetch("/api/jogos/destaque_foto?time="+encodeURIComponent(t)+"&origem="+encodeURIComponent(o),{method:"POST",body:f}).then(r=>r.json());
+    if(!r.ok){$("jgMsg").textContent="⚠ "+(r.erro||"falhou");return}}
+  const r2=await api("/api/jogos/destaque",{time:t,jogador:$("jdJog").value.trim(),origem:o,espelhar:$("jdEsp").checked});
+  if(r2.erro){$("jgMsg").textContent="⚠ "+r2.erro;return}
+  $("jgMsg").textContent="✅ destaque salvo: use 🎨 Nova arte para ver";$("jdArq").value="";jdCarregar()};
 async function jgUni(lista){if(!lista){const r=await api("/api/jogos/uniformes");lista=(r&&r.uniformes)||[];jgDesc(r&&r.descricoes)}
   $("jgUniLista").innerHTML=lista.map(n=>`<div style="text-align:center;font-size:12px"><img src="/api/jogos/uniformes?ver=${encodeURIComponent(n)}&t=${Date.now()}" style="width:72px;height:72px;object-fit:cover;border-radius:8px;display:block"><span>${esc(n)}</span> <a href="#" data-n="${esc(n)}">✕</a></div>`).join("")||'<span class="waDica">nenhum enviado</span>';
   $("jgUniLista").querySelectorAll("a[data-n]").forEach(a=>a.onclick=async e=>{e.preventDefault();const r=await fetch("/api/jogos/uniforme?apagar="+encodeURIComponent(a.dataset.n),{method:"POST"}).then(r=>r.json());jgUni(r.uniformes)})}

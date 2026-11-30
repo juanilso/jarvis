@@ -111,6 +111,13 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.78: ⭐ destaques com foto real no banner dos jogos
+
+- **⚽ Jogos → ⭐ Destaques (foto real)**: por time, cadastre o jogador (o camisa 10, por padrão) e **a foto que você mandar** (de preferência PNG sem fundo, da cintura para cima). A **origem/licença da foto é obrigatória**. O botão **🔎 Quem é o 10?** procura no elenco da ESPN só o **nome**; a foto é sempre você que manda.
+- Quando os **dois** times do 1º jogo têm foto, a IA gera **só o estádio, sem pessoas**, e o banner ganha uma **capa** (1ª imagem): mandante à esquerda, visitante à direita, virados um para o outro, e embaixo o jogo, a hora e o canal. As outras páginas usam o mesmo estádio.
+- A foto não é alterada além de recorte, tamanho, **espelhar** (se você marcar) e a fusão com o fundo. **A IA nunca desenha o rosto de um jogador real.**
+- A capa **não vai para o Instagram** (só canal/WhatsApp/Telegram). Sem foto de um dos dois times, ou com a opção desligada, o banner sai como antes.
+
 ## Jarvis 1.77: 🧰 central de ferramentas (sem improviso e sem "limite" inventado)
 
 - **🧠 Cérebro › 🧰 Ferramentas.**

@@ -484,7 +484,8 @@ def publicar_jogos(d=None, forcar=False):
     res = []
     if c["jogos_feed"] and (forcar or "feed" not in feito) and d.get("imagens"):
         try:
-            r = publicar(d["imagens"][:10], legenda, origem="jogos")
+            # a capa com fotos reais dos destaques não vai para o Instagram (combinado com o dono)
+            r = publicar([i for i in d["imagens"] if not str(i).endswith("-jogos-capa.png")][:10], legenda, origem="jogos")
             feito.add("feed")
             res.append(f"banner ✅ {r.get('link') or r['id']}")
         except Exception as e:  # noqa: BLE001
