@@ -387,6 +387,16 @@ def _capa_destaques(fundo, jogo, dia, cfg, pasta):
             return None
         img = img.convert("RGBA")
         img.alpha_composite(abertura(jogo, dia, {**cfg, "_pasta": pasta}))
+        d = ImageDraw.Draw(img)  # crédito das fotos de licença livre (a licença exige)
+        f_cred = _fonte("DejaVuSans.ttf", 18)
+        for lado, x_al in (("casa", "esq"), ("fora", "dir")):
+            r = destaques.de(jogo.get(lado)) or {}
+            if r.get("credito"):
+                t = _caber(d, r["credito"], f_cred, L / 2 - 40)
+                w = d.textlength(t, font=f_cred)
+                x = 20 if x_al == "esq" else L - 20 - w
+                d.text((x + 1, 1031), t, font=f_cred, fill=(0, 0, 0))
+                d.text((x, 1030), t, font=f_cred, fill=(225, 225, 225))
         cam = os.path.join(pasta, f"{dia.isoformat()}-jogos-capa.png")
         img.convert("RGB").save(cam, optimize=True)
         return cam

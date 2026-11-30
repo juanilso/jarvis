@@ -3,7 +3,9 @@
 Como funciona:
 - Você cadastra, por time, o jogador e a foto (de preferência PNG já recortado, sem fundo: o Canva tem "remover fundo").
   É obrigatório dizer de onde veio a foto (origem/licença): o uso e a fonte são decisão sua.
-- O Jarvis sugere quem veste a 10 pelo elenco da ESPN (só o NOME; a foto é sempre você que manda).
+- O Jarvis sugere quem veste a 10 pelo elenco da ESPN (só o NOME) e ACHA fotos do jogador no Wikimedia Commons, só
+  as de licença livre (CC BY, CC BY-SA, CC0, domínio público); você escolhe qual usar e o crédito (autor/licença)
+  sai na capa, como a licença pede. Ou você manda a sua.
 - Quando os DOIS times do jogo destaque têm foto, a IA gera só o estádio (sem pessoas) e o banner ganha uma CAPA
   (1ª imagem) com as duas fotos reais: da cintura para cima, um de cada lado (mandante à esquerda), virados um para o
   outro, e embaixo o jogo, a hora e o canal. As páginas com a lista usam o mesmo estádio, sem jogadores.
@@ -18,6 +20,7 @@ import os
 import re
 import time
 import unicodedata
+import urllib.parse
 import urllib.request
 
 from PIL import Image, ImageFilter
@@ -69,7 +72,7 @@ def lista():
             for k, v in sorted(_ler().items(), key=lambda kv: kv[1].get("time", kv[0]))]
 
 
-def salvar(time_nome, jogador=None, origem=None, espelhar=None, numero=None):
+def salvar(time_nome, jogador=None, origem=None, espelhar=None, numero=None, credito=None):
     s = slug(time_nome)
     if not s:
         raise ValueError("diga o time")
@@ -83,6 +86,8 @@ def salvar(time_nome, jogador=None, origem=None, espelhar=None, numero=None):
         r["espelhar"] = bool(espelhar)
     if numero is not None:
         r["numero"] = str(numero)[:3]
+    if credito is not None:
+        r["credito"] = str(credito)[:120]
     r["atualizado"] = time.strftime("%Y-%m-%d %H:%M")
     d[s] = r
     _gravar(d)
@@ -110,6 +115,8 @@ def salvar_foto(time_nome, dados, origem):
     d = _ler()
     d[s]["foto"] = caminho
     d[s]["recortada"] = _tem_transparencia(im)
+    if not origem.startswith("Wikimedia Commons"):
+        d[s].pop("credito", None)
     _gravar(d)
     return d[s]
 
@@ -154,6 +161,78 @@ def sugerir_camisa10(jogo, lado):
     return ""
 
 
+# ------------------------------------------------------------------ achar a foto (Wikimedia Commons, licença livre)
+COMMONS = os.environ.get("JARVIS_COMMONS_URL") or "https://commons.wikimedia.org/w/api.php"
+LIVRES = ("cc by", "cc-by", "cc0", "public domain", "domínio público", "pd")
+
+
+def _livre(lic):
+    """CC BY, CC BY-SA, CC0 ou domínio público. Fora: NC (não comercial) e ND (sem recorte/montagem)."""
+    t = str(lic or "").lower()
+    return bool(t) and any(x in t for x in LIVRES) and not re.search(r"\b(nc|nd)\b", t)
+
+
+def _sem_html(t):
+    return " ".join(re.sub(r"<[^>]+>", " ", str(t or "")).split())[:120]
+
+
+def buscar_fotos(jogador, time_nome="", limite=8):
+    """Procura fotos do jogador no Wikimedia Commons e devolve só as de licença livre (CC BY, CC BY-SA, CC0, domínio
+    público), com autor e licença para o crédito. Nada é baixado aqui: o dono escolhe qual usar."""
+    jogador = " ".join(str(jogador or "").split())
+    if not jogador:
+        raise ValueError("diga o nome do jogador (use 🔎 Quem é o 10? ou escreva)")
+    achadas, vistos = [], set()
+    for termo in (f"{jogador} {time_nome}".strip(), jogador):
+        q = urllib.parse.urlencode({"action": "query", "format": "json", "generator": "search", "gsrnamespace": 6,
+                                    "gsrsearch": f"{termo} filetype:bitmap", "gsrlimit": 20, "prop": "imageinfo",
+                                    "iiprop": "url|extmetadata|size", "iiurlwidth": 480})
+        try:
+            with urllib.request.urlopen(urllib.request.Request(f"{COMMONS}?{q}", headers={"User-Agent": UA}), timeout=25) as r:
+                dados = json.loads(r.read())
+        except Exception as e:  # noqa: BLE001
+            raise RuntimeError(f"Wikimedia Commons não respondeu: {str(e)[:120]}") from None
+        paginas = sorted((dados.get("query") or {}).get("pages", {}).values(), key=lambda p: p.get("index", 99))
+        for pg in paginas:
+            info = (pg.get("imageinfo") or [{}])[0]
+            meta = info.get("extmetadata") or {}
+            lic = _sem_html((meta.get("LicenseShortName") or {}).get("value"))
+            if not _livre(lic):
+                continue
+            if pg.get("title") in vistos or (info.get("height") or 0) < 400:
+                continue
+            vistos.add(pg.get("title"))
+            achadas.append({"titulo": pg.get("title", ""), "miniatura": info.get("thumburl") or "",
+                            "url": info.get("url") or "", "pagina": info.get("descriptionurl") or "",
+                            "autor": _sem_html((meta.get("Artist") or {}).get("value")) or "autor não informado",
+                            "licenca": lic, "tamanho": f"{info.get('width')}x{info.get('height')}"})
+        if len(achadas) >= limite:
+            break
+    return achadas[:limite]
+
+
+def usar_foto_commons(time_nome, titulo, jogador=""):
+    """Baixa a foto escolhida PELO DONO no Commons (só de upload.wikimedia.org) e guarda com o crédito."""
+    q = urllib.parse.urlencode({"action": "query", "format": "json", "titles": titulo, "prop": "imageinfo",
+                                "iiprop": "url|extmetadata", "iiurlwidth": 1400})
+    with urllib.request.urlopen(urllib.request.Request(f"{COMMONS}?{q}", headers={"User-Agent": UA}), timeout=25) as r:
+        pg = next(iter(json.loads(r.read()).get("query", {}).get("pages", {}).values()), {})
+    info = (pg.get("imageinfo") or [{}])[0]
+    meta = info.get("extmetadata") or {}
+    lic = _sem_html((meta.get("LicenseShortName") or {}).get("value"))
+    if not _livre(lic):
+        raise ValueError("essa foto não tem licença livre para uso e recorte")
+    url = info.get("thumburl") or info.get("url") or ""
+    if not (url.startswith("https://upload.wikimedia.org/") or os.environ.get("JARVIS_COMMONS_URL")):
+        raise ValueError("endereço da foto inesperado")
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=60) as r:
+        dados = r.read(16 * 1024 * 1024)
+    autor = _sem_html((meta.get("Artist") or {}).get("value")) or "autor não informado"
+    origem = f"Wikimedia Commons · {autor} · {lic} · {info.get('descriptionurl', '')}"
+    salvar_foto(time_nome, dados, origem)
+    return salvar(time_nome, jogador=jogador or None, credito=f"Foto: {autor} / {lic}")
+
+
 def _ligas():
     import jogos
     return {**jogos.LIGAS, **jogos.INTERNACIONAIS}
@@ -164,16 +243,12 @@ def _recorte(r, alvo_h, espelhar):
     im = Image.open(r["foto"]).convert("RGBA")
     if espelhar:
         im = im.transpose(Image.FLIP_LEFT_RIGHT)
-    if not r.get("recortada"):  # foto com fundo: funde as bordas (sem recortar a pessoa)
+    if not r.get("recortada"):  # foto com fundo: vinheta oval (a pessoa fica, o fundo da foto some no estádio)
         from PIL import ImageDraw
         w, h = im.size
         mask = Image.new("L", (w, h), 0)
-        borda = max(12, int(min(w, h) * 0.12))
-        dr = ImageDraw.Draw(mask)
-        for d in range(borda, -1, -1):  # retângulos de dentro para fora: borda em degradê (em cima e nos lados)
-            dr.rectangle((borda - d, borda - d, w - 1 - (borda - d), h - 1), fill=int(255 * (borda - d) / borda))
-        dr.rectangle((borda, borda, w - 1 - borda, h - 1), fill=255)
-        im.putalpha(mask.filter(ImageFilter.GaussianBlur(borda / 3)))
+        ImageDraw.Draw(mask).ellipse((int(w * 0.1), int(h * 0.09), int(w * 0.9), int(h * 1.4)), fill=255)
+        im.putalpha(mask.filter(ImageFilter.GaussianBlur(max(w, h) * 0.06)))
     else:  # recortada: tira a sobra transparente em volta, para o tamanho valer para a pessoa
         caixa = im.getchannel("A").point(lambda v: 255 if v > 16 else 0).getbbox()
         if caixa:
@@ -220,4 +295,4 @@ def pedido_estadio(jogo):
             "stadium at night seen from pitch level, bright floodlights, light beams and haze, green pitch, crowd "
             f"bokeh. Left side lit with {c1} light, right side lit with {c2} light. NO players, NO people in the "
             "foreground, empty space on the left and right thirds for overlays. Absolutely NO text, letters, logos or "
-            "watermarks. Keep the central vertical strip darker and clean. Cinematic, high detail.")
+            "watermarks. Keep the central vertical strip darker and clean. Cinematic, high detail." + jogos_arte.prompt_extra())

@@ -111,6 +111,13 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.79: 📷 o Jarvis acha a foto do jogador + 🎨 prompt da arte
+
+- A seção **⭐ Banner: jogadores (foto real) e 🎨 prompt da arte** agora fica **no topo** da janela ⚽ Jogos (antes estava lá embaixo).
+- **📷 Achar foto**: depois do **🔎 Quem é o 10?**, o Jarvis procura fotos do jogador no **Wikimedia Commons** e mostra só as de **licença livre** que permitem recorte (CC BY, CC BY-SA, CC0, domínio público; ficam de fora as "NC" e "ND"). Você toca em **✅ Usar esta** e pronto. O crédito (autor/licença) sai pequeno na capa, como a licença exige.
+- Fotos com fundo agora entram com uma **vinheta oval**, sem o "retângulo".
+- **🎨 Prompt da arte**: escreva o que quer a mais no fundo (estádio, clima, cores). Vale para a arte normal e para o estádio da capa. A IA continua sem desenhar pessoas reais nem logos.
+
 ## Jarvis 1.78: ⭐ destaques com foto real no banner dos jogos
 
 - **⚽ Jogos → ⭐ Destaques (foto real)**: por time, cadastre o jogador (o camisa 10, por padrão) e **a foto que você mandar** (de preferência PNG sem fundo, da cintura para cima). A **origem/licença da foto é obrigatória**. O botão **🔎 Quem é o 10?** procura no elenco da ESPN só o **nome**; a foto é sempre você que manda.

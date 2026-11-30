@@ -899,7 +899,8 @@ class Handler(BaseHTTPRequestHandler):
             destaque = ((hoje.get("jogos") or [None])[0]) or {}
             return self._json({"destaques": destaques.lista(), "times_hoje": times,
                                "jogo_destaque": f"{destaque.get('casa', '')} x {destaque.get('fora', '')}" if destaque else "",
-                               "ligado": jogos.config().get("destaques_reais", True)})
+                               "ligado": jogos.config().get("destaques_reais", True),
+                               "prompt_extra": jogos.config().get("arte_prompt_extra", "")})
         if url.path == "/api/jogos/uniformes":
             import jogos
             import jogos_arte
@@ -1760,6 +1761,20 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"ok": True, "sugestao": nome})
                 elif acao == "ligar":
                     jogos.salvar_config({"destaques_reais": bool(dados.get("ligado"))})
+                elif acao == "prompt":
+                    jogos.salvar_config({"arte_prompt_extra": str(dados.get("texto") or "")})
+                    return self._json({"ok": True})
+                elif acao == "buscar_fotos":
+                    try:
+                        fotos = destaques.buscar_fotos(dados.get("jogador"), time_nome)
+                    except RuntimeError as e:
+                        return self._json({"erro": str(e)}, 502)
+                    return self._json({"ok": True, "fotos": fotos})
+                elif acao == "usar_foto":
+                    try:
+                        destaques.usar_foto_commons(time_nome, str(dados.get("titulo") or ""), str(dados.get("jogador") or ""))
+                    except (OSError, RuntimeError) as e:
+                        return self._json({"erro": f"não consegui baixar: {str(e)[:150]}"}, 502)
                 else:
                     destaques.salvar(time_nome, jogador=dados.get("jogador"), origem=dados.get("origem"),
                                      espelhar=dados.get("espelhar"))

@@ -203,7 +203,18 @@ def pedido(jogo, refs=None):
             "The kit colors and patterns are the most important part of the image and must be accurate and vivid. "
             "Real soccer kits only (short-sleeve jersey, shorts, socks): NOT American football, no helmets, no pads. "
             "Jerseys have NO crests, NO logos, NO sponsors, NO numbers, NO names. Absolutely NO text, letters or "
-            "watermarks anywhere. Keep the central vertical strip darker and clean for text overlay. Cinematic, high detail.")
+            "watermarks anywhere. Keep the central vertical strip darker and clean for text overlay. Cinematic, high detail."
+            + prompt_extra())
+
+
+def prompt_extra():
+    """Instrução sua para a arte (⚽ Jogos → 🎨 Prompt da arte), somada ao pedido."""
+    try:
+        import jogos
+        t = " ".join(str(jogos.config().get("arte_prompt_extra") or "").split())
+    except Exception:  # noqa: BLE001
+        t = ""
+    return f" Extra instructions from the owner (follow them, but never draw real people or logos): {t}" if t else ""
 
 
 def _http(url, corpo=None, cab=None, tempo=120):
