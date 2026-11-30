@@ -70,6 +70,10 @@ textarea{min-height:64px;resize:vertical}label{display:block;font-size:12px;colo
 .digitando{color:var(--m);font-size:12.5px;padding:2px}
 .vazio{color:var(--m);font-size:13px}
 dialog{background:var(--pn);color:var(--t);border:1px solid var(--ln2);border-radius:12px;max-width:560px;width:calc(100% - 24px)}
+#dMembro,#dMarca{max-width:800px}
+.mkGrade{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px;margin-top:6px}
+.mkGrade div{border:1px solid var(--ln);border-radius:8px;padding:5px;font-size:11px;color:var(--m);display:flex;flex-direction:column;gap:4px;word-break:break-all}
+.mkGrade img{width:100%;aspect-ratio:16/9;object-fit:contain;background:#000;border-radius:5px;cursor:zoom-in}
 dialog::backdrop{background:rgba(0,0,0,.6)}
 .ps{position:relative}.ps:not(:last-child)::after{content:"→";position:absolute;right:-9px;top:50%;transform:translateY(-50%);color:var(--ln2);font-size:12px;z-index:1}
 .modelo{grid-column:1/-1;border:1px solid var(--ln);border-radius:9px;background:#070d18;padding:6px;font-size:12px;color:var(--m)}
@@ -109,6 +113,7 @@ details summary{cursor:pointer;color:var(--m);font-size:12.5px}
   <div class="logo"><b>▶</b> ESTÚDIO YOUTUBE<small>a equipe do canal · cada etapa com dono e a sua aprovação</small></div>
   <label class="pill" title="Quantos agentes podem trabalhar ao mesmo tempo (cada um na sua tarefa). Mais = mais rápido, mas usa mais memória da VPS." style="display:flex;gap:6px;align-items:center;cursor:default">⚡ ao mesmo tempo <select id="pPar" style="width:auto;padding:1px 4px;font-size:11px"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
   <span class="pill" id="pSit">…</span>
+  <button class="btn" id="bMarca" title="Cores, fontes, logos, referências e o layout aprovado: o ponto de partida de toda arte">🎨 Identidade do canal</button>
   <a class="btn" href="/">← Painel</a><a class="btn" href="/escritorio">🏢 Escritório</a>
 </header>
 <div class="wrap">
@@ -157,10 +162,33 @@ details summary{cursor:pointer;color:var(--m);font-size:12.5px}
   <div class="linha"><label style="flex:1">Nome<input id="mNome" maxlength="30" required></label><label style="width:80px">Emoji<input id="mEmoji" maxlength="4"></label><label style="width:70px">Cor<input id="mCor" type="color" style="height:38px;padding:2px"></label></div>
   <label>Cargo<input id="mCargo" maxlength="60"></label>
   <label>Instruções suas para ele(a): estilo, preferências, o que evitar<textarea id="mInstr" style="min-height:110px" maxlength="4000"></textarea></label>
-  <details id="mBaseBox"><summary>Ver o papel padrão (o que ele já sabe fazer)</summary><div class="nota" id="mBase" style="margin-top:6px;font-size:12.5px"></div></details>
+  <label>Papel completo (prompt) <span id="mPEst" class="vazio"></span> <button type="button" class="btn peq" id="mPPadrao">↺ voltar ao padrão</button>
+    <textarea id="mPrompt" style="min-height:220px;font-size:12.5px;font-family:var(--mono)"></textarea></label>
+  <div class="card" style="padding:9px;margin-top:8px;background:var(--pn2)">
+    <b style="font-size:13px">✨ Pedir ao Jarvis para escrever um papel melhor</b>
+    <div class="vazio" style="font-size:12px">Ele lê o papel atual, suas instruções, os aprendizados e os ajustes que você já pediu, e escreve um papel com processo, checklist e critérios. Fica como proposta: você revisa e aplica.</div>
+    <div class="linha" style="margin-top:6px"><input id="mObj" style="flex:1" placeholder="O que melhorar? Ex.: layout com cara de canal grande, parar de errar tamanho de fonte"><button type="button" class="btn" id="mGerar">✨ Escrever</button></div>
+    <div id="mProp" style="margin-top:6px"></div>
+  </div>
+  <label>Aprendizados (vêm sozinhos dos ajustes que você pede; valem para todos os vídeos; dá para editar)
+    <textarea id="mAprende" style="min-height:110px;font-size:12.5px" placeholder="Ex.: - fonte do título nunca menor que 90 px; - nada de gradiente roxo"></textarea></label>
+  <details id="mBaseBox" style="display:none"><summary>papel padrão</summary><div class="nota" id="mBase"></div></details>
   <label style="display:flex;gap:8px;align-items:center;color:var(--t)"><input type="checkbox" id="mAtivo" style="width:auto"> Ativo na equipe</label>
   <div class="linha" style="margin-top:10px"><button class="btn pri" value="ok">Salvar</button><button class="btn" value="cancel" formnovalidate>Cancelar</button><button class="btn per" type="button" id="mRemover">Remover</button></div>
   <span class="vazio" id="mMsg"></span>
+</form></dialog>
+<dialog id="dMarca"><form method="dialog" id="fMarca">
+  <h2>🎨 IDENTIDADE DO CANAL</h2>
+  <p class="vazio">É o ponto de partida do Bruno, da Larissa, do Diego e da Helena em TODO vídeo: ninguém reinventa o layout. Escreva as regras (cores, fontes, tamanhos, o que nunca fazer), mande referências de canais que você gosta e logos. Quando aprovar um layout, use “⭐ Tornar padrão do canal” na etapa de layout.</p>
+  <label>Regras da identidade (marca.md)<textarea id="mkTxt" style="min-height:220px;font-size:12.5px;font-family:var(--mono)" placeholder="Ex.:
+- Cores: fundo #0B1220, destaque #FACC15, texto #FFFFFF
+- Fontes: títulos Anton 120 px; texto Inter 600 56 px
+- Estilo: limpo, muito respiro, 1 foco por tela, cantos retos
+- Nunca: gradiente roxo, sombra exagerada, mais de 6 palavras na tela"></textarea></label>
+  <div class="linha" style="margin-top:8px"><label style="margin:0">Mandar<select id="mkSub" style="width:auto"><option value="referencias">referências (quero assim)</option><option value="logos">logos</option><option value="fontes">fontes (.ttf/.otf/.woff2)</option></select></label>
+    <label class="btn" style="margin:0">📎 Escolher arquivos<input type="file" id="mkArq" multiple hidden accept="image/*,.ttf,.otf,.woff,.woff2,.svg,.pdf"></label><span class="vazio" id="mkUp"></span></div>
+  <div class="mkGrade" id="mkArqs"></div>
+  <div class="linha" style="margin-top:10px"><button class="btn pri" value="ok">Salvar</button><button class="btn" value="cancel" formnovalidate>Fechar</button><span class="vazio" id="mkMsg"></span></div>
 </form></dialog>
 <div class="zoom" id="zoom"><img alt=""><video controls playsinline style="display:none;max-width:96vw;max-height:94vh"></video></div>
 
@@ -231,6 +259,7 @@ function producao(){const p=D.producoes.find(x=>x.id===selP);$("cProd").style.di
       ${podeIni?`<button class="btn pri" id="eIni">▶ ${e.estado==="pendente"?"Começar":"Continuar"} com ${esc(m.nome)}</button>`:""}
       ${e.estado==="trabalhando"?`<span class="vazio">🔧 ${esc(m.nome)} está nisso (ou na fila). Você é avisado no Telegram quando entregar.</span>`:""}
       ${e.estado==="aprovado"?`<button class="btn" id="eReab">↩ Reabrir esta etapa</button>`:""}
+      ${e.id==="layout"&&(e.estado==="aprovado"||e.estado==="aguardando")?`<button class="btn" id="ePromo" title="Copia o layout, o modelo e as peças para a identidade do canal: os próximos vídeos começam daqui">⭐ Tornar padrão do canal</button>`:""}
       <button class="btn" id="eFalar">💬 Conversar com ${esc(m.nome)}</button></div>
     ${e.historico&&e.historico.length?`<details><summary>Histórico da etapa (${e.historico.length})</summary><div class="hist">${e.historico.slice().reverse().map(h=>`<div>${esc(h.quando)} · ${esc(h.texto)}</div>`).join("")}</div></details>`:""}`;
   $("det").querySelectorAll("[data-md]").forEach(async el=>{try{el.innerHTML=md(await (await fetch(el.dataset.md)).text())}catch(x){el.textContent="não abriu"}});
@@ -239,6 +268,8 @@ function producao(){const p=D.producoes.find(x=>x.id===selP);$("cProd").style.di
   if($("eApr"))$("eApr").onclick=()=>acao("aprovar");
   if($("eAj"))$("eAj").onclick=()=>{if(!$("eTxt").value.trim()){$("eTxt").focus();$("eTxt").placeholder="Diga o que ajustar…";return}acao("ajustar")};
   if($("eIni"))$("eIni").onclick=()=>acao("iniciar");
+  if($("ePromo"))$("ePromo").onclick=async()=>{if(!confirm("Tornar este layout a identidade do canal? Os próximos vídeos partem dele."))return;
+    const r=await post("/api/youtube/promover",{producao:p.id});if(!r.ok){alert("⚠ "+r.erro);return}D.marca=r.marca;alert("⭐ Pronto: virou o padrão do canal ("+r.copiados.join(", ")+"). Veja em 🎨 Identidade do canal.")};
   if($("eReab"))$("eReab").onclick=()=>{if(confirm("Reabrir esta etapa? As seguintes continuam como estão."))acao("reabrir")};
   $("eFalar").onclick=()=>{selM=e.dono;localStorage.setItem("yt-m",selM);msgsN=-1;equipe();selChat();chat(true);$("chat").scrollIntoView({behavior:"smooth"});$("chTxt").focus({preventScroll:true})}}
 function storyboard(p){let box=$("sbBox");if(!box){box=document.createElement("div");box.id="sbBox";box.className="sb";$("cProd").appendChild(box)}
@@ -322,18 +353,50 @@ $("dNova").onclose=async()=>{if($("dNova").returnValue!=="ok")return;
   const r=await post("/api/youtube/nova",{titulo:$("nTit").value,formato:$("nFmt").value,ideia:$("nIdeia").value});
   if(!r.ok){alert("⚠ "+r.erro);return}selP=r.producao.id;localStorage.setItem("yt-p",selP);selE="";await carregar()};
 let edM=null;
+let propT=null;
+function desenharProp(m){const pr=m&&m.proposta;clearTimeout(propT);
+  if(!pr){$("mProp").innerHTML="";return}
+  if(!pr.texto){$("mProp").innerHTML=pr.erro?`<span class="vazio">⚠ ${esc(pr.erro)}</span>`:"";return}
+  $("mProp").innerHTML=`<div class="vazio">Proposta de ${esc(pr.quando)}${pr.objetivo?" · “"+esc(pr.objetivo)+"”":""}:</div><textarea readonly style="min-height:200px;font-size:12px;font-family:var(--mono)">${esc(pr.texto)}</textarea>
+    <div class="linha" style="margin-top:5px"><button type="button" class="btn ok" id="mPApl">✅ Aplicar este papel</button><button type="button" class="btn" id="mPDesc">Descartar</button></div>`;
+  $("mPApl").onclick=async()=>{const r=await post("/api/youtube/prompt_aplicar",{id:m.id});if(!r.ok){alert("⚠ "+r.erro);return}await carregar();edM=D.equipe.find(x=>x.id===m.id);$("mPrompt").value=edM.prompt||edM.instrucoes_base||"";estP();desenharProp(edM)};
+  $("mPDesc").onclick=async()=>{await post("/api/youtube/membro",{id:m.id,descartar_proposta:true});await carregar();edM=D.equipe.find(x=>x.id===m.id);desenharProp(edM)}}
+function estP(){const base=(edM&&edM.instrucoes_base)||"";$("mPEst").textContent=!edM?"":($("mPrompt").value.trim()===base.trim()?"(padrão)":"(editado por você)")}
 function editar(m){edM=m;$("mTit").textContent=m?`${m.emoji} ${m.nome}`.toUpperCase():"CONTRATAR ALGUÉM";
+  $("mPrompt").value=m?(m.prompt||m.instrucoes_base||""):"";$("mAprende").value=m?m.aprendizados||"":"";$("mObj").value="";
+  ["mPrompt","mPPadrao","mGerar","mObj","mAprende"].forEach(i=>$(i).disabled=!m);estP();desenharProp(m);
   $("mNome").value=m?m.nome:"";$("mEmoji").value=m?m.emoji:"🧑‍💼";$("mCor").value=m?m.cor:"#94a3b8";$("mCargo").value=m?m.cargo:"";
   $("mInstr").value=m?m.instrucoes||"":"";$("mAtivo").checked=m?m.ativo!==false:true;$("mBase").textContent=m&&m.instrucoes_base||"";
   $("mBaseBox").style.display=m&&m.instrucoes_base?"":"none";$("mRemover").style.display=m&&!m.fixo?"":"none";$("mMsg").textContent="";
   $("mInstr").placeholder=m?"":"O que essa pessoa faz, como deve trabalhar e o que entrega (ex.: “Especialista em thumbnails: 3 opções por vídeo, contraste alto, texto de até 4 palavras”)";
   $("dMembro").showModal()}
+$("mPrompt").oninput=estP;
+$("mPPadrao").onclick=()=>{if(edM&&confirm("Voltar ao papel padrão? (o seu fica guardado nas versões anteriores)")){$("mPrompt").value=edM.instrucoes_base||"";estP()}};
+$("mGerar").onclick=async()=>{if(!edM)return;const r=await post("/api/youtube/prompt_gerar",{id:edM.id,objetivo:$("mObj").value});
+  if(!r.ok){alert("⚠ "+r.erro);return}$("mProp").innerHTML='<span class="vazio">⏳ o Jarvis está escrevendo (1 a 3 min)… pode fechar; você é avisado.</span>';
+  const antes=(edM.proposta||{}).quando||"",id=edM.id;
+  const olhar=async()=>{await carregar();const m=D.equipe.find(x=>x.id===id);if(m&&m.proposta&&m.proposta.quando!==antes){if(edM&&edM.id===id){edM=m;desenharProp(m)}return}propT=setTimeout(olhar,5000)};propT=setTimeout(olhar,5000)};
 $("fMembro").onsubmit=async ev=>{if(ev.submitter&&ev.submitter.value!=="ok")return;ev.preventDefault();
   const b={nome:$("mNome").value,emoji:$("mEmoji").value,cor:$("mCor").value,cargo:$("mCargo").value,instrucoes:$("mInstr").value,ativo:$("mAtivo").checked};
-  if(edM)b.id=edM.id;const r=await post("/api/youtube/membro",b);if(!r.ok){$("mMsg").textContent="⚠ "+r.erro;return}
+  if(edM){b.id=edM.id;b.prompt=$("mPrompt").value}
+  const r=await post("/api/youtube/membro",b);if(!r.ok){$("mMsg").textContent="⚠ "+r.erro;return}
+  if(edM&&$("mAprende").value!==(edM.aprendizados||""))await post("/api/youtube/aprendizados",{id:edM.id,texto:$("mAprende").value});
   $("dMembro").close();selM=r.membro.id;localStorage.setItem("yt-m",selM);msgsN=-1;await carregar();chat(true)};
 $("mRemover").onclick=async()=>{if(!edM||!confirm(`Tirar ${edM.nome} da equipe? (a conversa fica guardada)`))return;
   const r=await post("/api/youtube/membro_remover",{id:edM.id});if(!r.ok){$("mMsg").textContent="⚠ "+r.erro;return}$("dMembro").close();selM="estrategista";await carregar();chat(true)};
+function desenharMarca(){const mk=D.marca||{texto:"",arquivos:[]};
+  $("mkArqs").innerHTML=mk.arquivos.length?mk.arquivos.map(a=>{const u=urlA("",a),img=/\.(png|jpe?g|webp|gif|svg)$/i.test(a);
+    return`<div>${img?`<img src="${u}" alt="" data-zoom>`:""}<span>${esc(a.replace(/^marca\//,""))}</span>${a.includes("/modelos/")?"":`<button type="button" class="btn peq per" data-mk="${esc(a)}">🗑</button>`}</div>`}).join(""):'<span class="vazio">Nenhum arquivo ainda.</span>';
+  zoomEm($("mkArqs"));
+  $("mkArqs").querySelectorAll("[data-mk]").forEach(b=>b.onclick=async()=>{if(!confirm("Tirar este arquivo da identidade?"))return;const r=await post("/api/youtube/marca_apagar",{arquivo:b.dataset.mk});if(r.ok){D.marca=r.marca;desenharMarca()}else alert("⚠ "+r.erro)})}
+$("bMarca").onclick=()=>{$("mkTxt").value=(D.marca||{}).texto||"";$("mkMsg").textContent="";$("mkUp").textContent="";desenharMarca();$("dMarca").showModal()};
+$("mkArq").onchange=async()=>{const fs=[...$("mkArq").files];$("mkArq").value="";
+  for(const [i,f] of fs.entries()){$("mkUp").textContent=`⏳ enviando ${i+1}/${fs.length}: ${f.name}`;
+    const r=await fetch(`/api/youtube/upload?marca=${$("mkSub").value}&nome=${encodeURIComponent(f.name)}`,{method:"POST",body:f}).then(x=>x.json()).catch(()=>({ok:false,erro:"sem conexão"}));
+    if(!r.ok){$("mkUp").textContent="⚠ "+r.erro;return}}
+  $("mkUp").textContent=`✅ ${fs.length} arquivo(s)`;await carregar();desenharMarca()};
+$("fMarca").onsubmit=async ev=>{if(ev.submitter&&ev.submitter.value!=="ok")return;ev.preventDefault();
+  const r=await post("/api/youtube/marca",{texto:$("mkTxt").value});$("mkMsg").textContent=r.ok?"✔ salvo: a equipe usa a partir da próxima mensagem":"⚠ "+r.erro;if(r.ok)D.marca=r.marca};
 $("zoom").onclick=()=>{$("zoom").style.display="none";$("zoom").querySelector("video").pause()};
 let assinatura="";
 async function carregar(){let r;try{r=await (await fetch("/api/youtube")).json()}catch(x){return}D=r;

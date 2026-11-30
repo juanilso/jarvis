@@ -111,6 +111,29 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.75: agentes configuráveis, aprendizados e identidade do canal (o fim do layout reinventado)
+
+- **Papel completo editável por agente** (⚙️ no Estúdio).
+  - Você reescreve o prompt inteiro de cada um, não só acrescenta instruções.
+  - "↺ voltar ao padrão" desfaz; as últimas 10 versões ficam guardadas.
+- **✨ O Jarvis escreve o papel.**
+  - Você diz o que quer melhorar; ele lê o papel atual, suas instruções, os aprendizados e os ajustes que você já
+    pediu, e escreve um papel com processo passo a passo, checklist e critérios objetivos (px, contraste, tempo).
+  - Fica como proposta: você revisa e aplica.
+- **Aprendizados que não se perdem.**
+  - Todo "✏️ pedir ajuste" vira uma lição guardada para o agente daquela etapa e entra no prompt dele em todas as
+    próximas produções. Antes, cada vídeo começava do zero.
+  - Você pode editar as lições no ⚙️.
+- **🎨 Identidade do canal** (botão no topo do Estúdio).
+  - Regras (cores, fontes, tamanhos, o que nunca fazer), referências de canais que você gosta, logos e fontes.
+  - Na etapa de layout, **⭐ Tornar padrão do canal** guarda o layout aprovado (layout.md, modelo, quadros, peças).
+  - Bruno, Larissa, Diego, Helena e Paulo recebem tudo isso no prompt e partem daí, sem reinventar.
+- **Ferramentas de design:**
+  - `jarvis-youtube fonte "Anton"` baixa fontes de verdade do Google Fonts para a identidade.
+  - `jarvis-youtube criticar arte.png --contra layout.md`: um "diretor de arte de fora" (ChatGPT com visão) dá nota e
+    lista correções, olhando também a arte no tamanho de celular.
+  - É obrigatório criticar, corrigir e só mostrar a arte com nota 8 ou mais (até 3 rodadas).
+
 ## Jarvis 1.74: Larissa, a designer da equipe, e o Reginaldo tocando as demandas com ela
 
 - **🖌️ Larissa, designer** (fixa na equipe do 🎬 Estúdio; nome e instruções editáveis).

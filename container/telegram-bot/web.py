@@ -656,6 +656,24 @@ class Handler(BaseHTTPRequestHandler):
             if acao == "reabrir":
                 yt.reabrir(pid, eid)
                 return self._json({"ok": True})
+            if acao == "prompt_gerar":
+                yt.gerar_prompt(str(dados.get("id") or ""), str(dados.get("objetivo") or "")[:1500],
+                                lambda m, t: yt._avisar(f"✨ O Jarvis escreveu um papel novo para {m['nome']}. Revise e "
+                                                        "aplique no Estúdio (⚙️ do agente).") if t else None)
+                return self._json({"ok": True})
+            if acao == "prompt_aplicar":
+                return self._json({"ok": True, "membro": yt.aplicar_proposta(str(dados.get("id") or ""))})
+            if acao == "aprendizados":
+                yt.salvar_aprendizados(str(dados.get("id") or ""), str(dados.get("texto") or ""))
+                return self._json({"ok": True})
+            if acao == "marca":
+                yt.salvar_marca(str(dados.get("texto") or ""))
+                return self._json({"ok": True, "marca": yt.marca()})
+            if acao == "marca_apagar":
+                yt.apagar_da_marca(str(dados.get("arquivo") or ""))
+                return self._json({"ok": True, "marca": yt.marca()})
+            if acao == "promover":
+                return self._json({"ok": True, "copiados": yt.promover_layout(pid), "marca": yt.marca()})
             if acao == "estudio_config":
                 return self._json({"ok": True, "config": yt.salvar_config_estudio(dados)})
             if acao == "clipes_config":
@@ -1157,6 +1175,7 @@ class Handler(BaseHTTPRequestHandler):
             for m in yt.equipe():
                 ultimo = (yt.conversa(m["id"], 1) or [{}])[-1]
                 eq.append({**m, "instrucoes_base": yt.PAPEIS[m["id"]][4] if m["id"] in yt.PAPEIS else "",
+                           "aprendizados": yt.aprendizados(m["id"]),
                            "trabalhando": sum(1 for r in sit["rodando"] if r["agente"] == m["id"]),
                            "na_fila": sum(1 for j in sit["fila"] if j["agente"] == m["id"]),
                            "ultimo": {"t": ultimo.get("t"), "p": ultimo.get("p")}})
@@ -1171,6 +1190,7 @@ class Handler(BaseHTTPRequestHandler):
                                        for n in ns if n.lower().endswith((".png", ".jpg", ".jpeg")))[:80]
             return self._json({"equipe": eq, "producoes": prods, "situacao": sit,
                                "clipes": {"config": clipes.config(), "gasto": clipes.gasto_mes()},
+                               "marca": yt.marca(),
                                "antigos": yt.arquivos_antigos(), "etapas": [{"id": i, "nome": n, "dono": d, "entregar": o}
                                                                           for i, n, d, o in yt.ETAPAS]})
         if url.path == "/api/youtube/conversa":
@@ -1428,7 +1448,7 @@ class Handler(BaseHTTPRequestHandler):
             q = urllib.parse.parse_qs(url.query)
             try:
                 rel = yt.receber_arquivo(q.get("prod", [""])[0], q.get("nome", ["arquivo"])[0], self.rfile.read,
-                                         int(self.headers.get("Content-Length") or 0))
+                                         int(self.headers.get("Content-Length") or 0), q.get("marca", [""])[0])
             except yt.Erro as e:
                 return self._json({"ok": False, "erro": str(e)}, 400)
             return self._json({"ok": True, "arquivo": rel})

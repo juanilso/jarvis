@@ -21,6 +21,8 @@ Ferramentas (rodam aqui mesmo):
   jarvis-youtube quadro pagina.html saida.png [--tamanho 1920x1080]   (HTML/CSS → PNG no Chromium)
   jarvis-youtube quadros video.mp4 pasta/ [--n 8]                     (quadros do vídeo para conferir)
   jarvis-youtube narrar texto.txt saida.mp3 [--voz ID_ELEVENLABS]     (narração longa)
+  jarvis-youtube fonte "Montserrat" [--pesos 400,700,900]             (Google Fonts → identidade do canal)
+  jarvis-youtube criticar arte.png [--contra layout.md] [--objetivo "…"]  (diretor de arte de fora dá nota)
 """
 import argparse
 import json
@@ -109,6 +111,95 @@ def narrar(arquivo, saida, voz):
     dur = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", saida],
                          capture_output=True, text=True).stdout.strip()
     print(f"✅ {saida} ({float(dur or 0):.1f} s, voz {de})")
+
+
+def _kb():
+    return os.path.join(os.path.expanduser(os.environ.get("KB_DIR", "/workspace/.jarvis-kb")), "youtube")
+
+
+def fonte(familia, pesos):
+    import re
+    import urllib.parse
+    pesos = sorted({int(p) for p in pesos.split(",") if p.strip().isdigit() and 100 <= int(p) <= 900}) or [400, 700]
+    url = ("https://fonts.googleapis.com/css2?family=" + urllib.parse.quote(familia.strip()) + ":wght@"
+           + ";".join(map(str, pesos)) + "&display=swap")
+    ua = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": ua}), timeout=30) as r:
+            css = r.read().decode()
+    except urllib.error.HTTPError as e:
+        print(f"erro: o Google Fonts não achou “{familia}” com esses pesos (HTTP {e.code}). Confira o nome em fonts.google.com",
+              file=sys.stderr)
+        sys.exit(1)
+    pasta = os.path.join(_kb(), "marca", "fontes")
+    os.makedirs(pasta, exist_ok=True)
+    slug = re.sub(r"[^a-z0-9]+", "-", familia.lower()).strip("-")
+    blocos = re.findall(r"/\*\s*([\w-]+)\s*\*/\s*@font-face\s*{(.*?)}", css, re.S)
+    faces = []
+    for subset, corpo in blocos:
+        if subset not in ("latin", "latin-ext"):
+            continue
+        peso = re.search(r"font-weight:\s*(\d+)", corpo).group(1)
+        estilo = re.search(r"font-style:\s*(\w+)", corpo).group(1)
+        src = re.search(r"url\((https://[^)]+)\)", corpo).group(1)
+        faixa = re.search(r"unicode-range:\s*([^;]+);", corpo)
+        arq = os.path.join(pasta, f"{slug}-{peso}-{subset}.woff2")
+        with urllib.request.urlopen(urllib.request.Request(src, headers={"User-Agent": ua}), timeout=60) as r, \
+                open(arq, "wb") as f:
+            f.write(r.read())
+        faces.append(f"@font-face{{font-family:'{familia}';font-style:{estilo};font-weight:{peso};"
+                     f"src:url('file://{arq}') format('woff2');" + (f"unicode-range:{faixa.group(1)};" if faixa else "") + "}")
+    if not faces:
+        print("erro: não veio nenhum arquivo de fonte", file=sys.stderr)
+        sys.exit(1)
+    css_arq = os.path.join(pasta, f"{slug}.css")
+    with open(css_arq, "w", encoding="utf-8") as f:
+        f.write("\n".join(faces) + "\n")
+    print(f"✅ {familia} ({', '.join(map(str, pesos))}) em {pasta}")
+    print(f"No HTML (renderizado com jarvis-youtube quadro): <link rel=\"stylesheet\" href=\"file://{css_arq}\">")
+    print(f"e use: font-family:'{familia}',sans-serif;")
+
+
+def criticar(imagem, contra, objetivo):
+    import base64
+    import io
+    sys.path.insert(0, "/opt/jarvis-bots")
+    try:
+        import chatgpt
+        if not chatgpt.configurado():
+            raise RuntimeError("ChatGPT sem chave/gateway")
+        from PIL import Image
+        im = Image.open(imagem).convert("RGB")
+        w, h = im.size
+        im.thumbnail((1400, 1400))
+        b = io.BytesIO()
+        im.save(b, "JPEG", quality=88)
+        celular = im.copy()
+        celular.thumbnail((360, 360))
+        c = io.BytesIO()
+        celular.save(c, "JPEG", quality=85)
+        ref = ""
+        if contra and os.path.isfile(contra):
+            with open(contra, encoding="utf-8") as f:
+                ref = f.read()[:6000]
+        pedido = (f"Você é um diretor de arte sênior de canais grandes do YouTube, exigente e direto. Avalie esta arte "
+                  f"({w}x{h}px; a segunda imagem é como ela aparece pequena, no celular). Objetivo: "
+                  f"{objetivo or 'arte de vídeo/thumbnail profissional'}.\n"
+                  + (f"Ela DEVE seguir esta identidade/layout:\n{ref}\n" if ref else "")
+                  + "Responda em português, assim:\nNOTA: x/10\nPROBLEMAS (do mais grave ao menos grave, cada um com a "
+                  "correção concreta: px, cor hex, posição, fonte):\n- …\nO QUE ESTÁ BOM:\n- …\n"
+                  "Critérios: legibilidade no celular, hierarquia (1 foco), contraste, alinhamento/grade, respiro, área "
+                  "segura, consistência com a identidade, acabamento (nada pixelado, cortado ou torto), texto sem erro.")
+        m = chatgpt.texto([{"role": "user", "content": [
+            {"type": "text", "text": pedido},
+            {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(b.getvalue()).decode()}},
+            {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(c.getvalue()).decode()}}]}])
+        print((m.get("content") or "").strip() or "(sem resposta)")
+    except Exception as e:  # noqa: BLE001
+        print(f"crítica externa indisponível ({type(e).__name__}: {str(e)[:160]}). Faça a autocrítica: abra o PNG com "
+              "Read, também reduzido a 360 px, e confira legibilidade, contraste, hierarquia, alinhamento, área segura "
+              "e a identidade do canal.", file=sys.stderr)
+        sys.exit(2)
 
 
 cmd = sys.argv[1]
@@ -219,6 +310,17 @@ elif cmd == "narrar":
     ap.add_argument("--voz", default=None)
     a = ap.parse_args(sys.argv[2:])
     narrar(a.arquivo, a.saida, a.voz)
+elif cmd == "fonte":
+    ap.add_argument("familia", nargs="+")
+    ap.add_argument("--pesos", default="400,700,900")
+    a = ap.parse_args(sys.argv[2:])
+    fonte(" ".join(a.familia), a.pesos)
+elif cmd == "criticar":
+    ap.add_argument("imagem")
+    ap.add_argument("--contra", default="")
+    ap.add_argument("--objetivo", default="")
+    a = ap.parse_args(sys.argv[2:])
+    criticar(a.imagem, a.contra, a.objetivo)
 else:
     print(__doc__)
     sys.exit(1)

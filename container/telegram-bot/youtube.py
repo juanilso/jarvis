@@ -91,6 +91,12 @@ FERRAMENTAS (rode no terminal; a pasta atual é a da produção):
   as fontes instaladas: confira com `fc-list : family | sort -u`). É o jeito de o layout aprovado e o vídeo final
   ficarem IGUAIS: o mesmo modelo HTML gera os quadros de prova e as cenas do vídeo.
 - `jarvis-youtube quadros video.mp4 pasta/ [--n 8]` → extrai quadros de um vídeo para conferir (abra os PNGs com Read).
+- `jarvis-youtube fonte "Montserrat" [--pesos 400,700,900]` → baixa a fonte do Google Fonts para a identidade do canal
+  (marca/fontes) e mostra o @font-face para usar no HTML. Use fontes de verdade (Montserrat, Bebas Neue, Anton,
+  Poppins, Inter…), não as do sistema.
+- `jarvis-youtube criticar imagem.png [--contra layout.md] [--objetivo "…"]` → um diretor de arte de fora (IA com
+  visão) dá nota e lista problemas. OBRIGATÓRIO antes de mostrar arte ao dono: critique, corrija, critique de novo
+  (até 3 rodadas) e só mostre com nota ≥ 8.
 - `jarvis-youtube narrar texto.txt saida.mp3 [--voz ID]` → narração (ElevenLabs ou voz gratuita do Jarvis).
 - `jarvis-gpt imagem "descrição" --formato horizontal|retrato|quadrado` → imagem com IA (ChatGPT, plano ilimitado).
 - ffmpeg (já limitado para não travar a VPS), Python com Pillow. Um render pesado por vez.
@@ -233,7 +239,8 @@ def equipe():
         nome, cargo, emoji, cor, instr = PAPEIS[pid]
         m = {"id": pid, "nome": nome, "cargo": cargo, "emoji": emoji, "cor": cor, "instrucoes": "", "fixo": True,
              "ativo": True, **{k: v for k, v in salvos.get(pid, {}).items() if k in ("nome", "cargo", "emoji", "cor",
-                                                                                     "instrucoes", "ativo")}}
+                                                                                     "instrucoes", "ativo", "prompt",
+                                                                                     "proposta", "versoes")}}
         lista.append(m)
     for mid, m in salvos.items():  # contratados pelo Rafael ou por você
         if mid not in PAPEIS:
@@ -272,6 +279,18 @@ def salvar_membro(dados):
                     continue
                 if v or k == "instrucoes":
                     atual[k] = v
+        if "prompt" in dados:  # papel completo escrito por você (ou pelo Jarvis); vazio = volta ao padrão
+            novo_p = str(dados["prompt"] or "").strip()[:14000]
+            base_p = PAPEIS[mid][4] if mid in PAPEIS else ""
+            if novo_p == base_p.strip():
+                novo_p = ""
+            if novo_p != atual.get("prompt", ""):
+                if atual.get("prompt"):
+                    atual["versoes"] = (atual.get("versoes", []) + [{"quando": time.strftime("%Y-%m-%d %H:%M"),
+                                                                     "texto": atual["prompt"]}])[-10:]
+                atual["prompt"] = novo_p
+        if dados.get("descartar_proposta"):
+            atual.pop("proposta", None)
         if "ativo" in dados:
             atual["ativo"] = bool(dados["ativo"])
         if novo:
@@ -292,9 +311,98 @@ def remover_membro(mid):
         _gravar_json(ARQ_EQUIPE, [m for m in _ler_json(ARQ_EQUIPE, []) if m.get("id") != mid])
 
 
+DIR_APRENDE = os.path.join(DIR, "aprendizados")
+DIR_MARCA = os.path.join(DIR, "marca")
+VISUAIS = ("arte", "designer", "editor", "revisora", "publicacao")  # quem recebe a identidade do canal no prompt
+
+
+def papel_padrao(mid):
+    return PAPEIS[mid][4] if mid in PAPEIS else ""
+
+
+def aprendizados(mid):
+    try:
+        with open(os.path.join(DIR_APRENDE, f"{_slug(mid)}.md"), encoding="utf-8") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def salvar_aprendizados(mid, texto):
+    os.makedirs(DIR_APRENDE, exist_ok=True)
+    texto = (texto or "").strip()
+    if len(texto) > 12000:  # mantém os mais novos
+        texto = "…\n" + texto[-12000:].split("\n", 1)[-1]
+    with open(os.path.join(DIR_APRENDE, f"{_slug(mid)}.md"), "w", encoding="utf-8") as f:
+        f.write(texto + ("\n" if texto else ""))
+
+
+def aprender(mid, licao, origem=""):
+    """Guarda uma lição para o agente lembrar em TODAS as próximas produções (vem dos ajustes que você pede)."""
+    licao = " ".join(str(licao or "").split())[:600]
+    if not licao:
+        return
+    atual = aprendizados(mid)
+    linha = f"- {time.strftime('%d/%m')}{(' · ' + origem) if origem else ''}: {licao}"
+    if licao.lower() in atual.lower():
+        return
+    salvar_aprendizados(mid, (atual.rstrip() + "\n" + linha).strip())
+
+
+def marca():
+    """Identidade do canal: marca.md + arquivos (referências, fontes, modelos, logos)."""
+    texto = ""
+    try:
+        with open(os.path.join(DIR_MARCA, "marca.md"), encoding="utf-8") as f:
+            texto = f.read()
+    except OSError:
+        pass
+    arquivos = []
+    for raiz, _, nomes in os.walk(DIR_MARCA):
+        for n in sorted(nomes):
+            if n != "marca.md":
+                arquivos.append(os.path.relpath(os.path.join(raiz, n), DIR))
+    return {"texto": texto, "arquivos": arquivos[:300]}
+
+
+def apagar_da_marca(rel):
+    real = os.path.realpath(os.path.join(DIR, rel or ""))
+    if not real.startswith(os.path.realpath(DIR_MARCA) + os.sep) or not os.path.isfile(real) or real.endswith("marca.md"):
+        raise Erro("arquivo não encontrado na identidade do canal")
+    lixo = os.path.join(DIR, ".lixeira", "marca")
+    os.makedirs(lixo, exist_ok=True)
+    os.replace(real, os.path.join(lixo, f"{int(time.time())}-{os.path.basename(real)}"))
+
+
+def salvar_marca(texto):
+    os.makedirs(DIR_MARCA, exist_ok=True)
+    with open(os.path.join(DIR_MARCA, "marca.md"), "w", encoding="utf-8") as f:
+        f.write((texto or "").strip()[:20000] + "\n")
+
+
+def _bloco_marca():
+    mc = marca()
+    if not mc["texto"].strip() and not mc["arquivos"]:
+        return ("IDENTIDADE DO CANAL: ainda não definida. Quando o dono aprovar um layout, sugira a ele “⭐ tornar padrão "
+                "do canal” para nunca mais começar do zero.")
+    refs = [a for a in mc["arquivos"] if "/referencias/" in a]
+    return (f"IDENTIDADE DO CANAL (aprovada pelo dono; é o PONTO DE PARTIDA de toda arte, não reinvente):\n"
+            f"{mc['texto'][:5000]}\nArquivos em {DIR_MARCA}: " + ", ".join(os.path.basename(a) for a in mc["arquivos"][:60])
+            + (f"\nREFERÊNCIAS VISUAIS do dono ({len(refs)}): abra com Read e siga o estilo delas antes de desenhar."
+               if refs else ""))
+
+
 def _instrucoes(m):
-    base = PAPEIS[m["id"]][4] if m["id"] in PAPEIS else ""
-    return (base + ("\n\nINSTRUÇÕES DO DONO PARA VOCÊ:\n" + m["instrucoes"] if m.get("instrucoes") else "")).strip()
+    base = m.get("prompt") or papel_padrao(m["id"])
+    partes = [base]
+    if m.get("instrucoes"):
+        partes.append("INSTRUÇÕES DO DONO PARA VOCÊ:\n" + m["instrucoes"])
+    ap = aprendizados(m["id"])
+    if ap.strip():
+        partes.append("APRENDIZADOS (correções que o dono já pediu antes; NÃO repita esses erros):\n" + ap[-5000:])
+    if m["id"] in VISUAIS or "design" in (m.get("cargo", "") + m.get("instrucoes", "")).lower():
+        partes.append(_bloco_marca())
+    return "\n\n".join(p for p in partes if p).strip()
 
 
 # ------------------------------------------------------------------ produções
@@ -586,8 +694,111 @@ def ajustar(pid, eid, comentario, origem="painel"):
         e["estado"] = "trabalhando"
         _hist(e, f"✏️ {comentario}")
         _salvar_producao(p)
+    aprender(e["dono"], f"[{e['nome']}] {comentario}", p["titulo"][:40])
     enfileirar(e["dono"], f"O dono pediu AJUSTE na etapa “{e['nome']}”: {comentario}\nRefaça o que for preciso e "
-                          "entregue de novo.", pid, eid, origem)
+                          "entregue de novo. Isso foi guardado nos seus APRENDIZADOS: vale para os próximos vídeos "
+                          "também.", pid, eid, origem)
+
+
+def promover_layout(pid):
+    """O layout desta produção vira a identidade do canal (o ponto de partida de todos os próximos vídeos)."""
+    import shutil
+    p = producao(pid)
+    pasta = _caminho(pid)
+    destino = os.path.join(DIR_MARCA, "modelos", pid)
+    os.makedirs(destino, exist_ok=True)
+    copiados = []
+    lista = ["layout.md"]
+    if os.path.isdir(os.path.join(pasta, "layout")):
+        lista += [os.path.join("layout", n) for n in sorted(os.listdir(os.path.join(pasta, "layout")))
+                  if os.path.isfile(os.path.join(pasta, "layout", n))]
+    for rel in lista:
+        orig = os.path.join(pasta, rel)
+        if os.path.isfile(orig):
+            alvo = os.path.join(destino, os.path.basename(rel))
+            shutil.copy2(orig, alvo)
+            copiados.append(os.path.basename(rel))
+    for sub in ("artes",):  # peças e thumbnails aprovadas também servem de exemplo
+        orig = os.path.join(pasta, sub)
+        if os.path.isdir(orig):
+            shutil.copytree(orig, os.path.join(destino, sub), dirs_exist_ok=True)
+            copiados.append(sub + "/")
+    if not copiados:
+        raise Erro("esta produção ainda não tem layout para virar padrão")
+    lay = ""
+    try:
+        with open(os.path.join(pasta, "layout.md"), encoding="utf-8") as f:
+            lay = f.read()
+    except OSError:
+        pass
+    atual = marca()["texto"].strip()
+    cab = f"## Layout padrão (de “{p['titulo']}”, aprovado em {time.strftime('%d/%m/%Y')})\nModelos em marca/modelos/{pid}/\n\n"
+    salvar_marca((cab + lay.strip()) + ("\n\n---\n## Notas anteriores\n" + atual if atual else ""))
+    return copiados
+
+
+def gerar_prompt(mid, objetivo="", ao_terminar=None):
+    """O Jarvis (Claude) escreve um papel melhor para o agente, a partir do papel atual, das suas instruções, dos
+    aprendizados e dos últimos ajustes. Fica como PROPOSTA: você revisa e aplica no painel."""
+    import jarvis_core as core
+    m = membro(mid)
+    if not m:
+        raise Erro("membro não encontrado")
+    ajustes = []
+    for p in producoes()[:12]:
+        for e in p["etapas"]:
+            if e["dono"] == m["id"]:
+                ajustes += [f"[{p['titulo'][:30]} · {e['nome']}] {h['texto'][2:]}" for h in e.get("historico", [])
+                            if h["texto"].startswith("✏️")]
+    pedido = (f"Escreva o PAPEL (prompt de sistema) do agente {m['nome']}, {m['cargo']}, da equipe de vídeos do canal "
+              f"do YouTube do dono. Objetivo do dono para esta revisão: {objetivo or 'que ele pare de se perder e entregue com qualidade de profissional na primeira tentativa'}.\n\n"
+              f"PAPEL ATUAL:\n{m.get('prompt') or papel_padrao(m['id']) or '(nenhum)'}\n\nINSTRUÇÕES DO DONO:\n"
+              f"{m.get('instrucoes') or '—'}\n\nAPRENDIZADOS:\n{aprendizados(m['id'])[-4000:] or '—'}\n\n"
+              f"AJUSTES PEDIDOS RECENTEMENTE:\n" + ("\n".join(ajustes[-25:]) or "—") + "\n\n"
+              f"{_bloco_marca() if m['id'] in VISUAIS else ''}\n\n"
+              "Regras: português do Brasil; em tópicos curtos e verificáveis; inclua um PROCESSO passo a passo (o que "
+              "ler primeiro, como produzir, um CHECKLIST de qualidade objetivo antes de entregar, como mostrar e "
+              "entregar com as ferramentas jarvis-youtube), critérios concretos (tamanhos em px, contraste, tempos), "
+              "erros proibidos tirados dos ajustes e aprendizados, e quando perguntar ao dono. Não invente ferramentas; "
+              "use só: jarvis-youtube (entregar, previa, pedir, quadro, quadros, narrar, clipe, fonte, criticar, status), "
+              "jarvis-gpt imagem, ffmpeg, Python/Pillow. Até 900 palavras. Devolva SÓ o papel, entre as linhas "
+              "<<<PAPEL e PAPEL>>>.")
+
+    def rodar():
+        resp, erros = [], []
+
+        def ev(e):
+            if e.get("tipo") == "resposta" and e.get("texto"):
+                resp.append(e["texto"])
+            elif e.get("tipo") == "erro":
+                erros.append(e.get("texto", ""))
+        try:
+            core.Execucao().rodar(core.Estado(f"yt-prompt-{m['id']}"), pedido, False, ev, cwd=DIR,
+                                  projeto="yt-prompts", sistema="Você escreve prompts de sistema excelentes para agentes "
+                                  "de produção de vídeo. Seja específico e prático.", orquestrador=False)
+        except Exception as e:  # noqa: BLE001
+            erros.append(str(e))
+        txt = "\n".join(resp)
+        mt = re.search(r"<<<PAPEL\s*(.+?)\s*PAPEL>>>", txt, re.S)
+        texto = (mt.group(1) if mt else txt).strip()
+        with _trava:
+            salvos = [x for x in _ler_json(ARQ_EQUIPE, []) if isinstance(x, dict)]
+            atual = next((x for x in salvos if x.get("id") == m["id"]), {"id": m["id"]})
+            atual["proposta"] = {"quando": time.strftime("%Y-%m-%d %H:%M"), "objetivo": objetivo,
+                                 "texto": texto[:14000],
+                                 "erro": "; ".join(erros)[:300] if not texto else ""}
+            salvos = [x for x in salvos if x.get("id") != m["id"]] + [atual]
+            _gravar_json(ARQ_EQUIPE, salvos)
+        if ao_terminar:
+            ao_terminar(m, texto)
+    threading.Thread(target=rodar, daemon=True).start()
+
+
+def aplicar_proposta(mid):
+    m = membro(mid)
+    if not m or not (m.get("proposta") or {}).get("texto"):
+        raise Erro("não há proposta para aplicar")
+    return salvar_membro({"id": m["id"], "prompt": m["proposta"]["texto"], "descartar_proposta": True})
 
 
 def storyboard(pid):
@@ -862,7 +1073,7 @@ EXT_RECEBER = (".wav", ".mp3", ".aiff", ".aif", ".flac", ".ogg", ".oga", ".opus"
 LIMITE_ARQ = 800 * 1024 * 1024
 
 
-def receber_arquivo(prod, nome, ler, tamanho):
+def receber_arquivo(prod, nome, ler, tamanho, destino_marca=""):
     """Arquivo que o dono manda para a equipe (efeitos, trilha, voz, imagens, fontes…). Grava em partes (não
     pesa na memória) em producoes/<id>/recebidos/ (ou <KB>/youtube/recebidos/). Devolve o caminho relativo a DIR."""
     nome = os.path.basename(str(nome or "arquivo")).strip() or "arquivo"
@@ -872,8 +1083,12 @@ def receber_arquivo(prod, nome, ler, tamanho):
         raise Erro(f"tipo de arquivo não aceito ({ext or 'sem extensão'}); aceitos: áudio, vídeo, imagem, fonte, zip, pdf, texto")
     if tamanho <= 0 or tamanho > LIMITE_ARQ:
         raise Erro("arquivo vazio ou maior que 800 MB")
-    pasta = os.path.join(_caminho(prod), "recebidos") if prod else os.path.join(DIR, "recebidos")
-    if prod:
+    if destino_marca:  # identidade do canal: referências, logos, fontes
+        sub = destino_marca if destino_marca in ("referencias", "logos", "fontes") else "referencias"
+        pasta = os.path.join(DIR_MARCA, sub)
+    else:
+        pasta = os.path.join(_caminho(prod), "recebidos") if prod else os.path.join(DIR, "recebidos")
+    if prod and not destino_marca:
         producao(prod)
     os.makedirs(pasta, exist_ok=True)
     seguro = (_slug(base, 60) or "arquivo") + ext
