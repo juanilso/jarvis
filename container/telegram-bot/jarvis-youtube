@@ -12,6 +12,9 @@ Equipe e produções (passam pelo painel, onde a fila de agentes roda):
   jarvis-youtube aprovar PRODUCAO ETAPA [--comentario "…"]   (só o dono, ou o Reginaldo/Jarvis por ele)
   jarvis-youtube ajustar PRODUCAO ETAPA "o que mudar"         (idem)
   jarvis-youtube iniciar PRODUCAO ETAPA [--comentario "…"]   (idem)
+  jarvis-youtube mudanca PRODUCAO "o que mudou" [--etapa ID]  (avisa o gerente: ele readequa o que depende)
+  jarvis-youtube readequar PRODUCAO ETAPA "o que adequar"      (gerente)
+  jarvis-youtube ok-mudanca PRODUCAO ETAPA                     (gerente: essa etapa não precisa mudar)
   jarvis-youtube previa arquivo1 [arquivo2 …|pasta] [--producao ID] --texto "o que é"   (mostra ao dono na hora)
 Clipes com IA (Gemini Omni / ChatGPT; aparecem como prévia para o dono):
   jarvis-youtube clipe "descrição" --saida clipes/x.mp4 [--quadro a.png] [--quadro-final b.png] [--segundos 8]
@@ -280,6 +283,23 @@ elif cmd in ("aprovar", "iniciar"):
     ap.add_argument("--comentario", default="")
     a = ap.parse_args(sys.argv[2:])
     gatilho({"op": cmd, "producao": a.producao, "etapa": a.etapa, "texto": a.comentario})
+elif cmd == "mudanca":
+    ap.add_argument("producao")
+    ap.add_argument("texto", nargs="+")
+    ap.add_argument("--etapa", default="")
+    a = ap.parse_args(sys.argv[2:])
+    gatilho({"op": "mudanca", "producao": a.producao, "etapa": a.etapa, "texto": " ".join(a.texto)})
+elif cmd == "readequar":
+    ap.add_argument("producao")
+    ap.add_argument("etapa")
+    ap.add_argument("texto", nargs="+")
+    a = ap.parse_args(sys.argv[2:])
+    gatilho({"op": "readequar", "producao": a.producao, "etapa": a.etapa, "texto": " ".join(a.texto)})
+elif cmd == "ok-mudanca":
+    ap.add_argument("producao")
+    ap.add_argument("etapa")
+    a = ap.parse_args(sys.argv[2:])
+    gatilho({"op": "ok-mudanca", "producao": a.producao, "etapa": a.etapa})
 elif cmd == "ajustar":
     ap.add_argument("producao")
     ap.add_argument("etapa")

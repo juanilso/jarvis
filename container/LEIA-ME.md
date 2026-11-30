@@ -111,6 +111,27 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.76: gerente de produção, mudanças em cascata, prompts de todos os agentes e sala do YouTube
+
+- **🧭 Marcos, gerente de produção** (fixo na equipe do Estúdio).
+  - É com ele que você fala sobre qualquer vídeo: ele quebra em tarefas, passa a quem é de direito, acompanha, cobra
+    coerência e te resume.
+  - O Reginaldo também manda as demandas do YouTube para ele.
+- **Mudanças em cascata.**
+  - Quando uma etapa que já tinha andado é refeita (ex.: você mandou o Bruno mudar o layout), as etapas que dependem
+    dela (storyboard, artes, prova, vídeo final…) ficam marcadas **⚠ desatualizada**.
+  - O Marcos recebe a lista e decide, uma a uma: **readequar**, com a instrução exata, ou "não precisa".
+  - Os agentes também avisam quando mudam algo que os outros usam (`jarvis-youtube mudanca`).
+  - Você não precisa mais falar com um por um. Se preferir decidir, a etapa mostra "🔄 Readequar agora" e "✔ Não
+    precisa mudar".
+- **🧩 Agentes e prompts** (🧠 Cérebro): o papel completo de Juliana, Reginaldo e ChatGPT fica editável, mais
+  instruções suas para cada um e para o Jarvis. O Jarvis só recebe instruções extras; o núcleo e as regras de
+  segurança dele não mudam. Também tem "✨ Jarvis escreve" com proposta para revisar, versões guardadas e aviso no
+  Telegram quando um papel muda. A equipe do YouTube continua no ⚙️ do Estúdio.
+- **Escritório:** sala própria **🎬 Estúdio YouTube**, com uma mesa por pessoa da equipe, mostrando quem trabalha, quem
+  espera aprovação, quem tem pergunta e quem precisa readequar. A sobreposição era uma mesa "youtube" duplicada, que
+  foi removida.
+
 ## Jarvis 1.75: agentes configuráveis, aprendizados e identidade do canal (o fim do layout reinventado)
 
 - **Papel completo editável por agente** (⚙️ no Estúdio).

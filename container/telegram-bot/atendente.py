@@ -310,7 +310,7 @@ def conversar(texto, linha=1, origem="painel", avisar=None, voz=False, gerar_aud
     try:
         est = core.Estado(f"atendente-{linha}")
         core.Execucao().rodar(est, ("[POR VOZ] " if voz else "") + texto, False, ev, cwd=pasta(at), projeto=f"atendente-{linha}",
-                              sistema=AGENTE.format(linha=linha), orquestrador=False)
+                              sistema=__import__("papeis").formatar("juliana", AGENTE, linha=linha), orquestrador=False)
     finally:
         _ocupado.pop(linha, None)
     final = "\n\n".join(resposta).strip() or ("⚠ " + "; ".join(erros) if erros else "(sem resposta)")

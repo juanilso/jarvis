@@ -67,7 +67,7 @@ form textarea{min-height:70px;resize:vertical}.linha{display:flex;gap:8px;margin
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const ORDEM=["comando","atendimento","conteudo","crescimento","consultoria","automacao","dev"];
+const ORDEM=["comando","atendimento","conteudo","youtube","crescimento","consultoria","automacao","dev"];
 let W=640;const SLOT_W=70,SLOT_H=62,COLS=4,GAP=16;
 let D=null,layout=null,sel=null,antes={},folhas=[],pessoas={},ESCALA=2,H=400;
 const cv=$("cv"),cx=cv.getContext("2d");
@@ -191,9 +191,12 @@ function loop(t){mover(Math.min(100,t-ult));ult=t;desenhar(t);requestAnimationFr
 function detalhes(id){
   sel=id;const m=(D.mesas||[]).find(x=>x.id===id);if(!m){$("det").innerHTML='<h2>Detalhes</h2><div class="vazio">Clique em uma mesa.</div>';return}
   const s=situ(id),edit=m.tipo!=="fixa";
+  if(m.tipo==="equipe"){$("det").innerHTML=`<h2>Detalhes</h2><div class="nm"><i style="background:${esc(m.cor)}"></i>${esc(m.emoji||"")} ${esc(m.nome)}</div>
+     <div class="fn">${esc(m.funcao)} · equipe do 🎬 Estúdio YouTube</div><div class="st"><span class="tag ${esc(s.estado)}">${esc(s.estado)}</span> ${esc(s.texto)}</div>
+     <div><a class="btn" href="/youtube">🎬 Abrir o Estúdio (conversar, prompt, etapas)</a></div>`;return}
   const opts=Object.entries(D.setores).map(([k,v])=>`<option value="${k}"${k===m.setor?" selected":""}>${esc(v)}</option>`).join("");
   $("det").innerHTML=`<h2>Detalhes</h2><div class="nm"><i style="background:${esc(m.cor)}"></i>${esc(m.nome)}</div>
-   <div class="fn">${esc(m.funcao)}</div>${id==="pessoal"?'<div><a class="btn" href="/#reginaldo">📝 Abrir anotações, pesquisas e lista</a></div>':id==="servidores"?'<div><a class="btn" href="/#servidores">🛠 Abrir saúde dos servidores</a></div>':id==="estrategista"?'<div><a class="btn" href="/#estrategista">📈 Conversar e ver o plano</a></div>':""}<div class="st"><span class="tag ${esc(s.estado)}">${esc(s.estado)}</span> ${esc(s.texto)}</div>
+   <div class="fn">${esc(m.funcao)}</div>${id==="pessoal"?'<div><a class="btn" href="/#reginaldo">📝 Abrir anotações, pesquisas e lista</a></div>':id==="servidores"?'<div><a class="btn" href="/#servidores">🛠 Abrir saúde dos servidores</a></div>':""}<div class="st"><span class="tag ${esc(s.estado)}">${esc(s.estado)}</span> ${esc(s.texto)}</div>
    ${m.tipo==="fixa"?'<div class="vazio">Agente que já trabalha no Jarvis. Dá para renomear e trocar a cor.</div>':
      '<div class="vazio">Mesa planejada: ainda não é um agente de verdade. Anote aqui o que ele vai fazer; quando quiser contratar, é só pedir ao Jarvis.</div>'}
    <form id="fm"><label>Nome<input name="nome" maxlength="40" value="${esc(m.nome)}"></label>

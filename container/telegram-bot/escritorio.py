@@ -20,11 +20,9 @@ FIXAS = {
     "pessoal": ("Reginaldo", "Assistente pessoal: e-mail, agenda, compras e roteiros (WhatsApp 2)", "#2dd4bf", "comando"),
     "jogos": ("Designer de jogos", "Banner e vídeo dos jogos do dia", "#facc15", "conteudo"),
     "filmes": ("Editor de vídeo", "Vídeos de filmes e séries", "#f472b6", "conteudo"),
-    "youtube": ("Estúdio YouTube", "A equipe do canal: roteiro, layout, narração, montagem, revisão", "#ef4444", "conteudo"),
     "chatgpt": ("ChatGPT", "Diretor de arte: cria imagens e vídeos com a sua chave/gateway", "#10b981", "conteudo"),
     "instagram": ("Instagram", "Publica banner, Reels e artes no seu perfil", "#e1306c", "crescimento"),
     "n8n": ("Rotinas", "Agenda e dispara as rotinas do n8n", "#34d399", "automacao"),
-    "estrategista": ("Estrategista", "Planeja com você o canal do YouTube (nome, configuração, calendário)", "#f97316", "crescimento"),
     "servidores": ("Servidores", "Vigia servidores e sites; investiga e corrige com seu ok", "#fb923c", "automacao"),
     "hermes": ("Hermes", "Consultor: pesquisa e segunda opinião", "#ffc45a", "consultoria"),
     "deepseek": ("DeepSeek", "Consultor (IA)", "#9db8ff", "consultoria"),
@@ -42,13 +40,13 @@ FIXAS = {
 }
 # vagas sugeridas (você pode apagar, renomear ou criar outras)
 VAGAS = {
-    "youtube": ("Canal do YouTube", "Cria, publica e acompanha os vídeos", "#ef4444", "crescimento"),
     "conversao": ("Analista de conversão", "Cruza WhatsApp, YouTube e vendas", "#a78bfa", "crescimento"),
     "redes": ("Redes sociais", "Instagram e Facebook", "#fb7185", "crescimento"),
     "ads": ("Tráfego pago", "Sugere campanhas Google/Meta (gasto só com seu ok)", "#f59e0b", "crescimento"),
     "email": ("E-mail", "Lê e responde e-mails", "#60a5fa", "atendimento"),
 }
 SETORES = {"comando": "Sala de comando", "atendimento": "Atendimento", "conteudo": "Conteúdo",
+           "youtube": "🎬 Estúdio YouTube",
            "crescimento": "Crescimento", "automacao": "Automação", "consultoria": "Consultoria", "dev": "Desenvolvimento"}
 
 
@@ -85,6 +83,14 @@ def mesas():
         lista.append({"id": mid, "nome": a.get("nome") or nome, "funcao": a.get("funcao") or funcao,
                       "cor": a.get("cor") or cor, "setor": a.get("setor") or setor, "tipo": "vaga",
                       "notas": a.get("notas", "")})
+    try:  # sala própria do Estúdio YouTube: uma mesa por pessoa da equipe (edita-se no Estúdio)
+        import youtube
+        for m in youtube.equipe():
+            if m.get("ativo", True):
+                lista.append({"id": f"yt-{m['id']}", "nome": m["nome"], "funcao": m["cargo"], "cor": m.get("cor", "#ef4444"),
+                              "setor": "youtube", "tipo": "equipe", "emoji": m.get("emoji", "")})
+    except Exception as e:  # noqa: BLE001
+        print("escritório/youtube:", e, flush=True)
     for mid, m in minhas.items():
         lista.append({"id": mid, "nome": m.get("nome", mid), "funcao": m.get("funcao", ""), "cor": m.get("cor", "#94a3b8"),
                       "setor": m.get("setor", "crescimento"), "tipo": "minha", "notas": m.get("notas", "")})
@@ -100,6 +106,8 @@ def _slug(t):
 def salvar_mesa(dados):
     """Cria ou edita uma mesa. Fixas: só nome/função/cor. Vagas e suas: tudo (nome, função, cor, setor, notas)."""
     mid = str(dados.get("id") or "").strip()
+    if mid.startswith("yt-"):
+        raise ValueError("essa mesa é da equipe do YouTube: edite no 🎬 Estúdio (⚙️ da pessoa)")
     nome = " ".join(str(dados.get("nome") or "").split())[:40]
     funcao = " ".join(str(dados.get("funcao") or "").split())[:120]
     cor = str(dados.get("cor") or "")
@@ -212,7 +220,40 @@ def situacao(ctx):
                               if estrategista.ocupado() else {"estado": "livre", "texto": "pronto para planejar o canal"})
     except Exception:  # noqa: BLE001
         pass
-    for mod in ("chatgpt", "instagram", "youtube"):
+    try:  # cada pessoa da equipe do YouTube
+        import youtube
+        sit = youtube.situacao()
+        rod = {}
+        for r in sit["rodando"]:
+            rod.setdefault(r["agente"], []).append(r)
+        prods = youtube.producoes()[:15]
+        for m in youtube.equipe():
+            mid = f"yt-{m['id']}"
+            if m["id"] in rod:
+                titulos = []
+                for r in rod[m["id"]]:
+                    p = next((x for x in prods if x["id"] == r["prod"]), None)
+                    titulos.append(p["titulo"] if p else "conversa")
+                st[mid] = {"estado": "trabalhando", "texto": "trabalhando: " + ", ".join(titulos)[:120]}
+                continue
+            minhas_e = [(p, e) for p in prods for e in p["etapas"] if e["dono"] == m["id"]]
+            esp = [(p, e) for p, e in minhas_e if e["estado"] == "aguardando"]
+            perg = [(p, e) for p, e in minhas_e if e["estado"] == "conversando"]
+            desat = [(p, e) for p, e in minhas_e if e.get("desatualizada")]
+            fila = sum(1 for j in sit["fila"] if j["agente"] == m["id"])
+            if esp:
+                st[mid] = {"estado": "atencao", "texto": f"esperando sua aprovação: {esp[0][1]['nome']} de “{esp[0][0]['titulo']}”"}
+            elif perg:
+                st[mid] = {"estado": "atencao", "texto": f"tem uma pergunta: {perg[0][1]['nome']} de “{perg[0][0]['titulo']}”"}
+            elif desat:
+                st[mid] = {"estado": "atencao", "texto": f"precisa readequar: {desat[0][1]['nome']} de “{desat[0][0]['titulo']}”"}
+            elif fila:
+                st[mid] = {"estado": "livre", "texto": f"{fila} tarefa(s) na fila"}
+            else:
+                st[mid] = {"estado": "livre", "texto": m["cargo"]}
+    except Exception as e:  # noqa: BLE001
+        print("escritório/youtube situação:", e, flush=True)
+    for mod in ("chatgpt", "instagram"):
         try:
             st[mod] = __import__(mod).situacao_escritorio()
         except Exception:  # noqa: BLE001

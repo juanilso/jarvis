@@ -656,6 +656,15 @@ class Handler(BaseHTTPRequestHandler):
             if acao == "reabrir":
                 yt.reabrir(pid, eid)
                 return self._json({"ok": True})
+            if acao == "readequar":
+                yt.readequar(pid, eid, str(dados.get("texto") or "")[:3000], "dono")
+                return self._json({"ok": True})
+            if acao == "ok_mudanca":
+                yt.ok_mudanca(pid, eid, "dono")
+                return self._json({"ok": True})
+            if acao == "mudanca":
+                return self._json({"ok": True, "afetadas": [e["id"] for e in yt.propagar(
+                    pid, eid, str(dados.get("texto") or "mudança feita pelo dono")[:600], "dono")]})
             if acao == "prompt_gerar":
                 yt.gerar_prompt(str(dados.get("id") or ""), str(dados.get("objetivo") or "")[:1500],
                                 lambda m, t: yt._avisar(f"✨ O Jarvis escreveu um papel novo para {m['nome']}. Revise e "
@@ -1092,6 +1101,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"erro": "não encontrado"}, 404)
             with open(it["arquivo"], "rb") as f:
                 return self._bytes(f.read(), "video/mp4" if it["tipo"] == "video" else "image/png", "private, max-age=86400")
+        if url.path == "/api/papeis":  # papéis (prompts) dos agentes fora do Estúdio
+            import papeis
+            return self._json({"agentes": papeis.todos()})
         if url.path == "/api/instagram":
             return self._json(instagram.publico())
         if url.path == "/api/estrategista":  # conversa + plano/checklist/decisões do canal do YouTube
@@ -1559,6 +1571,27 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": ok, "texto": txt, "erro": None if ok else txt})
         if url.path.startswith("/api/youtube/"):
             return self._youtube_post(url.path.rsplit("/", 1)[1], dados)
+        if url.path.startswith("/api/papeis/"):
+            import papeis
+            acao_p, aid = url.path.rsplit("/", 1)[1], str(dados.get("id") or "")
+            try:
+                if acao_p == "salvar":
+                    r = papeis.salvar(aid, {k: dados[k] for k in ("prompt", "extra") if k in dados})
+                    try:
+                        rotinas.avisar_telegram(f"🧩 Papel de {papeis.AGENTES[aid][0]} alterado pelo painel.")
+                    except Exception:  # noqa: BLE001
+                        pass
+                    return self._json({"ok": True, "agente": r})
+                if acao_p == "gerar":
+                    papeis.gerar(aid, str(dados.get("objetivo") or "")[:1500])
+                    return self._json({"ok": True})
+                if acao_p == "aplicar":
+                    return self._json({"ok": True, "agente": papeis.aplicar(aid)})
+                if acao_p == "descartar":
+                    return self._json({"ok": True, "agente": papeis.salvar(aid, {"descartar_proposta": True})})
+            except (ValueError, KeyError) as e:
+                return self._json({"ok": False, "erro": str(e)}, 400)
+            return self._json({"erro": "ação desconhecida"}, 404)
         if url.path.startswith("/api/chatgpt/"):
             return self._chatgpt_post(url.path.rsplit("/", 1)[1], dados)
         if url.path.startswith("/api/instagram/"):

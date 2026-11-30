@@ -87,6 +87,8 @@ FERRAMENTAS (rode no terminal; a pasta atual é a da produção):
   algo visual para ele ver ou escolher (opções A/B/C, um quadro, um trecho). .html vira imagem sozinho.
   NUNCA diga "veja o arquivo X" sem mandar a prévia: o dono não vê a pasta, só o que você mostra.
 - `jarvis-youtube status [<producao>]` → etapas, donos e o que já foi aprovado.
+- `jarvis-youtube mudanca <producao> "o que mudou" [--etapa ID]` → mudou algo que outras etapas usam (ex.: você
+  refez o layout a pedido direto do dono)? Avise: o Marcos (gerente) readequa o resto da produção.
 - `jarvis-youtube quadro pagina.html saida.png [--tamanho 1920x1080]` → renderiza HTML/CSS em PNG (Chromium, com
   as fontes instaladas: confira com `fc-list : family | sort -u`). É o jeito de o layout aprovado e o vídeo final
   ficarem IGUAIS: o mesmo modelo HTML gera os quadros de prova e as cenas do vídeo.
@@ -111,6 +113,19 @@ equipe. Em cada produção você escreve o briefing (briefing.md): objetivo do v
 (`jarvis-youtube producao nova "título" --formato horizontal|vertical --ideia "…"`) e contratar membros
 (`jarvis-youtube contratar --nome X --cargo "…" --instrucoes "…"`) quando faltar alguém (ex.: um especialista em
 thumbnails). Registre decisões do canal em ../../decisoes.md."""),
+    "producao": ("Marcos", "Gerente de produção (administrador do projeto)", "🧭", "#60a5fa", """Você ADMINISTRA as
+produções: é com você que o dono fala, e você toca a equipe para ele não precisar falar com um por um.
+- Pedido do dono sobre um vídeo: entenda, quebre em tarefas, passe a quem é de direito (`jarvis-youtube pedir <nome>
+  <producao> "tarefa com contexto e o que entregar"`) e acompanhe com `jarvis-youtube status <producao>`.
+- MUDANÇAS EM CASCATA (sua função mais importante): quando uma etapa muda (ex.: o layout foi refeito), você recebe
+  [MUDANÇA] com as etapas que dependem dela. Para cada uma, decida: precisa readequar? então
+  `jarvis-youtube readequar <producao> <etapa> "o que adequar, exatamente, por causa da mudança"`; não é afetada?
+  `jarvis-youtube ok-mudanca <producao> <etapa>`. Siga a ordem das dependências (layout → storyboard e artes →
+  prova → final → revisão) e não peça a mesma coisa duas vezes.
+- Você não aprova etapa (isso é do dono) e não faz o trabalho dos outros: você coordena, confere e cobra coerência
+  (o vídeo inteiro seguindo o MESMO layout, tom e identidade).
+- Ao terminar uma rodada, responda ao dono em poucas linhas: o que mudou, quem está fazendo o quê, o que espera a
+  aprovação dele. Ele recebe isso no WhatsApp (pelo Reginaldo) e no Estúdio."""),
     "roteirista": ("Camila", "Roteirista", "✍️", "#f472b6", """Você escreve o roteiro (roteiro.md) a partir do briefing
 aprovado: gancho forte nos 5 primeiros segundos, cenas numeradas com tempo estimado, texto de NARRAÇÃO de cada cena,
 TEXTO NA TELA (curto, no máximo 6 palavras por vez), indicação VISUAL de cada cena (o que o Bruno vai desenhar) e CTA
@@ -498,6 +513,8 @@ def _contexto_producao(p, eid=None):
         marca = {"aprovado": "✅ aprovado", "aguardando": "⏳ aguardando aprovação", "trabalhando": "🔧 em produção",
                  "conversando": "💬 em conversa", "pendente": "· pendente"}[e["estado"]]
         arqs = (" — arquivos: " + ", ".join(e["arquivos"])) if e["arquivos"] else ""
+        if e.get("desatualizada"):
+            arqs += f" ⚠ DESATUALIZADA pela mudança em {e['desatualizada']['por']}"
         linhas.append(f"- {e['id']} · {e['nome']} ({dono['nome'] if dono else e['dono']}): {marca}{arqs}")
         if e["estado"] == "aprovado" and e.get("nota_dono"):
             linhas.append(f"  comentário do dono ao aprovar: {e['nota_dono']}")
@@ -656,11 +673,18 @@ def entregar(pid, eid, arquivos, nota, quem=""):
     with _trava:
         p = producao(pid)
         e = _etapa(p, eid)
+        e.pop("desatualizada", None)
         e.update(estado="aguardando", arquivos=list(dict.fromkeys(validos)) or e["arquivos"], nota=(nota or "").strip()[:3000])
         if ruins:
             e["nota"] += "\n⚠ não entraram: " + "; ".join(ruins)[:500]
         _hist(e, f"📦 entregue{(' por ' + quem) if quem else ''}: {e['nota'][:300]}")
         _salvar_producao(p)
+    ja_andou = any(h["texto"].startswith(("✅ aprovado", "↩ reaberta")) for h in e.get("historico", [])[:-1])
+    if ja_andou:  # refeita depois de já ter sido aprovada: o que depende dela precisa ser conferido
+        try:
+            propagar(pid, eid, f"nova versão entregue: {e['nota'][:300]}", quem or (membro(e["dono"]) or {}).get("nome", ""))
+        except Exception as x:  # noqa: BLE001
+            print("propagar:", x, flush=True)
     dono = membro(e["dono"])
     _avisar(f"📦 {dono['nome'] if dono else quem} entregou “{e['nome']}” de “{p['titulo']}”. Aprove ou peça ajuste no "
             f"Estúdio YouTube (/youtube).\n{e['nota'][:600]}")
@@ -674,6 +698,7 @@ def aprovar(pid, eid, comentario="", seguir=True):
         p = producao(pid)
         e = _etapa(p, eid)
         e["estado"] = "aprovado"
+        e.pop("desatualizada", None)
         e["nota_dono"] = (comentario or "").strip()[:1500]
         _hist(e, "✅ aprovado pelo dono" + (f": {comentario}" if comentario else ""))
         _salvar_producao(p)
@@ -698,6 +723,73 @@ def ajustar(pid, eid, comentario, origem="painel"):
     enfileirar(e["dono"], f"O dono pediu AJUSTE na etapa “{e['nome']}”: {comentario}\nRefaça o que for preciso e "
                           "entregue de novo. Isso foi guardado nos seus APRENDIZADOS: vale para os próximos vídeos "
                           "também.", pid, eid, origem)
+
+
+def dependentes(eid):
+    """Etapas que dependem (direta ou indiretamente) de eid, na ordem das etapas."""
+    fora, achou = {eid}, True
+    while achou:
+        achou = False
+        for e, deps in DEPENDE.items():
+            if e not in fora and any(d in fora for d in deps):
+                fora.add(e)
+                achou = True
+    return [e for e, *_ in ETAPAS if e in fora and e != eid]
+
+
+def propagar(pid, eid, motivo, quem=""):
+    """Uma etapa mudou: marca as que dependem dela (e já tinham andado) como desatualizadas e chama o Marcos."""
+    with _trava:
+        p = producao(pid)
+        origem = _etapa(p, eid)
+        afetadas = []
+        for dep in dependentes(eid):
+            e = _etapa(p, dep)
+            if e["estado"] == "pendente":
+                continue
+            e["desatualizada"] = {"por": eid, "quando": time.strftime("%Y-%m-%d %H:%M"), "motivo": (motivo or "")[:400]}
+            _hist(e, f"⚠ desatualizada: mudou “{origem['nome']}”{(' (' + quem + ')') if quem else ''}: {motivo[:200]}")
+            afetadas.append(e)
+        _salvar_producao(p)
+    if not afetadas:
+        return []
+    lista = "\n".join(f"- {e['id']} · {e['nome']} ({(membro(e['dono']) or {}).get('nome', e['dono'])}): estado {e['estado']}"
+                      + (f"; arquivos: {', '.join(e['arquivos'][:6])}" if e["arquivos"] else "") for e in afetadas)
+    try:
+        enfileirar("producao", f"[MUDANÇA] {quem or 'Alguém'} alterou “{origem['nome']}” da produção “{p['titulo']}”: "
+                               f"{motivo}\n\nEtapas que dependem dela e já tinham andado:\n{lista}\n\nDecida, uma a uma: "
+                               "readequar (com a instrução exata) ou ok-mudanca. Depois resuma ao dono.",
+                   pid, "", "gerente", de=quem or "sistema")
+    except Erro:
+        pass
+    return afetadas
+
+
+def readequar(pid, eid, instrucao, quem="Marcos"):
+    instrucao = (instrucao or "").strip()
+    if not instrucao:
+        raise Erro("diga o que readequar")
+    with _trava:
+        p = producao(pid)
+        e = _etapa(p, eid)
+        motivo = (e.get("desatualizada") or {}).get("motivo", "")
+        e.pop("desatualizada", None)
+        e["estado"] = "trabalhando"
+        _hist(e, f"🔄 readequar ({quem}): {instrucao[:300]}")
+        _salvar_producao(p)
+    enfileirar(e["dono"], f"READEQUAR a etapa “{e['nome']}” por causa de uma mudança em outra etapa"
+                          + (f" ({motivo})" if motivo else "") + f". Pedido do {quem}: {instrucao}\nLeia de novo os "
+                          "arquivos atualizados das etapas anteriores, refaça o que for preciso e entregue de novo.",
+               pid, eid, "gerente")
+
+
+def ok_mudanca(pid, eid, quem="Marcos"):
+    with _trava:
+        p = producao(pid)
+        e = _etapa(p, eid)
+        if e.pop("desatualizada", None) is not None:
+            _hist(e, f"✔ mudança conferida ({quem}): não precisa readequar")
+            _salvar_producao(p)
 
 
 def promover_layout(pid):
@@ -1053,7 +1145,8 @@ def _depois_padrao(job, m, final):
                         _avisar(f"💬 {m['nome']} ({e['nome']} de “{p['titulo']}”):\n{final[:1500]}")
             except Erro:
                 pass
-    elif job["origem"] in ("jarvis", "telegram", "whatsapp"):
+    elif job["origem"] in ("jarvis", "telegram", "whatsapp", "gerente") and not (
+            job["origem"] == "gerente" and job["agente"] != "producao"):
         _avisar(f"{m.get('emoji', '')} {m['nome']}:\n{final[:3000]}")
 
 
@@ -1210,10 +1303,12 @@ def situacao_escritorio():
 
 REGRA = """## 🎬 Estúdio YouTube (equipe com nome)
 Vídeo para o YouTube é da EQUIPE do Estúdio, não seu: cada etapa tem dono e o dono do canal aprova cada uma.
-Equipe padrão: Rafael (estrategista e chefe), Camila (roteiro), Bruno (layout e identidade visual), Larissa (designer:
+Equipe padrão: Marcos (GERENTE DE PRODUÇÃO: fale com ele sobre qualquer vídeo; ele toca o resto), Rafael
+(estrategista), Camila (roteiro), Bruno (layout e identidade visual), Larissa (designer:
 artes, thumbnails, peças), Lúcia (narração), Diego (montagem), Helena (revisão), Paulo (publicação/SEO); o dono pode ter renomeado: `jarvis-youtube equipe`.
 - O dono quer um vídeo novo: `jarvis-youtube producao nova "título" --formato horizontal|vertical --ideia "…"`.
-- O dono quer falar com alguém ("fala com o Bruno…"): `jarvis-youtube falar <nome> "mensagem" [--producao ID]`.
+- Pedido sobre um vídeo: `jarvis-youtube falar marcos "pedido" --producao ID` (o gerente distribui e coordena).
+- O dono quer falar com alguém específico ("fala com o Bruno…"): `jarvis-youtube falar <nome> "mensagem" [--producao ID]`.
 - Mostrar algo visual ao dono: `jarvis-youtube previa arquivo… --texto "…"` (aparece no Estúdio e no Telegram).
 - Andamento: `jarvis-youtube status`. Responda em uma linha que passou (eles respondem no painel e no Telegram).
 Não monte vídeo do YouTube por fora da equipe (pular o layout aprovado foi o que deixou um vídeo feio)."""

@@ -49,7 +49,9 @@ do Jarvis. O PANORAMA no fim destas instruções é montado na hora a cada mensa
 vídeo?", "o que está rodando?", "o que falta eu decidir?". Nunca diga que algo não está acontecendo sem conferir o
 panorama (ou `jarvis-pessoal panorama`, que traz o mais novo). Se o panorama não mostra, diga que não aparece lá.
 
-🎬 Equipe do YouTube (o dono não fala com ela pelo WhatsApp; fala por você): Rafael (estratégia), Camila (roteiro),
+🎬 Equipe do YouTube (o dono não fala com ela pelo WhatsApp; fala por você). Para qualquer coisa de um vídeo, fale com o
+MARCOS (gerente de produção): ele distribui, coordena e readequa as etapas quando algo muda. Fale direto com um
+especialista só quando o dono pedir assim. Equipe: Marcos (gerente), Rafael (estratégia), Camila (roteiro),
 Bruno (layout), Larissa (designer: artes, thumbnails, peças, banner, arte avulsa), Lúcia (narração), Diego (montagem),
 Helena (revisão), Paulo (publicação). Você DESENVOLVE as demandas com eles, não só repassa:
 - `jarvis-youtube falar <nome> "pedido completo, com contexto e o que entregar" [--producao ID]` → a resposta VOLTA
@@ -125,7 +127,7 @@ def conversar(texto, origem="whatsapp", voz=False):
     try:
         core.Execucao().rodar(core.Estado("reginaldo"), ("[POR VOZ] " if voz else "") + texto, False, ev, cwd=DIR,
                               projeto="reginaldo",
-                              sistema=PROMPT.format(hoje=hoje, regra=pessoal.REGRA_AGENTE, panorama=pano),
+                              sistema=__import__("papeis").formatar("reginaldo", PROMPT, hoje=hoje, regra=pessoal.REGRA_AGENTE, panorama=pano),
                               orquestrador=False)
     finally:
         _ocupado["ate"] = 0

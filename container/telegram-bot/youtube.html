@@ -117,7 +117,7 @@ details summary{cursor:pointer;color:var(--m);font-size:12.5px}
   <a class="btn" href="/">← Painel</a><a class="btn" href="/escritorio">🏢 Escritório</a>
 </header>
 <div class="wrap">
-  <h2>EQUIPE <span class="vazio" style="letter-spacing:0;text-transform:none;font:12px system-ui">toque em alguém para conversar</span></h2>
+  <h2>EQUIPE <span class="vazio" style="letter-spacing:0;text-transform:none;font:12px system-ui">fale com o 🧭 Marcos (gerente) sobre qualquer vídeo: ele toca o resto e readequa as etapas quando algo muda · toque em alguém para falar direto</span></h2>
   <div class="equipe" id="equipe"></div>
 </div>
 <div class="wrap" style="padding-top:0"><main>
@@ -197,7 +197,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const post=async(u,b)=>{try{const r=await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b||{})});return await r.json()}catch(e){return{ok:false,erro:"sem conexão"}}};
 const EST={pendente:"· pendente",trabalhando:"🔧 trabalhando",conversando:"💬 em conversa",aguardando:"⏳ sua aprovação",aprovado:"✅ aprovado"};
-let D={equipe:[],producoes:[],situacao:{fila:[]}},selM=localStorage.getItem("yt-m")||"estrategista",selP=localStorage.getItem("yt-p")||"",selE="",msgsN=-1;
+let D={equipe:[],producoes:[],situacao:{fila:[]}},selM=localStorage.getItem("yt-m")||"producao",selP=localStorage.getItem("yt-p")||"",selE="",msgsN=-1;
 const mb=id=>D.equipe.find(m=>m.id===id)||{nome:id,emoji:"🧑",cor:"#94a3b8",cargo:""};
 const urlA=(pid,a)=>"/youtube/arquivos/"+(pid?`producoes/${pid}/${a}`:a).split("/").map(encodeURIComponent).join("/");
 let cmtCena={};
@@ -239,7 +239,7 @@ function producao(){const p=D.producoes.find(x=>x.id===selP);$("cProd").style.di
   $("pTit").innerHTML=`${esc(p.titulo)} <span class="vazio" style="font-weight:400">${p.formato==="vertical"?"Shorts 9:16":"16:9"} · criada ${esc(p.criado)}</span> <button class="btn peq per" id="pApagar" style="margin-left:auto">🗑</button>`;
   $("pApagar").onclick=async()=>{if(!confirm(`Apagar a produção “${p.titulo}”? (vai para a lixeira da pasta)`))return;await post("/api/youtube/apagar",{producao:p.id});selP="";carregar()};
   if(!selE||!p.etapas.some(e=>e.id===selE))selE=(p.etapas.find(e=>e.estado!=="aprovado")||p.etapas[p.etapas.length-1]).id;
-  $("passos").innerHTML=p.etapas.map((e,i)=>{const m=mb(e.dono);return`<div class="ps ${e.id===selE?"sel":""}" data-id="${e.id}"><div class="n">${i+1} · ${esc(m.emoji)} ${esc(m.nome)}</div>${esc(e.nome)}<div class="e ${e.estado}">${EST[e.estado]}</div></div>`}).join("");
+  $("passos").innerHTML=p.etapas.map((e,i)=>{const m=mb(e.dono);return`<div class="ps ${e.id===selE?"sel":""}" data-id="${e.id}"><div class="n">${i+1} · ${esc(m.emoji)} ${esc(m.nome)}</div>${esc(e.nome)}<div class="e ${e.estado}">${EST[e.estado]}</div>${e.desatualizada?'<div class="e" style="color:var(--ou)">⚠ desatualizada</div>':""}</div>`}).join("");
   $("passos").querySelectorAll(".ps").forEach(el=>el.onclick=()=>{selE=el.dataset.id;producao()});
   const e=p.etapas.find(x=>x.id===selE),m=mb(e.dono);
   const arqs=e.arquivos.map(a=>{const u=urlA(p.id,a),x=a.toLowerCase();
@@ -252,6 +252,8 @@ function producao(){const p=D.producoes.find(x=>x.id===selP);$("cProd").style.di
   const podeIni=e.estado==="pendente"||e.estado==="conversando",podeApr=e.estado==="aguardando"||(e.estado==="conversando"&&e.arquivos.length);
   $("det").innerHTML=`<div class="cab"><b>${esc(e.nome)}</b><span class="dn"><span class="mini" style="border-color:${esc(m.cor)}">${esc(m.emoji)}</span>${esc(m.nome)} · ${esc(m.cargo)}</span><span class="e ${e.estado}">${EST[e.estado]}</span></div>
     <div class="vazio">Entrega esperada: ${esc(e.entregar)}</div>
+    ${e.desatualizada?`<div class="nota" style="border-color:var(--ou)">⚠ <b>Desatualizada</b>: mudou a etapa “${esc((p.etapas.find(x=>x.id===e.desatualizada.por)||{}).nome||e.desatualizada.por)}” (${esc(e.desatualizada.quando)}). ${esc(e.desatualizada.motivo||"")}
+O Marcos (gerente) já foi avisado e vai readequar; se quiser decidir você: <button class="btn peq" id="eReadq">🔄 Readequar agora</button> <button class="btn peq" id="eOkMud">✔ Não precisa mudar</button></div>`:""}
     ${e.nota?`<div class="nota">${esc(e.nota)}</div>`:""}
     ${arqs?`<div class="arqs">${arqs}</div>`:(e.estado==="pendente"?'<div class="vazio">Ainda não começou. Ela começa sozinha quando a etapa anterior for aprovada, ou clique em ▶ Começar.</div>':"")}
     <textarea id="eTxt" placeholder="${podeApr?"Comentário (opcional ao aprovar; obrigatório para pedir ajuste). Seja específico: ex. “fonte maior no título, fundo mais escuro, legenda embaixo”":"Instrução para "+esc(m.nome)+" (opcional)"}"></textarea>
@@ -268,6 +270,8 @@ function producao(){const p=D.producoes.find(x=>x.id===selP);$("cProd").style.di
   if($("eApr"))$("eApr").onclick=()=>acao("aprovar");
   if($("eAj"))$("eAj").onclick=()=>{if(!$("eTxt").value.trim()){$("eTxt").focus();$("eTxt").placeholder="Diga o que ajustar…";return}acao("ajustar")};
   if($("eIni"))$("eIni").onclick=()=>acao("iniciar");
+  if($("eReadq"))$("eReadq").onclick=()=>{const t=$("eTxt").value.trim()||prompt("O que readequar nesta etapa por causa da mudança?","Adequar ao novo "+((p.etapas.find(x=>x.id===e.desatualizada.por)||{}).nome||"")); if(t)acao("readequar",{texto:t})};
+  if($("eOkMud"))$("eOkMud").onclick=()=>acao("ok_mudanca");
   if($("ePromo"))$("ePromo").onclick=async()=>{if(!confirm("Tornar este layout a identidade do canal? Os próximos vídeos partem dele."))return;
     const r=await post("/api/youtube/promover",{producao:p.id});if(!r.ok){alert("⚠ "+r.erro);return}D.marca=r.marca;alert("⭐ Pronto: virou o padrão do canal ("+r.copiados.join(", ")+"). Veja em 🎨 Identidade do canal.")};
   if($("eReab"))$("eReab").onclick=()=>{if(confirm("Reabrir esta etapa? As seguintes continuam como estão."))acao("reabrir")};
@@ -401,7 +405,7 @@ $("zoom").onclick=()=>{$("zoom").style.display="none";$("zoom").querySelector("v
 let assinatura="";
 async function carregar(){let r;try{r=await (await fetch("/api/youtube")).json()}catch(x){return}D=r;
   const nova=JSON.stringify([r.equipe.map(m=>[m.id,m.nome,m.emoji,m.cor,m.cargo,m.ativo,m.trabalhando,m.na_fila]),r.producoes.map(p=>[p.id,p.atualizado,p.storyboard?JSON.stringify(p.storyboard).length:0,(p.clipes||[]).length,JSON.stringify(p.tarefas_clipe||[])]),JSON.stringify(r.situacao.rodando||[]),r.situacao.fila.length,r.situacao.paralelos]);
-  if(!D.equipe.some(m=>m.id===selM))selM="estrategista";
+  if(!D.equipe.some(m=>m.id===selM))selM="producao";
   if(nova!==assinatura){const foco=document.activeElement&&document.activeElement.id==="eTxt"?$("eTxt").value:null;assinatura=nova;equipe();prods();
     if(foco!==null&&$("eTxt")){$("eTxt").value=foco;$("eTxt").focus()}}
   const ant=r.antigos||[];$("cAntigos").style.display=ant.length?"":"none";

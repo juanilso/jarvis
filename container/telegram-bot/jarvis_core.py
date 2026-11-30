@@ -296,6 +296,9 @@ class Execucao:
                 import youtube
                 sistema += ("\n\n" + pessoal.REGRA + "\n" + estrategista.REGRA + "\n" + youtube.REGRA + "\n"
                             + chatgpt.REGRA + "\n" + instagram.REGRA)
+                import papeis
+                if papeis.extra("jarvis"):  # instruções do dono para o Jarvis (🧠 Cérebro › 🧩 Agentes)
+                    sistema += "\n\nINSTRUÇÕES DO DONO PARA VOCÊ (Jarvis):\n" + papeis.extra("jarvis")
         if usar_sessao and not compactar and orquestrador:
             cmd += ["--append-system-prompt", ORQUESTRADOR]
         if sistema:  # regras extras (ex.: rotinas automáticas, só leitura)

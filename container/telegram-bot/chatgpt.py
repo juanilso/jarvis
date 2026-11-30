@@ -610,7 +610,7 @@ def conversar(txt, origem="painel", voz=False):
     _anotar("dono", txt, origem)
     criados = []
     try:
-        msgs = [{"role": "system", "content": PROMPT.format(hoje=_hoje())}]
+        msgs = [{"role": "system", "content": __import__("papeis").formatar("chatgpt", PROMPT, hoje=_hoje())}]
         for h in historico(16)[:-1]:
             conteudo = h["x"] + (f"\n[itens criados: {', '.join(h['m'])}]" if h.get("m") else "")
             msgs.append({"role": "user" if h["p"] == "dono" else "assistant", "content": conteudo})

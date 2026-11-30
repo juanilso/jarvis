@@ -559,6 +559,28 @@ def _youtube(dados):
             yt._avisar(f"🎬 Nova pessoa na equipe do YouTube: {m['nome']} ({m['cargo']}). Dá para editar ou "
                        "desativar no Estúdio.")
             return 200, {"ok": True, "texto": f"✅ {m['nome']} entrou na equipe (id {m['id']})"}
+        if op == "mudanca":
+            pid = str(dados.get("producao") or "")
+            eid = str(dados.get("etapa") or "")
+            if not eid:  # sem etapa: a do agente que avisou (a que ele é dono, mais recente)
+                p_ = yt.producao(pid)
+                meu = [e for e in p_["etapas"] if quem and e["dono"] == quem["id"]]
+                eid = (meu[-1] if meu else p_["etapas"][0])["id"]
+            af = yt.propagar(pid, eid, str(dados.get("texto") or "")[:600], quem["nome"] if quem else "dono")
+            return 200, {"ok": True, "texto": f"✅ avisado: {len(af)} etapa(s) dependem disso; o Marcos (gerente) vai "
+                                              "readequar o que for preciso" if af else "✅ nenhuma etapa depende disso ainda"}
+        if op in ("readequar", "ok-mudanca"):
+            if quem and quem["id"] not in ("producao", "estrategista"):
+                return 403, {"ok": False, "erro": "só o gerente de produção (Marcos), o dono ou o Reginaldo fazem isso"}
+            ok_, motivo_ = _quem_pode_mandar(dados) if not quem else (True, "")
+            if not ok_:
+                return 403, {"ok": False, "erro": motivo_}
+            pid, eid = str(dados.get("producao") or ""), str(dados.get("etapa") or "")
+            if op == "readequar":
+                yt.readequar(pid, eid, str(dados.get("texto") or "")[:3000], quem["nome"] if quem else "dono")
+                return 200, {"ok": True, "texto": f"🔄 {eid}: pedido de readequação enviado ao dono da etapa"}
+            yt.ok_mudanca(pid, eid, quem["nome"] if quem else "dono")
+            return 200, {"ok": True, "texto": f"✔ {eid}: marcada como conferida"}
         if op in ("aprovar", "ajustar", "iniciar"):
             ok, motivo = _quem_pode_mandar(dados)
             if not ok:

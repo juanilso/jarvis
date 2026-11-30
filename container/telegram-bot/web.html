@@ -207,6 +207,11 @@ textarea{flex:1;resize:none;padding:10px;height:46px;max-height:140px}
 #mpes .nota a{color:var(--c2);word-break:break-all}#mpes .nota .tg{display:inline-block;font:11px var(--mono);border:1px solid var(--ln);border-radius:10px;padding:0 7px;margin-right:4px}
 #mpes .pend{border:1px solid rgba(251,191,36,.45);border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:13px;white-space:pre-wrap}
 .mvF small{grid-column:1/-1;color:var(--m);font-size:12px}.mvF.ok{border-color:rgba(52,211,153,.5)}.mvF.ok small{color:#86efac}
+#magt .caixa{width:min(860px,100%);background:#06111b;border:1px solid var(--ln2);border-radius:12px;padding:18px 22px;position:relative;display:flex;flex-direction:column;gap:10px}
+#magt h2{font:500 15px var(--mono);letter-spacing:.2em;color:var(--c2);margin:0}#magt .fechar{position:absolute;right:12px;top:10px}
+#magt details{border:1px solid var(--ln);border-radius:10px;padding:8px 12px}#magt summary{cursor:pointer;font-size:14px}
+#magt textarea{width:100%;font:12.5px/1.45 var(--mono)}#magt label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--m);margin-top:8px}
+#magt .lin{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px}
 #mgpt .caixa,#mig .caixa{width:min(720px,100%);background:#06111b;border:1px solid var(--ln2);border-radius:12px;padding:18px 22px;position:relative;display:flex;flex-direction:column;gap:10px}
 #mgpt h2,#mig h2{font:500 15px var(--mono);letter-spacing:.2em;color:var(--c2);margin:0}#mgpt .fechar,#mig .fechar{position:absolute;right:12px;top:10px}
 #mgpt label,#mig label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--m)}#mgpt select,#mig select{min-height:38px}
@@ -223,8 +228,8 @@ input.oculto{-webkit-text-security:disc}button.pedeCod{align-self:flex-start;pad
 .galGpt img,.galGpt video{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;background:#000;cursor:pointer}
 .galGpt .acoes{display:flex;gap:4px;flex-wrap:wrap}.galGpt .acoes button{padding:2px 6px;font-size:11.5px}
 #mig .post{border:1px solid var(--ln);border-radius:8px;padding:6px 10px;font-size:12.5px;margin-bottom:5px}#mig .post a{color:var(--c2)}
-#mgpt,#mig,#mest,#msrv,#mpes,#mvoz,#chaves,#gestao,#kb,#guia,#cerebro,#filmes{position:fixed;inset:0;background:rgba(2,6,10,.72);display:none;align-items:flex-start;justify-content:center;z-index:20;overflow:auto;padding:30px 12px}
-#mgpt.aberto,#mig.aberto,#mest.aberto,#msrv.aberto,#mpes.aberto,#mvoz.aberto,#chaves.aberto,#gestao.aberto,#kb.aberto,#guia.aberto,#cerebro.aberto,#filmes.aberto{display:flex}
+#magt,#mgpt,#mig,#mest,#msrv,#mpes,#mvoz,#chaves,#gestao,#kb,#guia,#cerebro,#filmes{position:fixed;inset:0;background:rgba(2,6,10,.72);display:none;align-items:flex-start;justify-content:center;z-index:20;overflow:auto;padding:30px 12px}
+#magt.aberto,#mgpt.aberto,#mig.aberto,#mest.aberto,#msrv.aberto,#mpes.aberto,#mvoz.aberto,#chaves.aberto,#gestao.aberto,#kb.aberto,#guia.aberto,#cerebro.aberto,#filmes.aberto{display:flex}
 #kb .caixa{width:min(980px,100%);background:#06111b;border:1px solid var(--ln2);border-radius:12px;padding:18px;position:relative}
 #kb .caixa>h2,#kb .caixa>h3{font:500 15px var(--mono);letter-spacing:.2em;color:var(--c2);margin:0 0 12px}#kb .caixa>h3{font-size:11px;color:var(--c);margin:14px 0 6px}
 #kb .lin{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#kb input[type=text]{flex:1;min-width:160px;padding:8px 10px;font:inherit;color:var(--t);background:#081420;border:1px solid var(--ln);border-radius:6px}
@@ -601,6 +606,12 @@ main{grid-template-columns:260px minmax(0,1fr) 290px}
   <div class="waDica" id="fmStatus"></div>
   <div id="fmVideos" class="lin"></div>
 </div></div>
+<div id="magt"><div class="caixa">
+  <button class="fechar" id="maFechar" title="Fechar">✕</button>
+  <h2>🧩 AGENTES E PROMPTS</h2>
+  <p class="waDica">O papel (prompt) de cada agente diz quem ele é e como trabalha. Edite à vontade ou peça ao Jarvis para escrever um melhor (✨): fica como proposta para você revisar. Os agentes do YouTube são configurados no <a href="/youtube" style="color:var(--c2)">🎬 Estúdio</a> (⚙️ de cada um).</p>
+  <div id="maLista"></div>
+</div></div>
 <div id="mgpt"><div class="caixa">
   <button class="fechar" id="mgFechar" title="Fechar">✕</button>
   <h2>🎨 CHATGPT · DIRETOR DE ARTE</h2>
@@ -811,6 +822,7 @@ main{grid-template-columns:260px minmax(0,1fr) 290px}
   <button id="cbChaves" style="align-self:flex-start">🔑 Chaves e conexões (trocar, testar, remover)</button>
   <button id="btnMaos" style="align-self:flex-start">🎧 Mãos livres e reconhecimento da minha voz</button>
   <a href="/youtube" style="align-self:flex-start"><button type="button">🎬 Estúdio YouTube (equipe com nome, etapas e aprovação)</button></a>
+  <button id="btnAgt" style="align-self:flex-start">🧩 Agentes e prompts (o papel de cada um: Jarvis, Juliana, Reginaldo, ChatGPT)</button>
   <button id="btnGpt" style="align-self:flex-start">🎨 ChatGPT, diretor de arte (imagem e vídeo; chave e gateway)</button>
   <button id="btnIg" style="align-self:flex-start">📸 Instagram (conectar, jogos automáticos, publicações)</button>
   <button id="btnEst" style="align-self:flex-start">📈 Estrategista do canal (YouTube: plano e passo a passo)</button>
@@ -1773,6 +1785,35 @@ const MV=(()=>{
   $("mvTestar").onclick=()=>gravar($("mvTestar"),"teste");
   $("btnMaos").onclick=()=>{$("cerebro").classList.remove("aberto");$("mvoz").classList.add("aberto");MAOS.pausar(true);$("mvTesteR").textContent="";carregar()};
   $("mvFechar").onclick=()=>{if(gr){gr.r.parar();gr=null}$("mvoz").classList.remove("aberto");MAOS.pausar(false)};
+})();
+
+/* ---------- 🧩 agentes e prompts ---------- */
+(()=>{
+  let D=[],aberto=localStorage.getItem("agt-aberto")||"",timer=null;
+  const post=async(u,b)=>(await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b||{})})).json().catch(()=>({ok:false,erro:"sem conexão"}));
+  function desenhar(){$("maLista").innerHTML=D.map(a=>{const ed=a.prompt?"editado por você":"padrão",pr=a.proposta;
+    return`<details data-id="${esc(a.id)}" ${a.id===aberto?"open":""}><summary><b>${esc(a.nome)}</b> <span class="waDica">· ${esc(a.descricao)}${a.editavel?` · papel ${ed}`:""}${a.extra?" · com instruções suas":""}</span></summary>
+      ${a.editavel?`<label>Papel completo <textarea data-c="prompt" style="min-height:260px">${esc(a.prompt||a.padrao)}</textarea></label>`:""}
+      <label>Instruções suas para ele${a.editavel?" (somadas ao papel)":" (o que ele deve sempre levar em conta)"}<textarea data-c="extra" style="min-height:90px" placeholder="Ex.: responda sempre em tópicos curtos; me chame de Juan; antes de mexer em produção, me pergunte">${esc(a.extra||"")}</textarea></label>
+      <div class="lin"><button class="prim" data-a="salvar">💾 Salvar</button>${a.editavel&&a.prompt?`<button data-a="padrao">↺ Voltar ao padrão</button>`:""}<span class="waDica" data-msg></span></div>
+      ${a.editavel?`<div class="lin"><input data-c="obj" style="flex:1" placeholder="✨ O que melhorar? Ex.: entender melhor o papel, responder mais curto, nunca prometer prazo"><button data-a="gerar">✨ Jarvis escreve</button></div>
+      ${pr&&pr.texto?`<label>Proposta de ${esc(pr.quando)}${pr.objetivo?" · “"+esc(pr.objetivo)+"”":""}<textarea readonly style="min-height:220px">${esc(pr.texto)}</textarea></label><div class="lin"><button class="prim" data-a="aplicar">✅ Aplicar</button><button data-a="descartar">Descartar</button></div>`:pr&&pr.erro?`<div class="waDica">⚠ ${esc(pr.erro)}</div>`:""}`:""}
+      ${(a.versoes||[]).length?`<div class="waDica">${a.versoes.length} versão(ões) anterior(es) guardada(s).</div>`:""}</details>`}).join("");
+    $("maLista").querySelectorAll("details").forEach(d=>{const id=d.dataset.id,a=D.find(x=>x.id===id),msg=t=>d.querySelector("[data-msg]").textContent=t;
+      d.ontoggle=()=>{if(d.open){aberto=id;localStorage.setItem("agt-aberto",id)}};
+      d.querySelectorAll("button[data-a]").forEach(b=>b.onclick=async()=>{const ac=b.dataset.a,c=k=>(d.querySelector(`[data-c="${k}"]`)||{}).value;
+        let r;
+        if(ac==="salvar")r=await post("/api/papeis/salvar",{id,extra:c("extra"),...(a.editavel?{prompt:c("prompt")}:{})});
+        else if(ac==="padrao"){if(!confirm("Voltar ao papel padrão? (o seu fica nas versões anteriores)"))return;r=await post("/api/papeis/salvar",{id,prompt:""})}
+        else if(ac==="gerar"){r=await post("/api/papeis/gerar",{id,objetivo:c("obj")});if(r.ok){msg("⏳ o Jarvis está escrevendo (1 a 3 min)…");espera(id)}return}
+        else r=await post("/api/papeis/"+ac,{id});
+        if(!r.ok){msg("⚠ "+r.erro);return}await carregar();})});}
+  function espera(id){const antes=((D.find(x=>x.id===id)||{}).proposta||{}).quando||"";clearTimeout(timer);
+    const olhar=async()=>{await carregar();const a=D.find(x=>x.id===id);if(a&&a.proposta&&a.proposta.quando!==antes)return;timer=setTimeout(olhar,5000)};timer=setTimeout(olhar,5000)}
+  async function carregar(){try{D=(await (await fetch("/api/papeis")).json()).agentes||[]}catch(e){return}desenhar()}
+  $("btnAgt").onclick=()=>{$("cerebro").classList.remove("aberto");$("magt").classList.add("aberto");carregar()};
+  $("maFechar").onclick=()=>{$("magt").classList.remove("aberto");clearTimeout(timer)};
+  if(location.hash==="#agentes")setTimeout(()=>$("btnAgt").click(),400);
 })();
 
 /* ---------- código de confirmação no Telegram (no lugar da senha do painel) ---------- */
