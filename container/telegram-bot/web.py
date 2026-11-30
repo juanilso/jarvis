@@ -34,7 +34,9 @@ vigia_whatsapp.iniciar()  # testa a corrente do atendimento de 5 em 5 min, conse
 import vigia_servidores  # noqa: E402
 vigia_servidores.iniciar()  # agente de servidores: saúde dos servidores e sites, avisa quando muda
 import instagram  # noqa: E402
-instagram.iniciar()  # servidor público mínimo (só mídia com link que vence) + renovação do token do Instagram
+instagram.iniciar()
+import reginaldo as _reginaldo  # noqa: E402
+_reginaldo.iniciar_vigia()  # missões do Reginaldo: acompanha as produções e chama ele quando algo muda  # servidor público mínimo (só mídia com link que vence) + renovação do token do Instagram
 import linhas  # noqa: E402
 if linhas.ativa(2):  # segundo WhatsApp: vigia próprio (grava o webhook direto no WAHA2 e confere a conexão)
     linhas.modulos(2)[1].iniciar()
@@ -1086,6 +1088,15 @@ class Handler(BaseHTTPRequestHandler):
                 lista_s = []
             return self._json({"config": vigia_servidores.config(), "servidores": lista_s,
                                "alvos": vigia_servidores._estado().get("alvos", {}), "rodando": vigia_servidores.STATUS["rodando"]})
+        if url.path == "/api/pessoal/conversa":  # conversa do Reginaldo + missões + panorama (o que ele vê)
+            import panorama
+            import reginaldo
+            q = urllib.parse.parse_qs(url.query)
+            r = {"mensagens": reginaldo.historico(100), "ocupado": reginaldo.ocupado(),
+                 "fila": reginaldo.na_fila_tamanho(), "missoes": reginaldo.missoes()[-30:][::-1]}
+            if q.get("panorama"):
+                r["panorama"] = panorama.texto()
+            return self._json(r)
         if url.path == "/api/pessoal/notas":  # anotações e pesquisas do Reginaldo
             import pessoal
             q = urllib.parse.parse_qs(url.query)
@@ -1550,6 +1561,23 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": False, "erro": "já estou verificando"}, 409)
             threading.Thread(target=vigia_servidores.rodada, daemon=True).start()
             return self._json({"ok": True})
+        if url.path in ("/api/pessoal/falar", "/api/pessoal/missao"):  # conversa com o Reginaldo no painel
+            import reginaldo
+            if url.path.endswith("/falar"):
+                t = str(dados.get("texto") or "").strip()[:6000]
+                if not t:
+                    return self._json({"ok": False, "erro": "escreva a mensagem"}, 400)
+                try:
+                    n = reginaldo.na_fila(t, "painel")
+                except RuntimeError as e:
+                    return self._json({"ok": False, "erro": str(e)})
+                return self._json({"ok": True, "fila": n})
+            try:
+                m = reginaldo.missao_mudar(str(dados.get("id") or ""), nota=dados.get("nota"),
+                                           estado=dados.get("estado"))
+            except ValueError as e:
+                return self._json({"ok": False, "erro": str(e)}, 400)
+            return self._json({"ok": True, "missao": m})
         if url.path.startswith("/api/pessoal/"):
             import pessoal
             a_p = url.path.rsplit("/", 1)[1]

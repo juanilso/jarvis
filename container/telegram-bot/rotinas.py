@@ -30,7 +30,7 @@ import jarvis_core as core
 TOKEN = os.environ.get("JARVIS_GATILHO_TOKEN", "").strip()
 ARQ = os.path.join(core.CONFIG_DIR, "rotinas.jsonl")
 ACOES = {"hermes", "jarvis", "pesquisar", "tendencias", "ideia", "avisar", "status", "atender",
-         "pagamento", "avisar_dono_cofre", "reginaldo", "estrategista", "chatgpt", "instagram", "youtube", "painel_consultar", "painel_teste", "atendimento_cmd", "treinar_atendimento", "filme", "jogos",
+         "pagamento", "avisar_dono_cofre", "reginaldo", "estrategista", "chatgpt", "instagram", "youtube", "reginaldo_ferramenta", "painel_consultar", "painel_teste", "atendimento_cmd", "treinar_atendimento", "filme", "jogos",
          "previa", "site_testar"}
 _lock = threading.Lock()
 
@@ -338,6 +338,8 @@ def executar(dados, publicar, pool, estado):
                      else "⏳ O Estrategista está terminando outra coisa; mande de novo em instantes."}
     if acao == "youtube":  # 🎬 Estúdio YouTube: equipe, produções, entregas, pedidos entre agentes
         return _youtube(dados)
+    if acao == "reginaldo_ferramenta":  # panorama, projetos e missões do Reginaldo
+        return _reginaldo_ferramenta(dados, publicar, pool, estado)
     if acao == "chatgpt":  # agente ChatGPT: imagem, vídeo, animação, pedido livre
         return _chatgpt(dados, publicar)
     if acao == "instagram":  # publicar no Instagram (imagem/carrossel/Reels da galeria ou dos jogos)
@@ -550,6 +552,20 @@ def _youtube(dados):
             yt._avisar(f"🎬 Nova pessoa na equipe do YouTube: {m['nome']} ({m['cargo']}). Dá para editar ou "
                        "desativar no Estúdio.")
             return 200, {"ok": True, "texto": f"✅ {m['nome']} entrou na equipe (id {m['id']})"}
+        if op in ("aprovar", "ajustar", "iniciar"):
+            ok, motivo = _quem_pode_mandar(dados)
+            if not ok:
+                return 403, {"ok": False, "erro": motivo}
+            pid, eid = str(dados.get("producao") or ""), str(dados.get("etapa") or "")
+            com = str(dados.get("texto") or "")[:3000]
+            if op == "aprovar":
+                prox = yt.aprovar(pid, eid, com)
+                return 200, {"ok": True, "texto": f"✅ aprovado; agora: {prox['nome'] if prox else 'produção concluída'}"}
+            if op == "ajustar":
+                yt.ajustar(pid, eid, com, "reginaldo")
+                return 200, {"ok": True, "texto": "✏️ ajuste pedido ao dono da etapa"}
+            yt.iniciar_etapa(pid, eid, com, "reginaldo")
+            return 200, {"ok": True, "texto": "▶ etapa iniciada"}
         if op == "entregar":
             e = yt.entregar(str(dados.get("producao") or ""), str(dados.get("etapa") or ""), dados.get("arquivos") or [],
                             str(dados.get("nota") or ""), quem["nome"] if quem else "")
@@ -596,3 +612,89 @@ def _youtube(dados):
     except yt.Erro as e:
         return 422, {"ok": False, "erro": str(e)}
     return 400, {"ok": False, "erro": "op desconhecida"}
+
+
+def _quem_pode_mandar(dados):
+    """Ações do dono (aprovar etapa, pedir ao Jarvis num projeto, missões): nunca pelos agentes do Estúdio, e pelo
+    Reginaldo só quando ele está falando com o dono (não com a família) ou cuidando de uma missão do dono."""
+    ch = str(dados.get("chamador") or "")
+    if ch.startswith("yt-") or ch == "estrategista":
+        return False, "só o dono (ou o Reginaldo/Jarvis por ele) faz isso"
+    if ch == "reginaldo":
+        import reginaldo
+        if reginaldo.FALANDO.get("quem") == "outro":
+            return False, "isso só o dono pede (quem está falando agora não é o dono)"
+    return True, ""
+
+
+def _reginaldo_ferramenta(dados, publicar, pool, estado):
+    import reginaldo
+    area, op = str(dados.get("area") or ""), str(dados.get("op") or "")
+    try:
+        if area == "panorama":
+            import panorama
+            return 200, {"ok": True, "texto": panorama.texto()}
+        ok, motivo = _quem_pode_mandar(dados)
+        if not ok:
+            return 403, {"ok": False, "erro": motivo}
+        if area == "projeto" and op == "lista":
+            import jarvis_core as core
+            ativos = {a["projeto"]: a for a in pool.resumo()}
+            linhas = [f"- {p}" + (f" · 🔧 trabalhando há {ativos[p]['segundos'] // 60} min: {str(ativos[p]['pedido'])[:100]}"
+                                  if p in ativos else "") for p in core.listar_projetos()]
+            return 200, {"ok": True, "texto": "\n".join(linhas) or "nenhum projeto"}
+        if area == "projeto" and op == "pedir":
+            import jarvis_core as core
+            proj = str(dados.get("nome") or "").strip()
+            texto = str(dados.get("instrucao") or "").strip()[:8000]
+            if proj not in core.listar_projetos():
+                return 404, {"ok": False, "erro": f"projeto não existe: {proj} (veja jarvis-pessoal projeto lista)"}
+            if not texto:
+                return 400, {"ok": False, "erro": "faltou a instrução"}
+
+            def tarefa():
+                limite = time.time() + 1800
+                while not pool.pode_iniciar(proj)[0]:
+                    if time.time() > limite:
+                        reginaldo.resultado_projeto(proj, texto, "o projeto ficou ocupado por mais de 30 min; não rodei", True)
+                        return
+                    time.sleep(10)
+                final, erro = [], []
+
+                def ao_evento(ev):
+                    publicar(ev, proj)
+                    if ev.get("tipo") == "resposta" and ev.get("texto"):
+                        final.append(ev["texto"])
+                    elif ev.get("tipo") == "erro":
+                        erro.append(ev.get("texto", "erro"))
+                publicar({"tipo": "info", "texto": f"🧑‍💼 Pedido do Reginaldo (pelo dono): {texto[:300]}"}, proj)
+                try:
+                    pool.de(proj).rodar(estado, f"[Pedido do dono, passado pelo Reginaldo] {texto}", False, ao_evento,
+                                        projeto=proj)
+                except Exception as e:  # noqa: BLE001
+                    erro.append(f"{type(e).__name__}: {e}")
+                reginaldo.resultado_projeto(proj, texto, "\n\n".join(final) or "; ".join(erro) or "(sem resposta)",
+                                            bool(erro and not final))
+            threading.Thread(target=tarefa, daemon=True).start()
+            return 200, {"ok": True, "texto": f"✅ passei ao Jarvis no projeto {proj}; o resultado volta para você como "
+                                              "[RESULTADO DO JARVIS] (e aparece no painel do projeto)"}
+        if area == "missao":
+            if op == "nova":
+                mid = reginaldo.missao_nova(dados.get("titulo"), dados.get("alvo"), dados.get("instrucoes"))
+                return 200, {"ok": True, "texto": f"✅ missão {mid} criada; eu acompanho o alvo e te chamo quando mudar"}
+            if op == "lista":
+                ms = reginaldo.missoes()[-30:]
+                return 200, {"ok": True, "texto": "\n".join(
+                    f"{m['id']} [{m['estado']}] “{m['titulo']}” → {m.get('alvo') or '—'}\n   instruções: "
+                    f"{(m.get('instrucoes') or '—')[:300]}\n   última nota: {((m.get('notas') or [{}])[-1].get('x') or '—')[:200]}"
+                    for m in ms) or "nenhuma missão"}
+            if op == "nota":
+                reginaldo.missao_mudar(str(dados.get("id")), nota=dados.get("texto"))
+                return 200, {"ok": True, "texto": "anotado"}
+            if op in ("concluir", "pausar", "retomar"):
+                m = reginaldo.missao_mudar(str(dados.get("id")), estado={"concluir": "concluida", "pausar": "pausada",
+                                                                         "retomar": "ativa"}[op])
+                return 200, {"ok": True, "texto": f"missão {m['id']}: {m['estado']}"}
+    except ValueError as e:
+        return 400, {"ok": False, "erro": str(e)}
+    return 400, {"ok": False, "erro": "comando desconhecido"}

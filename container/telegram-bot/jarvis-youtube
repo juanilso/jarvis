@@ -9,6 +9,9 @@ Equipe e produções (passam pelo painel, onde a fila de agentes roda):
   jarvis-youtube contratar --nome NOME --cargo "…" --instrucoes "…" [--emoji 🎯]
   jarvis-youtube entregar PRODUCAO ETAPA --arquivos a b … --nota "o que fez"
   jarvis-youtube pedir NOME PRODUCAO "pedido"
+  jarvis-youtube aprovar PRODUCAO ETAPA [--comentario "…"]   (só o dono, ou o Reginaldo/Jarvis por ele)
+  jarvis-youtube ajustar PRODUCAO ETAPA "o que mudar"         (idem)
+  jarvis-youtube iniciar PRODUCAO ETAPA [--comentario "…"]   (idem)
   jarvis-youtube previa arquivo1 [arquivo2 …|pasta] [--producao ID] --texto "o que é"   (mostra ao dono na hora)
 Clipes com IA (Gemini Omni / ChatGPT; aparecem como prévia para o dono):
   jarvis-youtube clipe "descrição" --saida clipes/x.mp4 [--quadro a.png] [--quadro-final b.png] [--segundos 8]
@@ -39,6 +42,7 @@ def gatilho(dados, tempo=120):
         sys.exit(1)
     proj = os.environ.get("JARVIS_PROJETO", "")
     dados["de"] = proj[3:] if proj.startswith("yt-") else ("estrategista" if proj == "estrategista" else "")
+    dados["chamador"] = proj
     req = urllib.request.Request(os.environ.get("JARVIS_GATILHO_URL", "http://jarvisweb:8090/api/gatilho"),
                                  data=json.dumps({"acao": "youtube", **dados}).encode(),
                                  headers={"Authorization": "Bearer " + tok, "Content-Type": "application/json"})
@@ -179,6 +183,18 @@ elif cmd in ("clipe", "clipe-editar"):
     gatilho({"op": "clipe", "producao": prod, "texto": " ".join(a.texto), "saida": ab(a.saida),
              "editar": ab(getattr(a, "clipe", "")), "quadro": ab(a.quadro), "quadro_final": ab(a.quadro_final),
              "segundos": a.segundos, "formato": a.formato, "resolucao": a.resolucao}, tempo=1500)
+elif cmd in ("aprovar", "iniciar"):
+    ap.add_argument("producao")
+    ap.add_argument("etapa")
+    ap.add_argument("--comentario", default="")
+    a = ap.parse_args(sys.argv[2:])
+    gatilho({"op": cmd, "producao": a.producao, "etapa": a.etapa, "texto": a.comentario})
+elif cmd == "ajustar":
+    ap.add_argument("producao")
+    ap.add_argument("etapa")
+    ap.add_argument("texto", nargs="+")
+    a = ap.parse_args(sys.argv[2:])
+    gatilho({"op": "ajustar", "producao": a.producao, "etapa": a.etapa, "texto": " ".join(a.texto)})
 elif cmd == "pedir":
     ap.add_argument("nome")
     ap.add_argument("producao")

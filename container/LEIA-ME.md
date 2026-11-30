@@ -111,6 +111,33 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.73: Reginaldo vira o seu chefe de gabinete
+
+- **Ele sabe o que está acontecendo.** Cada mensagem para o Reginaldo leva um **panorama** montado na hora: quem da
+  equipe do YouTube está trabalhando, cada produção e o que espera você, projetos do Jarvis rodando, as missões dele,
+  ChatGPT, Instagram, servidores e os últimos avisos mandados a você. Ele também atualiza no meio da conversa com
+  `jarvis-pessoal panorama`. Foi instruído a nunca negar algo sem conferir o panorama.
+- **Ponte com o Estúdio YouTube.** Os avisos do Estúdio (entregas, dúvidas, com as imagens de prévia) agora chegam
+  no seu WhatsApp pelo Reginaldo. Você responde a ele "aprova o layout", "pede pra Camila encurtar o gancho", e ele
+  aprova, pede ajuste, inicia etapa ou fala com o agente. Só ele e o Jarvis podem aprovar por você: os agentes do
+  Estúdio, não. O canal é configurável: WhatsApp (padrão), Telegram ou ambos.
+- **Tocar projetos.** "Pede ao Jarvis no projeto X para…" → ele passa ao Jarvis, o resultado volta para ele, e ele
+  decide o próximo passo ou te chama.
+- **Missões.** "Toca a produção X: aprova o que seguir o briefing e só me chama se precisar decidir algo novo."
+  - Ele registra a missão e acompanha o alvo (a produção é verificada a cada 2 minutos).
+  - Ele segue as suas instruções e te chama só para decisão não prevista, problema ou conclusão.
+  - As missões aparecem no painel, com botões para pausar e concluir.
+- **Consultores:**
+  - **Hermes**: pesquisa e análise.
+  - **DeepSeek**.
+  - **Ollama**: roda na própria VPS; é o único usado para assunto pessoal.
+  - Conselho: todos opinam juntos.
+- **Conversa com ele no painel** (🧠 Cérebro › Reginaldo): chat, missões e "👁 o que o Reginaldo vê agora".
+- **Nada se perde quando ele está ocupado.** As mensagens entram numa fila e são respondidas na ordem; antes a
+  segunda mensagem era descartada.
+- A família (esposa, grupo) continua falando com ele, mas **não** mexe em projetos, missões nem no Estúdio. Isso é
+  bloqueado no sistema, não só na instrução.
+
 ## Jarvis 1.72: mande arquivos para a equipe do YouTube
 
 - Na conversa com qualquer agente do 🎬 Estúdio, use **📎 Arquivos**, ou arraste os arquivos para a conversa.

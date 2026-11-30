@@ -119,6 +119,24 @@ def main(argv=None):
     # repassar ao Reginaldo (usado pelo Jarvis)
     s = sub.add_parser("reginaldo", help="repassa uma demanda pessoal ao Reginaldo (ele responde ao dono)")
     s.add_argument("pedido", nargs="+")
+    # panorama, projetos e missões (passam pelo painel, onde tudo isso roda)
+    sub.add_parser("panorama", help="o que está acontecendo agora (Estúdio, projetos, missões, avisos)")
+    pj = sub.add_parser("projeto").add_subparsers(dest="acao", required=True)
+    pj.add_parser("lista")
+    s = pj.add_parser("pedir")
+    s.add_argument("nome")
+    s.add_argument("instrucao", nargs="+")
+    mi = sub.add_parser("missao").add_subparsers(dest="acao", required=True)
+    s = mi.add_parser("nova")
+    s.add_argument("titulo", nargs="+")
+    s.add_argument("--alvo", default="")
+    s.add_argument("--instrucoes", default="")
+    mi.add_parser("lista")
+    s = mi.add_parser("nota")
+    s.add_argument("id")
+    s.add_argument("texto", nargs="+")
+    for n in ("concluir", "pausar", "retomar"):
+        mi.add_parser(n).add_argument("id")
     # cofre e pendências
     co = sub.add_parser("cofre").add_subparsers(dest="acao", required=True)
     co.add_parser("itens")
@@ -223,6 +241,32 @@ def main(argv=None):
             else:
                 P.nota_apagar(a.id)
                 print("apagada (uma cópia fica guardada na lixeira)")
+        elif a.area in ("panorama", "projeto", "missao"):
+            import os
+            import urllib.error
+            import urllib.request
+            tok = os.environ.get("JARVIS_GATILHO_TOKEN", "")
+            if not tok:
+                raise P.Erro("falta o JARVIS_GATILHO_TOKEN (./automacoes-configurar.sh)")
+            corpo = {"acao": "reginaldo_ferramenta", "area": a.area, "op": getattr(a, "acao", ""),
+                     "chamador": os.environ.get("JARVIS_PROJETO", "")}
+            for k in ("nome", "id", "alvo", "instrucoes"):
+                if getattr(a, k, None) is not None:
+                    corpo[k] = getattr(a, k)
+            for k in ("instrucao", "titulo", "texto"):
+                if getattr(a, k, None):
+                    corpo[k] = " ".join(getattr(a, k))
+            req = urllib.request.Request(os.environ.get("JARVIS_GATILHO_URL", "http://jarvisweb:8090/api/gatilho"),
+                                         data=json.dumps(corpo).encode(),
+                                         headers={"Authorization": "Bearer " + tok, "Content-Type": "application/json"})
+            try:
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    res = json.loads(r.read())
+            except urllib.error.HTTPError as e:
+                res = json.loads(e.read() or b"{}")
+            if not res.get("ok"):
+                raise P.Erro(res.get("erro") or "falhou")
+            print(res.get("texto") or json.dumps(res, ensure_ascii=False, indent=1))
         elif a.area == "reginaldo":
             import os
             import urllib.request

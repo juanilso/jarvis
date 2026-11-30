@@ -492,6 +492,37 @@ def enviar(chat, texto, proteger=True):
     return r
 
 
+def enviar_imagem(chat, caminho, legenda=""):
+    """Manda uma imagem (prévia do Estúdio, por exemplo). Imagens grandes são reduzidas antes."""
+    import base64
+    import io
+    from PIL import Image
+    im = Image.open(caminho).convert("RGB")
+    im.thumbnail((1600, 1600))
+    b = io.BytesIO()
+    im.save(b, "JPEG", quality=85)
+    r = waha("/api/sendImage", {"session": SESSAO, "chatId": chat, "caption": legenda[:1000],
+                                "file": {"mimetype": "image/jpeg", "filename": "previa.jpg",
+                                         "data": base64.b64encode(b.getvalue()).decode()}}, tempo=90)
+    _marcar_id_robo(r)
+    return r
+
+
+def mandar_imagens_ao_dono(caminhos, legenda="", de=None):
+    """Até 4 imagens para você no WhatsApp (a primeira com a legenda). Devolve (ok, detalhe)."""
+    d = C.dono()
+    if not d.get("numero") or not WAHA_KEY or not d.get("avisos", True):
+        return False, "WhatsApp do dono não configurado ou avisos desligados"
+    try:
+        chat = _chat_dono()
+        for i, c in enumerate(caminhos[:4]):
+            enviar_imagem(chat, c, (f"{de}\n{legenda}" if de else legenda) if i == 0 else "")
+            time.sleep(1.2)
+        return True, chat.split("@")[0]
+    except Exception as x:  # noqa: BLE001
+        return False, f"{type(x).__name__}: {str(x)[:150]}"
+
+
 def _gravando(chat, ligado=True):
     try:
         waha(f"/api/{SESSAO}/presence", {"chatId": chat, "presence": "recording" if ligado else "paused"}, tempo=10)
@@ -1005,15 +1036,12 @@ def _agente_do_dono():
 def _para_reginaldo(chat, texto, voz):
     import reginaldo
     texto = re.sub(r"\[ÁUDIO[^:]*:\s*(.*?)\]\s*$", r"\1", texto, flags=re.S) if voz else texto
-    if reginaldo.ocupado():
-        enviar(chat, f"{REGINALDO}\nSó um instante, estou terminando a sua mensagem anterior.", proteger=False)
-        return {"responder": False, "motivo": "Reginaldo ocupado"}
+    if reginaldo.ocupado() or reginaldo.na_fila_tamanho():
+        enviar(chat, f"{REGINALDO}\nRecebi. Termino a anterior e já te respondo.", proteger=False)
 
-    def rodar():
-        try:
-            final = reginaldo.conversar(texto, "whatsapp", voz=voz)
-        except Exception as x:  # noqa: BLE001
-            enviar(chat, f"{REGINALDO}\n⚠ Não consegui agora ({type(x).__name__}). Tenta de novo em instantes?", proteger=False)
+    def entregar(final):
+        if final.startswith("⚠"):
+            enviar(chat, f"{REGINALDO}\n⚠ Não consegui agora ({final[2:80]}). Tenta de novo em instantes?", proteger=False)
             return
         falado, _, detalhes = final.partition("\n---")
         if voz and falado.strip():
@@ -1026,7 +1054,7 @@ def _para_reginaldo(chat, texto, voz):
                 enviar(chat, f"{REGINALDO} · detalhes\n{detalhes.strip()}"[:3500], proteger=False)
         else:
             enviar(chat, f"{REGINALDO}\n{final.replace(chr(10) + '---', chr(10) + chr(10) + '📋', 1)}"[:3500], proteger=False)
-    threading.Thread(target=rodar, daemon=True).start()
+    reginaldo.na_fila(texto, "whatsapp", voz, entregar)
     return {"responder": False, "motivo": "mensagem sua para o Reginaldo"}
 
 

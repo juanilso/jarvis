@@ -42,7 +42,8 @@ def config_estudio():
         n = int(c.get("paralelos") or os.environ.get("JARVIS_ESTUDIO_PARALELOS") or 3)
     except (TypeError, ValueError):
         n = 3
-    return {"paralelos": max(1, min(6, n))}
+    av = c.get("avisos") if c.get("avisos") in ("whatsapp", "telegram", "ambos") else "whatsapp"
+    return {"paralelos": max(1, min(6, n)), "avisos": av}
 
 
 def salvar_config_estudio(novo):
@@ -52,6 +53,8 @@ def salvar_config_estudio(novo):
             c["paralelos"] = max(1, min(6, int(novo["paralelos"])))
         except (TypeError, ValueError):
             raise Erro("número de agentes ao mesmo tempo inválido") from None
+    if novo.get("avisos") in ("whatsapp", "telegram", "ambos"):
+        c["avisos"] = novo["avisos"]
     _gravar_json(ARQ_CFG, c)
     with _fila_cv:
         _fila_cv.notify_all()
@@ -472,13 +475,27 @@ def _album(caminhos_abs, legenda):
             itens.append((c, "photo", ""))
         elif x.endswith((".mp4", ".mov")):
             itens.append((c, "video", ""))
-    if itens:
-        itens[0] = (itens[0][0], itens[0][1], legenda[:900])
+    if not itens:
+        return
+    canal = config_estudio()["avisos"]
+    itens[0] = (itens[0][0], itens[0][1], legenda[:900])
+    if canal in ("whatsapp", "ambos"):  # imagens pelo Reginaldo (vídeo: assista no Estúdio)
         try:
-            import rotinas
-            rotinas.avisar_telegram_album(itens[:10])
-        except Exception:  # noqa: BLE001
-            pass
+            import reginaldo
+            n = reginaldo.linha_pessoal()
+            fotos = [c for c, t, _ in itens if t == "photo"]
+            if n and fotos:
+                import linhas
+                ok, _d = linhas.modulos(n)[0].mandar_imagens_ao_dono(fotos, legenda, de="🧑‍💼 *Reginaldo* · 🎬")
+                if ok and canal == "whatsapp":
+                    return
+        except Exception as e:  # noqa: BLE001
+            print("estúdio → whatsapp (imagens):", e, flush=True)
+    try:
+        import rotinas
+        rotinas.avisar_telegram_album(itens[:10])
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def previa(mid, pid, arquivos, texto="", origem="agente"):
@@ -882,11 +899,28 @@ def falar(ref, texto, prod="", origem="painel", anexos=None):
 
 
 def _avisar(txt):
-    try:
-        import rotinas
-        rotinas.avisar_telegram(txt[:3900])
-    except Exception:  # noqa: BLE001
-        pass
+    """Avisos do Estúdio: pelo Reginaldo no WhatsApp (padrão), pelo Telegram ou pelos dois. O Reginaldo fica sabendo
+    de todos (panorama), para você responder a ele "aprova", "pede pra mudar X"."""
+    canal = config_estudio()["avisos"]
+    foi = ""
+    if canal in ("whatsapp", "ambos"):
+        try:
+            import reginaldo
+            foi = reginaldo.ao_dono("🎬 " + txt, "Estúdio YouTube")
+        except Exception as e:  # noqa: BLE001
+            print("estúdio → reginaldo:", e, flush=True)
+    else:
+        try:
+            import panorama
+            panorama.registrar_aviso("Estúdio YouTube", txt)
+        except Exception:  # noqa: BLE001
+            pass
+    if canal in ("telegram", "ambos") and foi != "telegram":
+        try:
+            import rotinas
+            rotinas.avisar_telegram(txt[:3900])
+        except Exception:  # noqa: BLE001
+            pass
 
 
 def arquivos_antigos():

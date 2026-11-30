@@ -165,6 +165,15 @@ textarea{flex:1;resize:none;padding:10px;height:46px;max-height:140px}
 #mpes h2{font:500 15px var(--mono);letter-spacing:.2em;color:var(--c2);margin:0}#mpes .fechar{position:absolute;right:12px;top:10px}
 #mpes label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--m)}#mpes label.mvC{flex-direction:row;align-items:center;gap:8px;color:var(--t)}
 #mpes select{min-height:38px}#mpes .lin{display:flex;gap:8px;flex-wrap:wrap}
+#mpes .rgChat{max-height:46vh;min-height:160px;overflow:auto;display:flex;flex-direction:column;gap:7px;padding:4px 2px;border:1px solid var(--ln);border-radius:10px;padding:8px}
+#mpes .rgB{border-radius:10px;padding:7px 10px;font-size:13.5px;white-space:pre-wrap;max-width:94%;word-wrap:break-word}
+#mpes .rgB.dono{align-self:flex-end;background:rgba(56,189,248,.14);border:1px solid var(--ln)}
+#mpes .rgB.reg{align-self:flex-start;background:rgba(255,255,255,.03);border:1px solid var(--ln)}
+#mpes .rgB.sis{align-self:center;color:var(--m);font-size:12px;border:1px dashed var(--ln);max-width:100%}
+#mpes .rgB small{display:block;color:var(--m);font-size:10.5px;margin-top:3px}
+#mpes .rgM{border:1px solid var(--ln);border-radius:9px;padding:7px 10px;font-size:13px;display:flex;flex-direction:column;gap:4px}
+#mpes .rgM .lin button{padding:2px 8px;font-size:12px}
+#mpes pre.rgP{white-space:pre-wrap;font-size:12px;max-height:40vh;overflow:auto;background:#070d18;border:1px solid var(--ln);border-radius:8px;padding:8px;margin:6px 0 0}
 .mvF{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;border:1px solid var(--ln);border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:13.5px}
 #mpes .itens div{display:flex;gap:8px;align-items:center;padding:4px 0;border-bottom:1px dashed var(--ln);font-size:13.5px}
 #mpes .itens div.feito{opacity:.5;text-decoration:line-through}#mpes textarea{min-height:240px;font:13px/1.5 var(--mono)}
@@ -696,6 +705,15 @@ main{grid-template-columns:260px minmax(0,1fr) 290px}
   <h2>🧑‍💼 REGINALDO · ASSISTENTE PESSOAL</h2>
   <p class="waDica">Fale com o Reginaldo pelo WhatsApp 2 (texto ou áudio) ou com o Jarvis, que repassa para ele: “anota leite e pão”, “o que tenho amanhã?”, “marca dentista terça às 15h”,
     “tem e-mail importante?”, “responde o fulano dizendo…”, “executa o roteiro de fechamento”.</p>
+  <div class="chG">💬 CONVERSA COM O REGINALDO</div>
+  <div class="waDica">Ele vê tudo o que está acontecendo (equipe do YouTube, projetos, avisos) e faz a ponte: “como está o vídeo?”, “aprova o layout”,
+    “pede ao Jarvis no projeto X para…”, “toca esse projeto: …, só me chama para decidir o que não estiver previsto”.</div>
+  <div class="rgChat" id="rgChat"></div>
+  <div id="rgDig" class="waDica"></div>
+  <div class="lin"><textarea id="rgTxt" style="flex:1;min-height:56px" placeholder="Escreva para o Reginaldo… (Ctrl+Enter envia)"></textarea><button id="rgEnv">Enviar</button></div>
+  <div class="chG">🧭 MISSÕES (o que ele está tocando por você)</div>
+  <div id="rgMis" class="waDica"></div>
+  <details class="waDica" id="rgPanBox"><summary><b>👁 O que o Reginaldo vê agora (panorama)</b></summary><pre class="rgP" id="rgPan">…</pre></details>
   <div class="chG">VOZ DO REGINALDO</div>
   <div class="lin"><select id="mpVoz" style="max-width:320px"></select><button id="mpVozSalvar">💾 Salvar</button><button id="mpVozOuvir">▶ Ouvir</button></div>
   <div id="mpVozInfo" class="waDica"></div><audio id="mpVozAudio" controls style="display:none;width:100%"></audio>
@@ -1957,8 +1975,29 @@ ${esc(p.resumo)}</div>`).join(""):'<div class="waDica">Nada esperando o seu ok.<
   $("mpVozOuvir").onclick=async()=>{$("mpVozInfo").textContent="⏳ gerando…";const r=await fetch("/api/voz/testar?agente=reginaldo",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
     if(!r.ok){$("mpVozInfo").textContent="⚠ falhou";return}const a=$("mpVozAudio");a.src=URL.createObjectURL(await r.blob());a.style.display="";a.play().catch(()=>{});
     $("mpVozInfo").textContent="Teste com: "+(r.headers.get("X-Origem")==="elevenlabs"?"ElevenLabs":"voz gratuita masculina")};
-  $("btnPessoal").onclick=()=>{$("cerebro").classList.remove("aberto");$("mpes").classList.add("aberto");carregar();vozes();carregarNotas()};
-  $("mpFechar").onclick=()=>$("mpes").classList.remove("aberto");
+  let rgN=-1,rgT=null;
+  async function rgCarregar(rolar){let r;try{r=await (await fetch("/api/pessoal/conversa"+($("rgPanBox").open?"?panorama=1":""))).json()}catch(e){return}
+    const ms=r.mensagens||[];
+    if(ms.length!==rgN){$("rgChat").innerHTML=ms.length?ms.map(m=>{const cl=m.p==="dono"?"dono":m.p==="sistema"?"sis":"reg";
+        const quando=new Date(m.t*1000).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+        return`<div class="rgB ${cl}">${esc(cl==="sis"?m.x.slice(0,400)+(m.x.length>400?"…":""):m.x)}<small>${quando}${m.o&&m.o!=="painel"?" · "+esc(m.o):""}</small></div>`}).join(""):'<div class="waDica">Comece a conversa: “o que está acontecendo agora?”</div>';
+      rgN=ms.length;rolar=true}
+    if(rolar)$("rgChat").scrollTop=1e9;
+    $("rgDig").textContent=r.ocupado?"🧑‍💼 o Reginaldo está pensando…"+(r.fila?` (+${r.fila} na fila)`:""):r.fila?`${r.fila} mensagem(ns) na fila`:"";
+    const mis=r.missoes||[];
+    $("rgMis").innerHTML=mis.length?mis.map(m=>`<div class="rgM"><b>${esc(m.titulo)}</b><span>${m.estado==="ativa"?"🟢 ativa":m.estado==="pausada"?"⏸ pausada":"✅ concluída"} · ${esc(m.alvo||"sem alvo")} · desde ${esc(m.criada)}</span>
+      ${m.instrucoes?`<span>📝 ${esc(m.instrucoes.slice(0,300))}</span>`:""}${(m.notas||[]).length?`<span>📌 ${esc(m.notas[m.notas.length-1].x.slice(0,300))}</span>`:""}
+      <div class="lin">${m.estado==="ativa"?`<button data-m="${esc(m.id)}" data-e="pausada">⏸ Pausar</button>`:m.estado==="pausada"?`<button data-m="${esc(m.id)}" data-e="ativa">▶ Retomar</button>`:""}${m.estado!=="concluida"?`<button data-m="${esc(m.id)}" data-e="concluida">✅ Concluir</button>`:""}</div></div>`).join(""):"Nenhuma ainda. Peça a ele: “toca a produção X: aprova o que seguir o briefing e só me chama se precisar decidir algo novo”.";
+    $("rgMis").querySelectorAll("button[data-m]").forEach(b=>b.onclick=async()=>{await fetch("/api/pessoal/missao",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:b.dataset.m,estado:b.dataset.e})});rgCarregar()});
+    if(r.panorama)$("rgPan").textContent=r.panorama;
+    clearTimeout(rgT);if($("mpes").classList.contains("aberto"))rgT=setTimeout(()=>rgCarregar(false),r.ocupado||r.fila?3000:8000)}
+  $("rgPanBox").ontoggle=()=>{if($("rgPanBox").open){$("rgPan").textContent="carregando…";rgCarregar()}};
+  $("rgEnv").onclick=async()=>{const t=$("rgTxt").value.trim();if(!t)return;$("rgEnv").disabled=true;
+    const r=await (await fetch("/api/pessoal/falar",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({texto:t})})).json().catch(()=>({ok:false,erro:"sem conexão"}));
+    $("rgEnv").disabled=false;if(!r.ok){alert("⚠ "+r.erro);return}$("rgTxt").value="";setTimeout(()=>rgCarregar(true),600)};
+  $("rgTxt").onkeydown=e=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey))$("rgEnv").click()};
+  $("btnPessoal").onclick=()=>{$("cerebro").classList.remove("aberto");$("mpes").classList.add("aberto");carregar();vozes();carregarNotas();rgN=-1;rgCarregar(true)};
+  $("mpFechar").onclick=()=>{$("mpes").classList.remove("aberto");clearTimeout(rgT)};
   let tNota=null;
   async function carregarNotas(){
     const q=encodeURIComponent($("mpNotaQ").value.trim()),t=encodeURIComponent($("mpNotaTag").value);
