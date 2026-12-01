@@ -52,7 +52,8 @@ PADRAO = {"ligas": list(LIGAS), "marca": "", "canais": True, "rodape": "Bom jogo
           "sem_limite_1_70": True,
           "video_limite": 0,  # 0 = sem limite de gasto (decisão do dono, 29/11/2026)
           "arte_prompt_extra": "",  # 🎨 instrução do dono somada ao pedido da arte
-          "destaques_reais": True,  # ⭐ fotos reais dos destaques (quando os 2 times do jogo destaque têm foto)
+          "destaques_reais": True,
+          "destaques_auto": True,  # ao gerar: acha o camisa 10 e a foto (licença livre); sem foto, modelo fictício  # ⭐ fotos reais dos destaques (quando os 2 times do jogo destaque têm foto)
           "arte_provedor": "gemini",  # quem desenha a arte do banner: gemini ou chatgpt (cai para os outros se falhar)
           "video_provedor": "gemini",  # quem gera o fundo com IA: gemini (Omni Flash) ou gateway (/v1/videos do seu gateway)
           "video_modelo_gateway": "",  # ID do modelo de vídeo na lista do gateway (/modelos)
@@ -106,6 +107,8 @@ def salvar_config(novo):
         c["video_provedor"] = novo["video_provedor"]
     if "arte_prompt_extra" in novo:
         c["arte_prompt_extra"] = str(novo["arte_prompt_extra"] or "").strip()[:800]
+    if "destaques_auto" in novo:
+        c["destaques_auto"] = bool(novo["destaques_auto"])
     if "destaques_reais" in novo:
         c["destaques_reais"] = bool(novo["destaques_reais"])
     if novo.get("arte_provedor") in ("gemini", "chatgpt"):

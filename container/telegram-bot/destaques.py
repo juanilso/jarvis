@@ -11,7 +11,9 @@ Como funciona:
   outro, e embaixo o jogo, a hora e o canal. As páginas com a lista usam o mesmo estádio, sem jogadores.
 - A capa NÃO vai para o Instagram (só canal/WhatsApp/Telegram), como combinado com o dono.
   A foto não é alterada além de recorte, tamanho, espelhamento (se você ligar) e a fusão com o fundo.
-- Sem foto de um dos dois: o banner sai como antes (jogadores genéricos nas cores dos times).
+- AUTOMÁTICO (padrão): ao gerar o banner, para o time sem foto o Jarvis acha o camisa 10 e uma foto dele com licença
+  livre. Se não achar, entra um MODELO fictício (IA) com o uniforme do time no lugar dele (até nos dois lados).
+  Se a IA falhar no modelo, o banner sai como antes.
 - A IA NUNCA gera o rosto de um jogador real.
 """
 import io
@@ -233,6 +235,90 @@ def usar_foto_commons(time_nome, titulo, jogador=""):
     return salvar(time_nome, jogador=jogador or None, credito=f"Foto: {autor} / {lic}")
 
 
+# ------------------------------------------------------------------ automático: acha o 10 e a foto; se não, modelo
+def _norm(t):
+    return unicodedata.normalize("NFKD", str(t or "")).encode("ascii", "ignore").decode().lower()
+
+
+def auto(jogo, lado):
+    """Ao gerar o banner: acha quem é o camisa 10 (ESPN) e uma foto dele com licença livre (Commons). Só aceita foto
+    cujo arquivo tenha o sobrenome do jogador (evita pegar outra pessoa). Tenta no máximo 1 vez a cada 7 dias por time.
+    Devolve o destaque salvo ou None."""
+    time_nome = jogo.get(lado)
+    if not time_nome:
+        return None
+    s = slug(time_nome)
+    d = _ler()
+    r = d.get(s) or {}
+    if r.get("auto_tentado") and time.time() - r["auto_tentado"] < 7 * 86400:
+        return None
+    jogador = r.get("jogador") or sugerir_camisa10(jogo, lado)
+    try:
+        if jogador:
+            sobrenome = _norm(jogador).split()[-1]
+            for f in buscar_fotos(jogador, time_nome, limite=10):
+                if sobrenome in _norm(f["titulo"]):
+                    usar_foto_commons(time_nome, f["titulo"], jogador)
+                    salvar(time_nome, espelhar=False)
+                    return de(time_nome)
+    except Exception as e:  # noqa: BLE001
+        print("destaque automático", time_nome, str(e)[:160], flush=True)
+    d = _ler()
+    d.setdefault(s, {"time": str(time_nome)[:60]})
+    d[s]["auto_tentado"] = time.time()
+    if jogador and not d[s].get("jogador"):
+        d[s]["jogador"] = jogador
+    _gravar(d)
+    return None
+
+
+def modelo(jogo, lado, pasta, dia):
+    """Sem foto do jogador: um MODELO fictício (gerado pela IA) com o uniforme do time, de perfil, virado para o
+    adversário. Fica só no banner do dia (não vira destaque). Devolve um registro como o de().
+    O modelo não é ninguém real e não imita o rosto de jogador nenhum."""
+    os.makedirs(pasta, exist_ok=True)
+    cam = os.path.join(pasta, f"{dia.isoformat()}-modelo-{slug(jogo.get(lado))}.png")
+    if not os.path.exists(cam):
+        import ferramentas
+        import jogos_arte
+        olhar = "to the RIGHT" if lado == "casa" else "to the LEFT"
+        prompt = ("Photorealistic sports portrait of a FICTIONAL soccer player (a generic athlete, not any real person, "
+                  f"face in profile and partly in shadow), from the waist up, body and face turned {olhar}, intense "
+                  f"matchday look, arms crossed or relaxed. He wears {jogos_arte.camisa(jogo, lado)}. The jersey has NO "
+                  "crest, NO sponsor, NO brand logo, NO number, NO name. Plain dark studio background, rim light. "
+                  "No text, no letters, no watermark.")
+        png, _de, _t = ferramentas.imagem(prompt, "vertical", transparente=True)
+        im = Image.open(io.BytesIO(png)).convert("RGBA")
+        im.thumbnail((1600, 2000))
+        im.save(cam)
+    im = Image.open(cam)
+    return {"time": jogo.get(lado), "foto": cam, "recortada": _tem_transparencia(im.convert("RGBA")),
+            "espelhar": False, "credito": "Ilustração (IA)", "modelo": True}
+
+
+def preparar(jogo, dia, pasta):
+    """Os dois lados da capa: foto real cadastrada → (automático) foto achada → modelo fictício.
+    Devolve (casa, fora), ou None se a capa não der (desligado, ou o modelo falhou: aí sai o banner de sempre)."""
+    import jogos
+    cfg = jogos.config()
+    lados = {}
+    for lado in ("casa", "fora"):
+        r = de(jogo.get(lado))
+        if not r and cfg.get("destaques_auto", True):
+            r = auto(jogo, lado)
+        lados[lado] = r
+    if not (lados["casa"] or lados["fora"]) and not cfg.get("destaques_auto", True):
+        return None
+    for lado in ("casa", "fora"):
+        if not lados[lado]:
+            try:
+                lados[lado] = modelo(jogo, lado, pasta, dia)
+            except Exception as e:  # noqa: BLE001
+                print("modelo do destaque:", str(e)[:160], flush=True)
+                return None
+    return lados["casa"], lados["fora"]
+
+
 def _ligas():
     import jogos
     return {**jogos.LIGAS, **jogos.INTERNACIONAIS}
@@ -253,16 +339,17 @@ def _recorte(r, alvo_h, espelhar):
         caixa = im.getchannel("A").point(lambda v: 255 if v > 16 else 0).getbbox()
         if caixa:
             im = im.crop(caixa)
+        alvo_h = int(alvo_h * 0.84)  # recortada é só a pessoa; a foto com fundo tem margem: assim ficam do mesmo tamanho
     esc = alvo_h / im.height
     return im.resize((max(1, int(im.width * esc)), alvo_h), Image.LANCZOS)
 
 
-def montar(fundo, jogo, W=1080, H=1920):
+def montar(fundo, jogo, W=1080, H=1920, lados=None):
     """Capa do jogo destaque: as fotos reais dos dois destaques sobre o estádio (sem pessoas), da cintura para cima,
     mandante à esquerda e visitante à direita, virados um para o outro. A parte de baixo (y > ~1110) fica livre para
     o texto do jogo (jogos_imagem.abertura). Devolve a imagem RGB ou None se faltar foto."""
     from PIL import ImageChops
-    casa, fora = de(jogo.get("casa")), de(jogo.get("fora"))
+    casa, fora = lados or (de(jogo.get("casa")), de(jogo.get("fora")))
     if not (casa and fora):
         return None
     img = fundo.convert("RGBA").copy()

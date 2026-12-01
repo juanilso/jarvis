@@ -368,7 +368,7 @@ def _fundo_com_destaques(dia, destaque, pasta):
         import jogos
         if not jogos.config().get("destaques_reais", True) or not destaque:
             return None
-        if not (destaques.de(destaque.get("casa")) and destaques.de(destaque.get("fora"))):
+        if not destaques.preparar(destaque, dia, pasta):
             return None
         cache = os.path.join(pasta, f"{dia.isoformat()}-estadio-{destaques.slug(destaque.get('casa'))}.png")
         if os.path.exists(cache):

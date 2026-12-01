@@ -111,6 +111,13 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.80: 🤖 camisa 10 automático no banner (ou um modelo no lugar)
+
+- Ao gerar o banner, para cada time do jogo principal **sem foto cadastrada**, o Jarvis sozinho: acha quem veste a 10 (elenco da ESPN) e procura uma foto dele com licença livre (Wikimedia Commons). Só aceita foto cujo arquivo tenha o sobrenome do jogador, para não pegar outra pessoa. A foto achada fica guardada para os próximos dias.
+- **Não achou?** Entra um **modelo**: jogador fictício gerado pela IA, com o uniforme do time, de perfil e virado para o adversário, marcado "Ilustração (IA)" na capa. O modelo vale só para aquele dia.
+- Se não achou, ele tenta de novo depois de 7 dias (ou na hora, se você tirar o time da lista com ✕).
+- Liga/desliga em **⚽ Jogos → ⭐ Banner → 🤖 Automático** (vem ligado). Foto que você escolher ou mandar tem prioridade.
+
 ## Jarvis 1.79: 📷 o Jarvis acha a foto do jogador + 🎨 prompt da arte
 
 - A seção **⭐ Banner: jogadores (foto real) e 🎨 prompt da arte** agora fica **no topo** da janela ⚽ Jogos (antes estava lá embaixo).

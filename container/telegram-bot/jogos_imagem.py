@@ -382,7 +382,8 @@ def _capa_destaques(fundo, jogo, dia, cfg, pasta):
     """⭐ Capa com as fotos reais dos destaques (destaques.py) + o jogo/hora/canal embaixo. Devolve o caminho ou None."""
     try:
         import destaques
-        img = destaques.montar(fundo, jogo)
+        lados = destaques.preparar(jogo, dia, cfg.get("_pasta_arte") or pasta)
+        img = destaques.montar(fundo, jogo, lados=lados) if lados else None
         if img is None:
             return None
         img = img.convert("RGBA")
@@ -390,7 +391,7 @@ def _capa_destaques(fundo, jogo, dia, cfg, pasta):
         d = ImageDraw.Draw(img)  # crédito das fotos de licença livre (a licença exige)
         f_cred = _fonte("DejaVuSans.ttf", 18)
         for lado, x_al in (("casa", "esq"), ("fora", "dir")):
-            r = destaques.de(jogo.get(lado)) or {}
+            r = (lados[0] if lado == "casa" else lados[1]) or {}
             if r.get("credito"):
                 t = _caber(d, r["credito"], f_cred, L / 2 - 40)
                 w = d.textlength(t, font=f_cred)

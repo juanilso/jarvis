@@ -900,7 +900,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"destaques": destaques.lista(), "times_hoje": times,
                                "jogo_destaque": f"{destaque.get('casa', '')} x {destaque.get('fora', '')}" if destaque else "",
                                "ligado": jogos.config().get("destaques_reais", True),
-                               "prompt_extra": jogos.config().get("arte_prompt_extra", "")})
+                               "prompt_extra": jogos.config().get("arte_prompt_extra", ""),
+                               "auto": jogos.config().get("destaques_auto", True)})
         if url.path == "/api/jogos/uniformes":
             import jogos
             import jogos_arte
@@ -1761,6 +1762,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"ok": True, "sugestao": nome})
                 elif acao == "ligar":
                     jogos.salvar_config({"destaques_reais": bool(dados.get("ligado"))})
+                elif acao == "auto":
+                    jogos.salvar_config({"destaques_auto": bool(dados.get("ligado"))})
                 elif acao == "prompt":
                     jogos.salvar_config({"arte_prompt_extra": str(dados.get("texto") or "")})
                     return self._json({"ok": True})
