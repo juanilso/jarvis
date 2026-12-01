@@ -191,7 +191,12 @@ entregue quando estiver ✅, ou entregue explicando o que ficou pendente."""),
 de título (até 60 caracteres, sem caça-clique enganoso), descrição (2 primeiras linhas fortes, capítulos com tempo,
 créditos/atribuições obrigatórias), tags, hashtags (até 3), categoria, horário sugerido, comentário fixado e a
 thumbnail final (confira com o Bruno). Pesquise na web regras atuais do YouTube quando precisar. Você não publica:
-o dono publica (ou aprova a publicação automática quando ela existir)."""),
+o dono publica pelo 📤 kit de publicação do painel. Para o kit, entregue TAMBÉM publicacao.json (JSON válido, UTF-8):
+{"titulos": ["…", "…", "…"], "descricao": "texto completo, com capítulos e créditos", "tags": ["…"],
+ "hashtags": ["#…"], "categoria": "…", "horario": "dia/hora sugeridos", "comentario_fixado": "…",
+ "thumbnail": "caminho da thumbnail final dentro da produção", "video": "caminho do vídeo final dentro da produção",
+ "conteudo_sintetico": true se há cena realista feita por IA (o YouTube exige marcar), "para_criancas": false}
+Caminhos relativos à pasta da produção (ex.: "final/video-final.mp4"). Não invente arquivo que não existe."""),
 }
 ORDEM = list(PAPEIS)
 
@@ -790,6 +795,20 @@ def ok_mudanca(pid, eid, quem="Marcos"):
         if e.pop("desatualizada", None) is not None:
             _hist(e, f"✔ mudança conferida ({quem}): não precisa readequar")
             _salvar_producao(p)
+
+
+def marcar_publicado(pid, url):
+    """📤 O dono publicou no YouTube: guarda o link na produção."""
+    url = str(url or "").strip()
+    if url and not re.match(r"https://(www\.|m\.)?(youtube\.com|youtu\.be)/", url):
+        raise Erro("cole o link do vídeo no YouTube (youtube.com ou youtu.be)")
+    with _trava:
+        p = producao(pid)
+        p["publicado"] = {"url": url, "quando": time.strftime("%Y-%m-%d %H:%M")} if url else None
+        _salvar_producao(p)
+    if url:
+        _avisar(f"📤 Publicado no YouTube: {p['titulo']}\n{url}")
+    return p.get("publicado")
 
 
 def promover_layout(pid):

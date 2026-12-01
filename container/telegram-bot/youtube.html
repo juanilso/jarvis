@@ -265,7 +265,7 @@ O Marcos (gerente) já foi avisado e vai readequar; se quiser decidir você: <bu
       <button class="btn" id="eFalar">💬 Conversar com ${esc(m.nome)}</button></div>
     ${e.historico&&e.historico.length?`<details><summary>Histórico da etapa (${e.historico.length})</summary><div class="hist">${e.historico.slice().reverse().map(h=>`<div>${esc(h.quando)} · ${esc(h.texto)}</div>`).join("")}</div></details>`:""}`;
   $("det").querySelectorAll("[data-md]").forEach(async el=>{try{el.innerHTML=md(await (await fetch(el.dataset.md)).text())}catch(x){el.textContent="não abriu"}});
-  zoomEm($("det"));ajustarPalcos($("det"));storyboard(p);clipesUI(p);
+  zoomEm($("det"));ajustarPalcos($("det"));storyboard(p);clipesUI(p);kitPub(p,e);
   const acao=async(a,b)=>{const r=await post("/api/youtube/"+a,{producao:p.id,etapa:e.id,texto:$("eTxt").value,...(b||{})});if(!r.ok)alert("⚠ "+r.erro);await carregar()};
   if($("eApr"))$("eApr").onclick=()=>acao("aprovar");
   if($("eAj"))$("eAj").onclick=()=>{if(!$("eTxt").value.trim()){$("eTxt").focus();$("eTxt").placeholder="Diga o que ajustar…";return}acao("ajustar")};
@@ -276,6 +276,38 @@ O Marcos (gerente) já foi avisado e vai readequar; se quiser decidir você: <bu
     const r=await post("/api/youtube/promover",{producao:p.id});if(!r.ok){alert("⚠ "+r.erro);return}D.marca=r.marca;alert("⭐ Pronto: virou o padrão do canal ("+r.copiados.join(", ")+"). Veja em 🎨 Identidade do canal.")};
   if($("eReab"))$("eReab").onclick=()=>{if(confirm("Reabrir esta etapa? As seguintes continuam como estão."))acao("reabrir")};
   $("eFalar").onclick=()=>{selM=e.dono;localStorage.setItem("yt-m",selM);msgsN=-1;equipe();selChat();chat(true);$("chat").scrollIntoView({behavior:"smooth"});$("chTxt").focus({preventScroll:true})}}
+let kitChave="";
+async function kitPub(p,e){let box=$("kitBox");if(!box){box=document.createElement("div");box.id="kitBox";box.className="card";box.style.marginTop="12px"}
+  $("det").insertAdjacentElement("afterend",box);
+  if(e.id!=="publicacao"){box.style.display="none";kitChave="";return}box.style.display="";
+  const ch=p.id+"|"+(p.atualizado||"")+"|"+JSON.stringify(p.publicado||null);if(ch===kitChave)return;kitChave=ch;
+  let k=null;if(e.arquivos.includes("publicacao.json")){try{k=await (await fetch(urlA(p.id,"publicacao.json")+"?v="+Date.now())).json()}catch(x){k={erro:1}}}
+  const fin=(p.etapas.find(x=>x.id==="final")||{arquivos:[]}).arquivos.filter(a=>/\.(mp4|mov|webm)$/i.test(a));
+  const temArq=a=>p.etapas.some(x=>x.arquivos.includes(a));
+  const video=(k&&k.video&&temArq(k.video))?k.video:fin[fin.length-1];
+  const thumbs=e.arquivos.filter(a=>/\.(png|jpe?g|webp)$/i.test(a));
+  const thumb=(k&&k.thumbnail&&temArq(k.thumbnail))?k.thumbnail:thumbs[0];
+  const cp=(id,rot)=>`<button class="btn peq" data-cp="${id}">📋 ${rot||"Copiar"}</button>`;
+  const pub=p.publicado&&p.publicado.url;
+  if(!k||k.erro){box.innerHTML=`<h2>📤 PUBLICAR NO YOUTUBE</h2><div class="vazio">${k&&k.erro?"O publicacao.json do Paulo veio com erro.":"Falta o kit (publicacao.json) do Paulo."} <button class="btn pri" id="kitPedir">🧾 Pedir o kit ao Paulo</button></div>`;
+    $("kitPedir").onclick=async()=>{const r=await post("/api/youtube/falar",{membro:e.dono,producao:p.id,texto:"Gere o publicacao.json do kit de publicação (formato do seu papel), a partir do publicacao.md e dos arquivos finais desta produção, e entregue a etapa de novo com ele."});alert(r.ok?"Pedido ao Paulo. Você é avisado quando ele entregar.":"⚠ "+r.erro)};return}
+  const tit=(k.titulos||[]).filter(Boolean),desc=(k.descricao||"")+((k.hashtags||[]).length?"\n\n"+k.hashtags.join(" "):"");
+  box.innerHTML=`<h2>📤 PUBLICAR NO YOUTUBE ${pub?'<span class="e aprovado" style="font-size:12px">publicado</span>':""}</h2>
+  <div class="vazio">Envie pelo YouTube Studio (computador: studio.youtube.com → Criar → Enviar vídeos; celular: app YouTube → + → Enviar vídeo) e copie cada campo daqui.</div>
+  <div style="display:flex;gap:14px;flex-wrap:wrap;margin:10px 0">
+    <div>${video?`<video src="${urlA(p.id,video)}" controls preload="metadata" playsinline style="max-width:260px;max-height:260px;border-radius:8px;display:block"></video><a class="btn" href="${urlA(p.id,video)}" download>⬇ 1. Baixar o vídeo</a>`:'<div class="vazio">⚠ sem vídeo final na etapa “final”</div>'}</div>
+    <div>${thumb?`<img src="${urlA(p.id,thumb)}" style="max-width:260px;border-radius:8px;display:block" data-zoom alt=""><a class="btn" href="${urlA(p.id,thumb)}" download>⬇ 2. Baixar a thumbnail</a>`:'<div class="vazio">⚠ sem thumbnail</div>'}</div></div>
+  <label>3. Título ${tit.length>1?"(escolha um)":""}</label>${tit.map((t,i)=>`<div class="linha" style="align-items:center;gap:8px"><input id="kT${i}" value="${esc(t)}" style="flex:1"><span class="vazio">${t.length}/100</span>${cp("kT"+i)}</div>`).join("")}
+  <label>4. Descrição ${cp("kD")}<textarea id="kD" style="min-height:160px">${esc(desc)}</textarea></label>
+  <label>5. Tags (em “Mostrar mais”) ${cp("kG")}<input id="kG" value="${esc((k.tags||[]).join(", "))}"></label>
+  ${k.comentario_fixado?`<label>6. Comentário para fixar depois de publicar ${cp("kC")}<textarea id="kC" style="min-height:60px">${esc(k.comentario_fixado)}</textarea></label>`:""}
+  <div class="nota">✔ Público: <b>${k.para_criancas?"É conteúdo para crianças":"Não é conteúdo para crianças"}</b> · ✔ Conteúdo alterado ou sintético: <b>${k.conteudo_sintetico?"Sim (tem cena realista feita por IA: o YouTube exige marcar)":"Não"}</b>${k.categoria?` · Categoria: <b>${esc(k.categoria)}</b>`:""}${k.horario?` · Melhor horário: <b>${esc(k.horario)}</b>`:""}</div>
+  <div class="acoes"><a class="btn pri" href="https://studio.youtube.com" target="_blank" rel="noopener">▶ Abrir o YouTube Studio</a></div>
+  <label style="margin-top:10px">Depois de publicar, cole o link (fica guardado e o Reginaldo/Telegram ficam sabendo)<div class="linha" style="gap:8px"><input id="kUrl" placeholder="https://youtu.be/…" value="${esc(pub||"")}" style="flex:1"><button class="btn ok" id="kPub">✅ Publicado</button></div></label>
+  ${pub?`<div class="vazio">Publicado em ${esc(p.publicado.quando)} · <a href="${esc(pub)}" target="_blank" rel="noopener">abrir no YouTube</a></div>`:""}`;
+  box.querySelectorAll("[data-cp]").forEach(b=>b.onclick=async()=>{const el=$(b.dataset.cp);try{await navigator.clipboard.writeText(el.value)}catch(x){el.select();document.execCommand("copy")}const o=b.textContent;b.textContent="✅ Copiado";setTimeout(()=>b.textContent=o,1500)});
+  zoomEm(box);
+  $("kPub").onclick=async()=>{const r=await post("/api/youtube/publicado",{producao:p.id,url:$("kUrl").value.trim()});if(!r.ok){alert("⚠ "+r.erro);return}kitChave="";await carregar()}}
 function storyboard(p){let box=$("sbBox");if(!box){box=document.createElement("div");box.id="sbBox";box.className="sb";$("cProd").appendChild(box)}
   const sb=p.storyboard,e=p.etapas.find(x=>x.id==="storyboard")||{};
   if(!sb||!sb.cenas.length){box.innerHTML=e.estado&&e.estado!=="pendente"?'<h2>🎞 STORYBOARD</h2><div class="vazio">O Bruno ainda está montando o fluxo das cenas.</div>':"";return}

@@ -111,6 +111,13 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.82: 📤 kit de publicação no YouTube
+
+- No 🎬 Estúdio, na etapa **Título, descrição e thumbnail** (Paulo), apareceu **📤 PUBLICAR NO YOUTUBE**: baixar o vídeo final e a thumbnail, títulos/descrição/tags/comentário fixado com **📋 Copiar**, o que marcar (para crianças; conteúdo alterado ou sintético) e o botão **▶ Abrir o YouTube Studio**.
+- Depois de publicar, cole o link e toque **✅ Publicado**: fica guardado na produção e o aviso vai para o Telegram/Reginaldo.
+- O Paulo agora entrega também o `publicacao.json` (os campos do kit). Produção que já passou dessa etapa: toque **🧾 Pedir o kit ao Paulo**.
+- Por que não sobe direto pela API: o YouTube trava como **privado** (sem recurso) todo vídeo enviado por projeto de API não auditado. Envio direto só depois da auditoria do Google.
+
 ## Jarvis 1.81.1: botão do prompt do agente mais visível
 
 - No 🎬 Estúdio YouTube, o botão que abre o prompt de cada agente (era só um ⚙️ ao lado do nome, no topo da conversa) agora se chama **⚙️ Prompt e instruções**.

@@ -681,6 +681,8 @@ class Handler(BaseHTTPRequestHandler):
             if acao == "marca_apagar":
                 yt.apagar_da_marca(str(dados.get("arquivo") or ""))
                 return self._json({"ok": True, "marca": yt.marca()})
+            if acao == "publicado":
+                return self._json({"ok": True, "publicado": yt.marcar_publicado(pid, dados.get("url"))})
             if acao == "promover":
                 return self._json({"ok": True, "copiados": yt.promover_layout(pid), "marca": yt.marca()})
             if acao == "estudio_config":
