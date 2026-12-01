@@ -288,6 +288,12 @@ class Execucao:
                         + (", com banco" if s["banco"] else "") + ")" for s in lst)
             except Exception as e:  # noqa: BLE001
                 print("servidores:", e, flush=True)
+            try:  # 📡 Xtream UI (servidor de streaming do dono): situação e diagnóstico, só leitura
+                import xtream
+                if orquestrador and xtream.config()["servidor"]:
+                    sistema += "\n\n" + xtream.REGRA
+            except Exception as e:  # noqa: BLE001
+                print("xtream:", e, flush=True)
             if orquestrador:  # demandas pessoais vão para o Reginaldo; planejamento do canal, para o Estrategista
                 import chatgpt
                 import estrategista

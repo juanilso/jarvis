@@ -33,6 +33,8 @@ import vigia_whatsapp  # noqa: E402
 vigia_whatsapp.iniciar()  # testa a corrente do atendimento de 5 em 5 min, conserta e avisa no Telegram
 import vigia_servidores  # noqa: E402
 vigia_servidores.iniciar()  # agente de servidores: saúde dos servidores e sites, avisa quando muda
+import xtream as _xtream  # noqa: E402
+_xtream.iniciar()  # 📡 agente do Xtream UI: canais e servidores de streaming (só leitura)
 import instagram  # noqa: E402
 instagram.iniciar()
 import reginaldo as _reginaldo  # noqa: E402
@@ -1132,6 +1134,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"erro": "não encontrado"}, 404)
             with open(it["arquivo"], "rb") as f:
                 return self._bytes(f.read(), "video/mp4" if it["tipo"] == "video" else "image/png", "private, max-age=86400")
+        if url.path == "/api/xtream":  # 📡 agente do Xtream UI
+            import servidores
+            import xtream
+            try:
+                lista = servidores.listar()
+            except Exception:  # noqa: BLE001
+                lista = []
+            return self._json({"config": xtream.config(), "servidores": lista, "resumo": xtream.resumo_texto()})
         if url.path == "/api/ferramentas":  # 🧰 central de ferramentas
             import ferramentas
             return self._json({"config": ferramentas.config(), "estado": ferramentas.estado(),
@@ -1747,6 +1757,24 @@ class Handler(BaseHTTPRequestHandler):
             threading.Thread(target=atendente._seguro, args=(atendente.conversar, texto_at, n, "painel", None),
                              kwargs={"voz": voz_at}, daemon=True).start()
             return self._json({"ok": True})
+        if url.path == "/api/xtream":  # 📡 salvar, conferir agora, simular reclamação
+            import xtream
+            acao = str(dados.get("acao") or "")
+            try:
+                if acao == "salvar":
+                    return self._json({"ok": True, "config": xtream.salvar(dados)})
+                if acao == "testar":
+                    r = xtream.rodada(avisar=False)
+                    if r.get("erro"):
+                        return self._json({"ok": False, "erro": r["erro"], "resumo": xtream.resumo_texto()})
+                    return self._json({"ok": True, "resumo": xtream.resumo_texto()})
+                if acao == "diagnostico":
+                    r = xtream.diagnostico(str(dados.get("login") or ""), str(dados.get("canal") or ""),
+                                           avisar=False, registrar=False)
+                    return self._json({"ok": True, "tipo": r["tipo"], "cliente": r["cliente"], "dono": r["dono"]})
+            except Exception as e:  # noqa: BLE001
+                return self._json({"ok": False, "erro": str(e)[:300]})
+            return self._json({"ok": False, "erro": "ação desconhecida"}, 400)
         if url.path == "/api/jogos/destaque":  # ⭐ salvar nome/origem/espelhar, apagar ou sugerir o camisa 10
             import destaques
             import jogos

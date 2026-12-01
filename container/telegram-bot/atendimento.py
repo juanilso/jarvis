@@ -126,6 +126,15 @@ AÇÕES AUTOMÁTICAS (o sistema executa; você só escreve a marca, numa linha s
   Só fale de pagamento se a BASE explicar como pagar.
 """
 
+REGRAS_XTREAM = """
+DIAGNÓSTICO AUTOMÁTICO (o sistema confere no servidor; você só escreve a marca, numa linha sozinha):
+- Cliente diz que não funciona, trava, não carrega, tela preta, canal fora do ar, "sem sinal", "caiu": escreva
+  [[DIAGNOSTICO:login|canal]] (login = usuário do aplicativo, se você souber; canal = o que ele citou, se citou;
+  os dois podem ficar vazios, ex.: [[DIAGNOSTICO:|]]). Se ninguém sabe o login e ele falou de UM canal, pode ir sem
+  login; se o problema é com tudo, pergunte o usuário do aplicativo primeiro. Não invente causa nem prazo: quem diz
+  se é geral ou do aparelho é o diagnóstico.
+"""
+
 PEDE_HUMANO = re.compile(r"\b(atendente|humano|pessoa (real|de verdade)|falar com (algu[eé]m|uma pessoa|o dono|voc[eê]s)|"
                          r"suporte humano|gerente)\b", re.I)
 
@@ -750,6 +759,28 @@ def _acoes_painel(e, chat, resposta):
             e.setdefault("logins", {})[chat] = t["login"]
         return t["mensagem"]
     return resposta
+
+
+def _diagnostico_xtream(e, chat, nome, resposta):
+    """[[DIAGNOSTICO:login|canal]]: confere no Xtream UI se o problema é geral ou só do cliente (xtream.py)."""
+    m = re.search(r"\[\[DIAGNOSTICO:([^\]|]*)\|?([^\]]*)\]\]", resposta)
+    if not m:
+        return resposta.replace("[[DIAGNOSTICO]]", "").strip()
+    login = m.group(1).strip() or e.get("logins", {}).get(chat, "")
+    canal = m.group(2).strip()
+    try:
+        import xtream
+        r = xtream.diagnostico(login, canal, chat=chat)
+    except Exception as x:  # noqa: BLE001
+        print("atendimento: diagnóstico falhou:", x, flush=True)
+        _chamar_dono(e, chat, nome, f"não consegui conferir o servidor ({str(x)[:80]})")
+        return "Já passei para a equipe técnica conferir o seu caso agora. 🙏 Te respondo por aqui em instantes."
+    if r.get("linha") and r["linha"].get("situacao") not in ("nao_encontrada", "invalido"):
+        e.setdefault("logins", {})[chat] = r["linha"]["login"]
+    _evento(e, chat, f"📡 diagnóstico: {r['tipo']}" + (f" ({r['canal']['nome']})" if r.get("canal") else ""))
+    if r["tipo"] in ("linha_bloqueada", "linha_desativada"):
+        _chamar_dono(e, chat, nome, f"login {login} {r['linha']['situacao']} no painel")
+    return r["cliente"]
 
 
 def status_whatsapp():
@@ -1705,6 +1736,13 @@ def _responder(chat, nome, minha):
                                             "- Testes grátis estão PAUSADOS: diga isso com gentileza.")
                 if not C.recurso("consulta"):
                     regras += "\n- Consulta de vencimento está desligada: chame o atendente ([[HUMANO]]).\n"
+            try:  # 📡 Xtream UI: o robô confere se a reclamação é geral ou só do cliente
+                import xtream as _xt
+                if _xt.configurado():
+                    login_x = e.get("logins", {}).get(chat)
+                    regras += REGRAS_XTREAM + (f"(O sistema conhece o login deste cliente: {login_x}.)\n" if login_x else "")
+            except Exception:  # noqa: BLE001
+                pass
             if C.recurso("jogos"):
                 try:
                     import jogos as _jogos
@@ -1747,6 +1785,8 @@ def _responder(chat, nome, minha):
             _evento(e, chat, f"⚠️ robô falhou: {detalhe}", texto)
         if painel_api.configurado() and ("[[CONSULTAR" in resposta or "[[TESTE]]" in resposta):
             resposta = _acoes_painel(e, chat, resposta)
+        if "[[DIAGNOSTICO" in resposta:
+            resposta = _diagnostico_xtream(e, chat, nome, resposta)
         if "[[HUMANO]]" in resposta:
             resposta = resposta.replace("[[HUMANO]]", "").strip() or "Já avisei o atendente, ele te responde em breve. 🙌"
             _chamar_dono(e, chat, nome, "o pedido precisa de uma pessoa")

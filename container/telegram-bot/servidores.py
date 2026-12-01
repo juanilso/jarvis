@@ -381,6 +381,28 @@ def sql(nome, consulta, timeout=600):
     return code, saida, backup
 
 
+def sql_dados(nome, consulta, timeout=60, auditar=False):
+    """Consulta SÓ DE LEITURA que devolve linhas como dicionários (para os agentes, ex.: xtream.py).
+    Recusa qualquer escrita, mesmo em homologação. auditar=False: o vigia roda a cada poucos minutos e não enche a
+    auditoria (as consultas são fixas no código)."""
+    s = servidor(nome)
+    escrita, _t = checar_sql(s, consulta)
+    if escrita:
+        raise Erro("sql_dados é só leitura")
+    banco = (s.get("db") or {}).get("banco", "")
+    with _Banco(s) as b:
+        code, saida = b.rodar(["mysql", "-B", "--raw", banco], entrada=consulta, timeout=timeout)
+    if auditar:
+        _auditar(s, "sql", consulta, code == 0)
+    if code:
+        raise Erro(saida.strip()[-400:] or "consulta falhou")
+    linhas = [x for x in saida.split("\n[erro]\n")[0].splitlines()]
+    if not linhas:
+        return []
+    cab = linhas[0].split("\t")
+    return [dict(zip(cab, [None if v == "NULL" else v for v in x.split("\t")])) for x in linhas[1:] if x]
+
+
 def restaurar_sql(nome, backup):
     s = servidor(nome)
     if s["ambiente"] == "producao":

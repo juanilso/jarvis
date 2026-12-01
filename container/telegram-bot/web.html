@@ -207,8 +207,8 @@ textarea{flex:1;resize:none;padding:10px;height:46px;max-height:140px}
 #mpes .nota a{color:var(--c2);word-break:break-all}#mpes .nota .tg{display:inline-block;font:11px var(--mono);border:1px solid var(--ln);border-radius:10px;padding:0 7px;margin-right:4px}
 #mpes .pend{border:1px solid rgba(251,191,36,.45);border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:13px;white-space:pre-wrap}
 .mvF small{grid-column:1/-1;color:var(--m);font-size:12px}.mvF.ok{border-color:rgba(52,211,153,.5)}.mvF.ok small{color:#86efac}
-#mfer .caixa{width:min(860px,100%);background:#06111b;border:1px solid var(--ln2);border-radius:12px;padding:18px 22px;position:relative;display:flex;flex-direction:column;gap:10px}
-#mfer h2{font:500 15px var(--mono);letter-spacing:.2em;color:var(--c2);margin:0}#mfer .fechar{position:absolute;right:12px;top:10px}
+#mxt .caixa,#mfer .caixa{width:min(860px,100%);background:#06111b;border:1px solid var(--ln2);border-radius:12px;padding:18px 22px;position:relative;display:flex;flex-direction:column;gap:10px}
+#mxt h2,#mfer h2{font:500 15px var(--mono);letter-spacing:.2em;color:var(--c2);margin:0}#mxt .fechar,#mfer .fechar{position:absolute;right:12px;top:10px}
 #mfer .cat{border:1px solid var(--ln);border-radius:10px;padding:10px 12px}#mfer .cat h3{margin:0 0 6px;font-size:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 #mfer .fr{display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px dashed var(--ln);font-size:13px;flex-wrap:wrap}
 #mfer .fr .n{flex:1;min-width:220px}#mfer .fr button{padding:2px 8px;font-size:12px}#mfer .fr small{display:block;color:var(--m)}
@@ -234,8 +234,8 @@ input.oculto{-webkit-text-security:disc}button.pedeCod{align-self:flex-start;pad
 .galGpt img,.galGpt video{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;background:#000;cursor:pointer}
 .galGpt .acoes{display:flex;gap:4px;flex-wrap:wrap}.galGpt .acoes button{padding:2px 6px;font-size:11.5px}
 #mig .post{border:1px solid var(--ln);border-radius:8px;padding:6px 10px;font-size:12.5px;margin-bottom:5px}#mig .post a{color:var(--c2)}
-#mfer,#magt,#mgpt,#mig,#mest,#msrv,#mpes,#mvoz,#chaves,#gestao,#kb,#guia,#cerebro,#filmes{position:fixed;inset:0;background:rgba(2,6,10,.72);display:none;align-items:flex-start;justify-content:center;z-index:20;overflow:auto;padding:30px 12px}
-#mfer.aberto,#magt.aberto,#mgpt.aberto,#mig.aberto,#mest.aberto,#msrv.aberto,#mpes.aberto,#mvoz.aberto,#chaves.aberto,#gestao.aberto,#kb.aberto,#guia.aberto,#cerebro.aberto,#filmes.aberto{display:flex}
+#mfer,#mxt,#magt,#mgpt,#mig,#mest,#msrv,#mpes,#mvoz,#chaves,#gestao,#kb,#guia,#cerebro,#filmes{position:fixed;inset:0;background:rgba(2,6,10,.72);display:none;align-items:flex-start;justify-content:center;z-index:20;overflow:auto;padding:30px 12px}
+#mfer.aberto,#mxt.aberto,#magt.aberto,#mgpt.aberto,#mig.aberto,#mest.aberto,#msrv.aberto,#mpes.aberto,#mvoz.aberto,#chaves.aberto,#gestao.aberto,#kb.aberto,#guia.aberto,#cerebro.aberto,#filmes.aberto{display:flex}
 #kb .caixa{width:min(980px,100%);background:#06111b;border:1px solid var(--ln2);border-radius:12px;padding:18px;position:relative}
 #kb .caixa>h2,#kb .caixa>h3{font:500 15px var(--mono);letter-spacing:.2em;color:var(--c2);margin:0 0 12px}#kb .caixa>h3{font-size:11px;color:var(--c);margin:14px 0 6px}
 #kb .lin{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#kb input[type=text]{flex:1;min-width:160px;padding:8px 10px;font:inherit;color:var(--t);background:#081420;border:1px solid var(--ln);border-radius:6px}
@@ -630,6 +630,27 @@ main{grid-template-columns:260px minmax(0,1fr) 290px}
   <div class="waDica" id="fmStatus"></div>
   <div id="fmVideos" class="lin"></div>
 </div></div>
+<div id="mxt"><div class="caixa">
+  <button class="fechar" id="mxFechar" title="Fechar">✕</button>
+  <h2>📡 XTREAM UI</h2>
+  <p class="waDica">O Jarvis vigia o seu servidor do Xtream UI (só <b>lê</b>, não mexe em nada) e te avisa quando um canal ou servidor cai, antes do cliente reclamar. No WhatsApp, quando um cliente reclama, o robô confere na hora se o problema é <b>geral</b> (te avisa e tranquiliza o cliente) ou <b>só dele</b> (acesso vencido, limite de telas, aparelho/internet) e orienta certo.<br>Antes: cadastre o servidor na VPS com <code>./servidores-configurar.sh</code> como <b>produção</b>, com o banco <code>xtream_iptvpro</code> (porta <code>7999</code>, de preferência um usuário do MySQL só com SELECT).</p>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+    <label>Servidor <select id="mxSrv"></select></label>
+    <label>Nome <input id="mxNome" style="width:140px"></label>
+    <label><input type="checkbox" id="mxLig"> Vigiar e usar no atendimento</label></div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center" class="waDica">
+    <label>Conferir a cada <input id="mxInt" type="number" min="2" max="60" style="width:60px"> min</label>
+    <label>Avisar quando ficar ruim por <input id="mxRod" type="number" min="1" max="10" style="width:50px"> verificações seguidas</label>
+    <label>“Possível geral” com <input id="mxRec" type="number" min="2" max="50" style="width:50px"> reclamações em <input id="mxJan" type="number" min="5" max="240" style="width:60px"> min</label>
+    <label><input type="checkbox" id="mxVolta"> avisar quando voltar</label>
+    <label>Ignorar canais (IDs) <input id="mxIgn" style="width:160px" placeholder="ex.: 12, 40"></label></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="prim" id="mxSalvar">💾 Salvar</button><button id="mxTestar">🧪 Conferir agora</button><span class="waDica" id="mxMsg"></span></div>
+  <pre id="mxSit" style="white-space:pre-wrap;font-size:12.5px;background:#020a12;border:1px solid var(--ln);border-radius:8px;padding:10px;margin:0;max-height:300px;overflow:auto"></pre>
+  <div style="border:1px solid var(--ln);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px">
+    <b style="font-size:13px">🔍 Simular uma reclamação (o que o robô responderia)</b>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="mxLogin" placeholder="login do cliente (opcional)" style="width:180px"><input id="mxCanal" placeholder="canal que ele citou (opcional)" style="flex:1;min-width:160px"><button id="mxDiag">Conferir</button></div>
+    <div id="mxRes" class="waDica" style="white-space:pre-wrap"></div></div>
+</div></div>
 <div id="mfer"><div class="caixa">
   <button class="fechar" id="mfFechar" title="Fechar">✕</button>
   <h2>🧰 FERRAMENTAS</h2>
@@ -856,6 +877,7 @@ main{grid-template-columns:260px minmax(0,1fr) 290px}
   <button id="btnMaos" style="align-self:flex-start">🎧 Mãos livres e reconhecimento da minha voz</button>
   <a href="/youtube" style="align-self:flex-start"><button type="button">🎬 Estúdio YouTube (equipe com nome, etapas e aprovação)</button></a>
   <button id="btnFer" style="align-self:flex-start">🧰 Ferramentas (qual usar em cada trabalho, estado e erros)</button>
+  <button id="btnXt" style="align-self:flex-start">📡 Xtream UI (vigiar canais e conferir reclamações)</button>
   <button id="btnAgt" style="align-self:flex-start">🧩 Agentes e prompts (o papel de cada um: Jarvis, Juliana, Reginaldo, ChatGPT)</button>
   <button id="btnGpt" style="align-self:flex-start">🎨 ChatGPT, diretor de arte (imagem e vídeo; chave e gateway)</button>
   <button id="btnIg" style="align-self:flex-start">📸 Instagram (conectar, jogos automáticos, publicações)</button>
@@ -2296,6 +2318,25 @@ function frame(t){
 }
 
 desenharAgentes();estado();poll();requestAnimationFrame(frame);setInterval(()=>{if(!ocupado)painel()},15000);
+
+(()=>{let D={};const $=id=>document.getElementById(id);
+  const post=async(u,b)=>(await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b||{})})).json().catch(()=>({ok:false,erro:"sem conexão"}));
+  function desenhar(){const c=D.config||{};
+    $("mxSrv").innerHTML='<option value="">— escolha —</option>'+(D.servidores||[]).map(s=>`<option value="${s.nome}" ${s.nome===c.servidor?"selected":""}>${s.nome} (${s.ambiente==="producao"?"produção":"homologação"}${s.banco?", com banco":", SEM banco"})</option>`).join("");
+    $("mxNome").value=c.nome||"";$("mxLig").checked=!!c.ligado;$("mxInt").value=c.intervalo_min;$("mxRod").value=c.rodadas_para_alerta;
+    $("mxRec").value=c.reclamacoes_alerta;$("mxJan").value=c.janela_min;$("mxVolta").checked=c.avisar_volta!==false;$("mxIgn").value=(c.ignorar||[]).join(", ");
+    $("mxSit").textContent=D.resumo||"";if(!(D.servidores||[]).length)$("mxMsg").textContent="⚠ nenhum servidor cadastrado: rode ./servidores-configurar.sh na VPS"}
+  async function carregar(){try{D=await (await fetch("/api/xtream")).json()}catch(e){return}desenhar()}
+  $("mxSalvar").onclick=async()=>{const r=await post("/api/xtream",{acao:"salvar",servidor:$("mxSrv").value,nome:$("mxNome").value,ligado:$("mxLig").checked,
+    intervalo_min:$("mxInt").value,rodadas_para_alerta:$("mxRod").value,reclamacoes_alerta:$("mxRec").value,janela_min:$("mxJan").value,avisar_volta:$("mxVolta").checked,ignorar:$("mxIgn").value});
+    $("mxMsg").textContent=r.ok?"✔ salvo":"⚠ "+(r.erro||"erro");if(r.ok)await carregar()};
+  $("mxTestar").onclick=async()=>{$("mxMsg").textContent="⏳ consultando o servidor…";const r=await post("/api/xtream",{acao:"testar"});
+    $("mxMsg").textContent=r.ok?"✔ consultei":"⚠ "+(r.erro||"falhou");if(r.resumo)$("mxSit").textContent=r.resumo};
+  $("mxDiag").onclick=async()=>{$("mxRes").textContent="⏳ conferindo…";const r=await post("/api/xtream",{acao:"diagnostico",login:$("mxLogin").value.trim(),canal:$("mxCanal").value.trim()});
+    $("mxRes").textContent=r.ok?`Resultado: ${r.tipo}\n\nO robô responderia:\n${r.cliente}`+(r.dono?`\n\nVocê seria avisado:\n${r.dono}`:""):"⚠ "+(r.erro||"falhou")};
+  $("btnXt").onclick=()=>{$("cerebro").classList.remove("aberto");$("mxt").classList.add("aberto");carregar()};
+  $("mxFechar").onclick=()=>$("mxt").classList.remove("aberto");
+})();
 </script>
 </body>
 </html>

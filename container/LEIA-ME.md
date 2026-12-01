@@ -111,6 +111,32 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.83: 📡 agente do Xtream UI (vigia + diagnóstico no atendimento)
+
+**O que faz** (só LÊ o servidor; não reinicia nem altera nada):
+- **Vigia** a cada 5 min (ajustável) os servidores de streaming e os canais ao vivo, com a mesma regra de status do painel do Xtream UI: no ar, iniciando, caído, parado, sob demanda. Canal que estava no ar e cai (2 verificações seguidas) → aviso no Telegram/WhatsApp; quando volta → aviso também. Servidor sem sinal há mais de 6 min → aviso.
+- **Atendimento**: quando o cliente reclama no WhatsApp ("travando", "canal fora", "não carrega"), o robô confere na hora:
+  - linha do cliente: existe? vencida? bloqueada? todas as telas em uso?
+  - o canal que ele citou e o servidor;
+  - quantos clientes reclamaram nos últimos 30 min.
+  Problema **geral** → te avisa e diz ao cliente que a equipe já está resolvendo. Só **do cliente** → orientação certa (renovar, fechar outros aparelhos, reiniciar app/roteador). Muitas reclamações com tudo "no ar" → "possível geral" (vale conferir a fonte).
+- O Jarvis e o Reginaldo também consultam: `jarvis-xtream situacao | linha <login> | canal <nome> | diagnostico <login> [canal]`.
+
+**Configurar (uma vez):**
+1. No servidor do Xtream UI, crie um usuário do MySQL **só de leitura e só com as colunas necessárias** (sem senhas de clientes, IPs nem links de origem):
+   ```sql
+   CREATE USER 'jarvis_leitura'@'127.0.0.1' IDENTIFIED BY 'troque-por-uma-senha-forte';
+   GRANT SELECT (id, type, stream_display_name, direct_source) ON xtream_iptvpro.streams TO 'jarvis_leitura'@'127.0.0.1';
+   GRANT SELECT (stream_id, server_id, pid, monitor_pid, stream_status, on_demand, stream_started) ON xtream_iptvpro.streams_sys TO 'jarvis_leitura'@'127.0.0.1';
+   GRANT SELECT (id, server_name, status, last_check_ago) ON xtream_iptvpro.streaming_servers TO 'jarvis_leitura'@'127.0.0.1';
+   GRANT SELECT (user_id, stream_id) ON xtream_iptvpro.user_activity_now TO 'jarvis_leitura'@'127.0.0.1';
+   GRANT SELECT (id, username, exp_date, enabled, admin_enabled, max_connections, is_trial) ON xtream_iptvpro.users TO 'jarvis_leitura'@'127.0.0.1';
+   FLUSH PRIVILEGES;
+   ```
+   (o MySQL do Xtream UI costuma ficar na porta **7999**; confira no seu servidor.)
+2. Na VPS: `cd ~/jarvis/container && ./servidores-configurar.sh` → cadastre o servidor como **produção**, com o banco `xtream_iptvpro`, porta 7999, usuário `jarvis_leitura` (acesso pelo túnel SSH).
+3. No painel: **🧠 Cérebro → 📡 Xtream UI** → escolha o servidor, marque **Vigiar e usar no atendimento**, **💾 Salvar** e **🧪 Conferir agora**. Use **🔍 Simular uma reclamação** para ver o que o robô responderia.
+
 ## Jarvis 1.82: 📤 kit de publicação no YouTube
 
 - No 🎬 Estúdio, na etapa **Título, descrição e thumbnail** (Paulo), apareceu **📤 PUBLICAR NO YOUTUBE**: baixar o vídeo final e a thumbnail, títulos/descrição/tags/comentário fixado com **📋 Copiar**, o que marcar (para crianças; conteúdo alterado ou sintético) e o botão **▶ Abrir o YouTube Studio**.
