@@ -111,6 +111,10 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.81.1: botão do prompt do agente mais visível
+
+- No 🎬 Estúdio YouTube, o botão que abre o prompt de cada agente (era só um ⚙️ ao lado do nome, no topo da conversa) agora se chama **⚙️ Prompt e instruções**.
+
 ## Jarvis 1.81: 🔑 várias contas do Gemini (reserva automática)
 
 - Em **🔑 Chaves** apareceram **Google Gemini · conta 2, 3 e 4 (reserva)**. Cole a chave de cada outra conta Google (gerada em aistudio.google.com/apikey logado nela) e use **Testar**.

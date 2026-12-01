@@ -322,7 +322,7 @@ function clipesUI(p){let box=$("clBox");if(!box){box=document.createElement("div
 function selChat(){const at=$("chProd").value;$("chProd").innerHTML=`<option value="">Conversa geral (sem produção)</option>`+D.producoes.slice(0,15).map(p=>`<option value="${esc(p.id)}">Sobre: ${esc(p.titulo)}</option>`).join("");
   $("chProd").value=selP&&D.producoes.some(p=>p.id===selP)?selP:(at||"")}
 async function chat(rolar){const m=mb(selM);
-  $("chCab").innerHTML=`<div class="av" style="width:40px;height:40px;margin:0;font-size:19px;border-color:${esc(m.cor)};background:${esc(m.cor)}22">${esc(m.emoji)}</div><div style="flex:1"><div class="nm">${esc(m.nome)}</div><div class="cg">${esc(m.cargo)}</div></div><button class="btn peq" id="chEd">⚙️</button>`;
+  $("chCab").innerHTML=`<div class="av" style="width:40px;height:40px;margin:0;font-size:19px;border-color:${esc(m.cor)};background:${esc(m.cor)}22">${esc(m.emoji)}</div><div style="flex:1"><div class="nm">${esc(m.nome)}</div><div class="cg">${esc(m.cargo)}</div></div><button class="btn peq" id="chEd">⚙️ Prompt e instruções</button>`;
   $("chEd").onclick=()=>editar(m);$("chTxt").placeholder=`Escreva para ${m.nome}…`;
   let r;try{r=await (await fetch("/api/youtube/conversa?m="+encodeURIComponent(selM))).json()}catch(x){return}
   const ms=r.mensagens||[];
