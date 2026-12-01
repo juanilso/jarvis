@@ -275,7 +275,8 @@ def _gemini(texto, imagens=None):
         chaves.aplicar()
     except Exception:  # noqa: BLE001
         pass
-    chave = os.environ.get("GEMINI_API_KEY", "")
+    import chaves
+    chave = chaves.gemini_atual()  # conta fixada por chaves.com_gemini (reserva automática)
     if not chave:
         raise RuntimeError("sem chave do Gemini")
     base = os.environ.get("JARVIS_GEMINI_URL", "https://generativelanguage.googleapis.com/v1beta").rstrip("/")
@@ -404,7 +405,7 @@ def fundo_ia(dia, destaque, pasta):
     texto = pedido(destaque or {}, {k: True for k in refs})
     imagens = [refs[k] for k in ("casa", "fora") if k in refs]
     erros = []
-    provedores = [("gemini", lambda t: _gemini(t, imagens)), ("cloudflare", _cloudflare)]
+    provedores = [("gemini", lambda t: __import__("chaves").com_gemini(_gemini, t, imagens)), ("cloudflare", _cloudflare)]
     try:
         import jogos
         quem = jogos.config().get("arte_provedor") or "gemini"

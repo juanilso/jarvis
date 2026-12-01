@@ -111,6 +111,13 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.81: 🔑 várias contas do Gemini (reserva automática)
+
+- Em **🔑 Chaves** apareceram **Google Gemini · conta 2, 3 e 4 (reserva)**. Cole a chave de cada outra conta Google (gerada em aistudio.google.com/apikey logado nela) e use **Testar**.
+- Quando a conta em uso bate o limite (429, cota, créditos), o Jarvis passa sozinho para a próxima e tenta de novo, na hora. A que bateu "descansa": 2 min se o limite é por minuto, até a virada da cota diária do Google (por volta das 5h de Brasília) se é por dia, e 1 h nos outros casos. Depois volta a ser a primeira.
+- Vale para tudo do Gemini que gera mídia: imagem (Nano Banana), arte do banner, vídeo dos jogos e clipes do Estúdio. Um vídeo em andamento termina na mesma conta em que começou, e **editar um clipe** usa a conta que fez o clipe (o Google só deixa assim).
+- Em 🔑 Chaves, a conta no limite mostra "⏸ no limite até…". O aviso de falha só chega quando **todas** as contas batem o limite.
+
 ## Jarvis 1.80: 🤖 camisa 10 automático no banner (ou um modelo no lugar)
 
 - Ao gerar o banner, para cada time do jogo principal **sem foto cadastrada**, o Jarvis sozinho: acha quem veste a 10 (elenco da ESPN) e procura uma foto dele com licença livre (Wikimedia Commons). Só aceita foto cujo arquivo tenha o sobrenome do jogador, para não pegar outra pessoa. A foto achada fica guardada para os próximos dias.

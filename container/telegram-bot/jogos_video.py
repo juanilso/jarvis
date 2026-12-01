@@ -87,7 +87,8 @@ def _omni_antigo(texto, imagem_png=None, pasta_tmp="/tmp", proporcao="9:16"):
         chaves.aplicar()
     except Exception:  # noqa: BLE001
         pass
-    chave = os.environ.get("GEMINI_API_KEY", "")
+    import chaves
+    chave = chaves.gemini_atual()
     if not chave:
         raise RuntimeError("sem chave do Gemini (GEMINI_API_KEY)")
     base = os.environ.get("JARVIS_GEMINI_URL", "https://generativelanguage.googleapis.com/v1beta").rstrip("/")

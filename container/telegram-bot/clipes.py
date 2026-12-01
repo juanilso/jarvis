@@ -99,7 +99,8 @@ def _chave():
         chaves.aplicar()
     except Exception:  # noqa: BLE001
         pass
-    k = os.environ.get("GEMINI_API_KEY", "")
+    import chaves
+    k = chaves.gemini_atual()  # a conta fixada nesta geração (a espera do vídeo fica na mesma conta)
     if not k:
         raise Erro("sem chave do Gemini (cadastre GEMINI_API_KEY em 🔑 Chaves)")
     return k
@@ -180,8 +181,34 @@ def _modelos():
     return [m for m in lista if _indisponivel.get(m, 0) < agora] or lista
 
 
+_conta = threading.local()
+
+
 def gemini(texto, proporcao="16:9", resolucao="720p", primeiro=None, ultimo=None, anterior="", segundos=None,
-           modelo_fixo=""):
+           modelo_fixo="", conta=""):
+    """Devolve (mp4, id_da_interacao, modelo). Usa a 1ª conta do Gemini fora do limite e passa para a próxima se der
+    limite. conta (env, ex. GEMINI_API_KEY_2): editar um clipe só funciona na conta que o fez."""
+    import chaves
+    fixa = os.environ.get(conta, "") if conta else None
+
+    def uma():
+        r = _gemini_uma(texto, proporcao, resolucao, primeiro, ultimo, anterior, segundos, modelo_fixo)
+        _conta.env = chaves.gemini_env(chaves.gemini_atual())
+        return r
+    try:
+        return chaves.com_gemini(uma, chave=fixa)
+    except RuntimeError as e:
+        if isinstance(e, Erro):
+            raise
+        raise Erro(str(e)) from None
+
+
+def ultima_conta():
+    return getattr(_conta, "env", "")
+
+
+def _gemini_uma(texto, proporcao="16:9", resolucao="720p", primeiro=None, ultimo=None, anterior="", segundos=None,
+                modelo_fixo=""):
     """Devolve (mp4, id_da_interacao, modelo). primeiro/ultimo: bytes de imagem; anterior: id para editar/estender."""
     seg = f" Duration: about {int(segundos)} seconds." if segundos else ""
     if primeiro or ultimo:
@@ -242,10 +269,11 @@ def gerar(prompt, saida, formato="horizontal", quadro=None, quadro_final=None, s
     segundos = segundos or c["segundos"]
     prop = "9:16" if formato == "vertical" else "16:9"
     leia = (lambda p: open(p, "rb").read() if p else None)  # noqa: E731
-    anterior, modelo_fixo = "", ""
+    anterior, modelo_fixo, conta = "", "", ""
     if editar_de:
         m = _meta(editar_de)
         modelo_fixo = m.get("modelo", "")
+        conta = m.get("conta") or "GEMINI_API_KEY"  # clipes antigos foram todos na conta principal
         if m.get("motor") != "gemini" or not m.get("interacao"):
             raise Erro("só dá para editar clipe do Gemini feito pelo Estúdio; para os outros, gere de novo")
         anterior, motor = m["interacao"], "gemini"
@@ -260,7 +288,8 @@ def gerar(prompt, saida, formato="horizontal", quadro=None, quadro_final=None, s
             iid = ""
         else:
             mp4, iid, modelo = gemini(prompt, prop, resolucao, leia(quadro), leia(quadro_final), anterior, segundos,
-                                      modelo_fixo)
+                                      modelo_fixo, conta)
+            conta = ultima_conta()
         ferramentas.ok(fid)
     except Exception as e:  # noqa: BLE001
         _tipo, explica = ferramentas.falhou(fid, e)
@@ -269,7 +298,7 @@ def gerar(prompt, saida, formato="horizontal", quadro=None, quadro_final=None, s
     os.makedirs(os.path.dirname(os.path.abspath(saida)), exist_ok=True)
     with open(saida, "wb") as f:
         f.write(mp4)
-    meta = {"prompt": prompt, "motor": motor, "modelo": modelo, "interacao": iid, "formato": formato,
+    meta = {"prompt": prompt, "motor": motor, "modelo": modelo, "interacao": iid, "conta": conta, "formato": formato,
             "resolucao": resolucao, "segundos": segundos, "quando": time.strftime("%Y-%m-%d %H:%M"),
             "quadro": quadro or "", "editado_de": editar_de or "",
             "historico": (_meta(editar_de).get("historico", []) + [_meta(editar_de).get("prompt", "")]) if editar_de else []}

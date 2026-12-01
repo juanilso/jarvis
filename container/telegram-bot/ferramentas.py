@@ -30,10 +30,10 @@ _trava = threading.Lock()
 FERRAMENTAS = {
     "chatgpt_imagem": ("ChatGPT (gpt-image) · imagem e edição, fundo transparente", "imagem",
                        "🧠 Cérebro › 🎨 ChatGPT (chave/gateway, modelo de imagem)"),
-    "gemini_imagem": ("Gemini (Nano Banana) · imagem e edição", "imagem", "🔑 Chaves › GEMINI_API_KEY (e créditos no Google AI Studio)"),
+    "gemini_imagem": ("Gemini (Nano Banana) · imagem e edição", "imagem", "🔑 Chaves › GEMINI_API_KEY (+ contas reserva GEMINI_API_KEY_2…4; créditos no Google AI Studio)"),
     "cloudflare_imagem": ("Cloudflare Workers AI (FLUX) · imagem rápida", "imagem",
                           "🔑 Chaves › CLOUDFLARE_ACCOUNT_ID e CLOUDFLARE_API_TOKEN"),
-    "gemini_video": ("Gemini Omni · vídeo com IA (motor do Flow)", "video", "🔑 Chaves › GEMINI_API_KEY (créditos no AI Studio)"),
+    "gemini_video": ("Gemini Omni · vídeo com IA (motor do Flow)", "video", "🔑 Chaves › GEMINI_API_KEY (+ contas reserva GEMINI_API_KEY_2…4; créditos no AI Studio)"),
     "chatgpt_video": ("ChatGPT · vídeo pelo seu gateway", "video", "🧠 Cérebro › 🎨 ChatGPT (modelo de vídeo)"),
     "animar": ("Animar imagem (ffmpeg, grátis)", "video", "sempre disponível"),
     "elevenlabs": ("ElevenLabs · voz", "voz", "🧠 Cérebro › voz/ElevenLabs (chave e créditos)"),
@@ -177,7 +177,7 @@ def configurada(fid):
         except Exception:  # noqa: BLE001
             return False
     if fid in ("gemini_imagem", "gemini_video"):
-        return bool(os.environ.get("GEMINI_API_KEY"))
+        return any(os.environ.get(e) for e in ("GEMINI_API_KEY", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3", "GEMINI_API_KEY_4"))
     if fid == "cloudflare_imagem":
         return bool(os.environ.get("CLOUDFLARE_ACCOUNT_ID") and os.environ.get("CLOUDFLARE_API_TOKEN"))
     if fid == "elevenlabs":
@@ -207,12 +207,9 @@ TAMANHOS = {"quadrado": ("1024x1024", "1:1"), "retrato": ("1024x1536", "2:3"), "
 
 
 def _gemini_imagem(prompt, formato, refs):
-    try:
-        import chaves
-        chaves.aplicar()
-    except Exception:  # noqa: BLE001
-        pass
-    chave = os.environ.get("GEMINI_API_KEY", "")
+    import chaves
+    chaves.aplicar()
+    chave = chaves.gemini_atual()  # a conta fixada por chaves.com_gemini (reserva automática)
     if not chave:
         raise RuntimeError("sem chave do Gemini (GEMINI_API_KEY)")
     base = os.environ.get("JARVIS_GEMINI_URL", "https://generativelanguage.googleapis.com/v1beta").rstrip("/")
@@ -275,7 +272,7 @@ def imagem(prompt, formato="quadrado", refs=None, transparente=False, so=None):
     de cada uma (o agente deve parar e avisar, não improvisar)."""
     lista = [so] if so else ordem("imagem")
     funcoes = {"chatgpt_imagem": lambda: _chatgpt_imagem(prompt, formato, refs, transparente),
-               "gemini_imagem": lambda: _gemini_imagem(prompt, formato, refs),
+               "gemini_imagem": lambda: __import__("chaves").com_gemini(_gemini_imagem, prompt, formato, refs),
                "cloudflare_imagem": lambda: _cloudflare_imagem(prompt, formato, refs)}
     tentativas = []
     for fid in lista:
