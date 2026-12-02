@@ -1210,6 +1210,98 @@ def _sistema(m, prod="", etapa=""):
     return s
 
 
+# ------------------------------------------------------------------ o que o agente está usando agora
+_ROT_CANVA = {"generate-design": "gerando design", "generate-design-structured": "gerando design",
+              "create-design-from-candidate": "criando o design", "create-design-from-brand-template": "usando modelo da marca",
+              "start-editing-transaction": "editando design", "perform-editing-operations": "editando design",
+              "commit-editing-transaction": "salvando a edição", "edit-design": "editando design",
+              "export-design": "exportando a peça", "upload-asset-from-url": "enviando imagem",
+              "create-upload-url": "enviando imagem", "list-brand-kits": "lendo o kit de marca",
+              "search-designs": "procurando designs", "read-design": "lendo o design", "get-design": "lendo o design",
+              "resize-design": "redimensionando", "remove-background": "tirando o fundo",
+              "generate-image": "gerando imagem", "create-video": "criando vídeo", "separate-image-layers": "separando camadas"}
+
+
+def _ordem_primeira(cat):
+    try:
+        import ferramentas
+        for f in ferramentas.ordem(cat):
+            if ferramentas.configurada(f) and f not in ferramentas.config().get("desligadas", []):
+                return ferramentas.FERRAMENTAS[f][0].split("·")[0].strip()
+    except Exception:  # noqa: BLE001
+        pass
+    return ""
+
+
+def ferramenta_em_uso(nome, ent):
+    """(rótulo curto da ferramenta, o que está fazendo) para mostrar no card do agente, ou None se não vale mostrar."""
+    nome = str(nome or "")
+    ent = ent if isinstance(ent, dict) else {}
+    m = re.match(r"mcp__(.+?)__(.+)$", nome)
+    if m:
+        srv, acao = m.group(1), m.group(2)
+        if "canva" in srv:
+            n = re.search(r"canva[-_](\d+)$", srv)
+            return (f"Canva · conta {n.group(1)}" if n else "Canva"), _ROT_CANVA.get(acao, acao.replace("-", " "))
+        if "picsart" in srv:
+            return "Picsart", acao.replace("-", " ").replace("_", " ")
+        if "playwright" in srv:
+            return "Navegador", "conferindo a página"
+        return srv.replace("plugin_", "").split("_")[-1].title(), acao.replace("-", " ").replace("_", " ")
+    if nome in ("WebSearch", "WebFetch"):
+        return "Web", "pesquisando" if nome == "WebSearch" else "lendo uma página"
+    if nome == "Read" and re.search(r"\.(png|jpe?g|webp|gif)$", str(ent.get("file_path", "")), re.I):
+        return "Visão", "olhando a imagem"
+    if nome != "Bash":
+        return None
+    cmd = " ".join(str(ent.get("command", "")).split())
+    if "jarvis-imagem" in cmd:
+        return (_ordem_primeira("imagem") or "IA de imagem"), ("gerando imagem sem fundo" if "--transparente" in cmd
+                                                                else "editando imagem" if "--ref" in cmd else "gerando imagem")
+    m = re.search(r"jarvis-youtube\s+(\w[\w-]*)", cmd)
+    if m:
+        sub = m.group(1)
+        if sub == "clipe":
+            mm = re.search(r"--motor\s+(\w+)", cmd)
+            motor = {"gemini": "Gemini", "grok": "Grok Imagine", "chatgpt": "ChatGPT"}.get(mm.group(1)) if mm else ""
+            return (motor or _ordem_primeira("video") or "IA de vídeo"), "gerando vídeo"
+        if sub == "narrar":
+            return (_ordem_primeira("voz") or "Voz"), "narrando"
+        return {"quadro": ("HTML", "montando quadro"), "quadros": ("ffmpeg", "tirando quadros do vídeo"),
+                "criticar": ("IA de visão", "criticando a peça"), "fonte": ("Google Fonts", "baixando fonte"),
+                "previa": ("Painel", "mandando prévia"), "pedir": ("Equipe", "falando com um colega"),
+                "falar": ("Equipe", "falando com um colega"), "entregar": ("Painel", "entregando a etapa")
+                }.get(sub, ("Estúdio", sub))
+    if re.search(r"\bjarvis-gpt\b", cmd):
+        return "ChatGPT", "gerando com o ChatGPT"
+    m = re.search(r"jarvis-ajudante.*?--ia\s+(\w+)", cmd)
+    if m or "jarvis-ajudante" in cmd:
+        return (m.group(1).title() if m else "Ajudante"), "consultando"
+    if re.search(r"\bffmpeg\b", cmd):
+        return "ffmpeg", "montando o vídeo"
+    if re.search(r"chromium|playwright", cmd):
+        return "Navegador", "renderizando"
+    if re.search(r"\bcurl\b|\bwget\b", cmd):
+        return "Download", "baixando arquivo"
+    return None
+
+
+def _marcar_uso(job, nome, ent):
+    r = ferramenta_em_uso(nome, ent)
+    if not r:
+        return
+    with _fila_cv:
+        atual = _rodando.get(_chave_job(job))
+        if atual is not None:
+            atual["ferramenta"], atual["fazendo"], atual["fazendo_desde"] = r[0], r[1], time.time()
+            usadas = atual.setdefault("usadas", [])
+            if r[0] not in usadas:
+                usadas.append(r[0])
+    job.setdefault("_usadas", [])
+    if r[0] not in job["_usadas"]:
+        job["_usadas"].append(r[0])
+
+
 def _rodar(job):
     import jarvis_core as core
     m = membro(job["agente"])
@@ -1232,10 +1324,17 @@ def _rodar(job):
             resposta.append(e["texto"])
         elif e.get("tipo") == "erro":
             erros.append(e.get("texto", "erro"))
+        elif e.get("tipo") == "acao" and e.get("ferramenta"):
+            try:
+                _marcar_uso(job, e["ferramenta"], e.get("entrada"))
+            except Exception:  # noqa: BLE001
+                pass
     sessao = f"yt-{m['id']}" + (f"-{prod}" if prod else "")  # cada produção com a sua sessão: dá para rodar juntas
     core.Execucao().rodar(core.Estado(sessao), texto, False, ev, cwd=cwd, projeto=f"yt-{m['id']}",
                           sistema=sistema, orquestrador=False)
     final = "\n\n".join(resposta).strip() or ("⚠ " + "; ".join(erros) if erros else "(sem resposta)")
+    if job.get("_usadas"):
+        final += "\n\n🧰 Usei: " + ", ".join(job["_usadas"])
     anotar(m["id"], "agente", final, job["origem"], prod, etapa)
     return final
 

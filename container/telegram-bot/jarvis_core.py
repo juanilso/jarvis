@@ -365,7 +365,8 @@ class Execucao:
                                            "descricao": ent.get("description", "")})
                         elif c.get("type") == "tool_use":
                             ao_evento({"tipo": "acao", "agente": quem, "emoji": EMOJI.get(quem, "🧠"),
-                                       "texto": descrever_ferramenta(c.get("name", ""), c.get("input") or {})})
+                                       "texto": descrever_ferramenta(c.get("name", ""), c.get("input") or {}),
+                                       "ferramenta": c.get("name", ""), "entrada": c.get("input") or {}})
                         elif c.get("type") == "text" and (c.get("text") or "").strip():
                             t = " ".join(c["text"].split())
                             ao_evento({"tipo": "pensando", "agente": quem, "emoji": EMOJI.get(quem, "🧠"),

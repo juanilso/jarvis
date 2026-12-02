@@ -1248,6 +1248,9 @@ class Handler(BaseHTTPRequestHandler):
                 eq.append({**m, "instrucoes_base": yt.PAPEIS[m["id"]][4] if m["id"] in yt.PAPEIS else "",
                            "aprendizados": yt.aprendizados(m["id"]),
                            "trabalhando": sum(1 for r in sit["rodando"] if r["agente"] == m["id"]),
+                           "fazendo": next(({"ferramenta": r["ferramenta"], "fazendo": r["fazendo"],
+                                             "usadas": r.get("usadas", [])}
+                                            for r in sit["rodando"] if r["agente"] == m["id"] and r.get("fazendo")), None),
                            "na_fila": sum(1 for j in sit["fila"] if j["agente"] == m["id"]),
                            "ultimo": {"t": ultimo.get("t"), "p": ultimo.get("p")}})
             import clipes

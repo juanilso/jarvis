@@ -234,7 +234,9 @@ def situacao(ctx):
                 for r in rod[m["id"]]:
                     p = next((x for x in prods if x["id"] == r["prod"]), None)
                     titulos.append(p["titulo"] if p else "conversa")
-                st[mid] = {"estado": "trabalhando", "texto": "trabalhando: " + ", ".join(titulos)[:120]}
+                uso = next((r for r in rod[m["id"]] if r.get("fazendo")), None)
+                st[mid] = {"estado": "trabalhando", "texto": (f"🧰 {uso['ferramenta']}: {uso['fazendo']} · " if uso else "")
+                           + "trabalhando: " + ", ".join(titulos)[:120]}
                 continue
             minhas_e = [(p, e) for p in prods for e in p["etapas"] if e["dono"] == m["id"]]
             esp = [(p, e) for p, e in minhas_e if e["estado"] == "aguardando"]

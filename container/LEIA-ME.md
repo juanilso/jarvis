@@ -111,6 +111,11 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.89: 🧰 o que cada agente está usando agora
+
+- No 🎬 Estúdio, o card de quem está trabalhando mostra a ferramenta e a ação do momento: "🧰 Canva · gerando design", "Canva · conta 2 · exportando a peça", "Gemini · gerando imagem sem fundo", "Grok Imagine · gerando vídeo", "ElevenLabs · narrando", "ffmpeg · montando o vídeo", "Web · pesquisando"… (passe o dedo/mouse para ver tudo o que já usou na tarefa). A linha de status do topo e a mesa do escritório mostram o mesmo.
+- Ao terminar, a resposta do agente traz "🧰 Usei: Canva, Gemini, ffmpeg".
+
 ## Jarvis 1.88: 🌐 gateway do Claude no painel + erro real do gateway
 
 - **🧠 Cérebro → 🌐 Gateway**: endereço do Claude (pode colar `https://…/v1/messages`, o painel ajusta para a base), chave (x-api-key, Bearer ou os dois), e os modelos padrão forte/médio/rápido escolhidos da lista do próprio gateway (🔄 Modelos do gateway). Salvar pede a senha do painel ou o código do Telegram; trocar o endereço exige colar a chave junto (a antiga nunca vai para o endereço novo); você é avisado no Telegram. **↺ Voltar ao .env.claude** desfaz. Vale para agentes, Estúdio, Reginaldo e robô do WhatsApp a partir da próxima tarefa (o terminal do Claude aberto na VPS continua com o .env.claude).

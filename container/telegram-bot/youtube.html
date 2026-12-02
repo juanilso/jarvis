@@ -106,6 +106,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 .zoom img{max-width:96vw;max-height:94vh}
 .linha{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 details summary{cursor:pointer;color:var(--m);font-size:12.5px}
+.mb .uso{font-size:10.5px;color:#fbbf24;margin-top:3px;line-height:1.25;word-break:break-word}
 </style>
 </head>
 <body>
@@ -240,11 +241,11 @@ function equipe(){const s=D.situacao||{};
   $("equipe").innerHTML=D.equipe.map(m=>`<div class="mb ${m.id===selM?"sel":""} ${m.ativo===false?"off":""}" data-id="${esc(m.id)}">
     <span class="st ${m.trabalhando?"trab":m.na_fila?"fila":""}" title="${m.trabalhando?"trabalhando agora":m.na_fila?"na fila":"livre"}"></span>
     <div class="av" style="border-color:${esc(m.cor)};background:${esc(m.cor)}22">${esc(m.emoji)}</div>
-    <div class="nm">${esc(m.nome)}</div><div class="cg">${esc(m.cargo)}</div></div>`).join("")+`<div class="mb novo" id="mNovo">＋ Contratar alguém</div>`;
+    <div class="nm">${esc(m.nome)}</div><div class="cg">${esc(m.cargo)}</div>${m.trabalhando&&m.fazendo?`<div class="uso" title="${esc("Já usou nesta tarefa: "+(m.fazendo.usadas||[]).join(", "))}">🧰 ${esc(m.fazendo.ferramenta)} · ${esc(m.fazendo.fazendo)}</div>`:""}</div>`).join("")+`<div class="mb novo" id="mNovo">＋ Contratar alguém</div>`;
   $("equipe").querySelectorAll(".mb[data-id]").forEach(el=>el.onclick=()=>{selM=el.dataset.id;localStorage.setItem("yt-m",selM);msgsN=-1;equipe();chat(true);if(innerWidth<1050)$("chat").scrollIntoView({behavior:"smooth"})});
   $("mNovo").onclick=()=>editar(null);
   const rod=s.rodando||[];
-  $("pSit").textContent=rod.length?`${rod.map(r=>mb(r.agente).emoji+" "+mb(r.agente).nome).join(", ")} trabalhando${s.fila.length?` · ${s.fila.length} na fila`:""}`:(s.fila.length?`${s.fila.length} na fila`:"equipe livre");
+  $("pSit").textContent=rod.length?`${rod.map(r=>mb(r.agente).emoji+" "+mb(r.agente).nome+(r.fazendo?` (${r.ferramenta}: ${r.fazendo})`:"")).join(", ")} trabalhando${s.fila.length?` · ${s.fila.length} na fila`:""}`:(s.fila.length?`${s.fila.length} na fila`:"equipe livre");
   if(s.gateway_pausa||s.um_por_vez)$("pSit").textContent=(s.gateway_pausa?`⏸ gateway instável: tento de novo em ${Math.ceil(s.gateway_pausa/60)} min`:`🐢 gateway instável: um agente por vez (${Math.ceil(s.um_por_vez/60)} min)`)+(rod.length?` · ${rod.length} trabalhando`:"")+(s.fila.length?` · ${s.fila.length} na fila`:"");
   $("pSit").className="pill"+(rod.length?" on":"");
   if(document.activeElement!==$("pPar"))$("pPar").value=String(s.paralelos||3)}
@@ -475,7 +476,7 @@ $("zoom").onclick=()=>{$("zoom").style.display="none";$("zoom").querySelector("v
 let assinatura="";
 async function carregar(){let r;try{r=await (await fetch("/api/youtube?canal="+encodeURIComponent(canalMarca()))).json()}catch(x){return}D=r;
   if(document.activeElement!==$("cSel"))canaisUI();
-  const nova=JSON.stringify([r.equipe.map(m=>[m.id,m.nome,m.emoji,m.cor,m.cargo,m.ativo,m.trabalhando,m.na_fila]),r.producoes.map(p=>[p.id,p.atualizado,p.storyboard?JSON.stringify(p.storyboard).length:0,(p.clipes||[]).length,JSON.stringify(p.tarefas_clipe||[])]),JSON.stringify(r.situacao.rodando||[]),r.situacao.fila.length,r.situacao.paralelos]);
+  const nova=JSON.stringify([r.equipe.map(m=>[m.id,m.nome,m.emoji,m.cor,m.cargo,m.ativo,m.trabalhando,m.na_fila,m.fazendo]),r.producoes.map(p=>[p.id,p.atualizado,p.storyboard?JSON.stringify(p.storyboard).length:0,(p.clipes||[]).length,JSON.stringify(p.tarefas_clipe||[])]),JSON.stringify(r.situacao.rodando||[]),r.situacao.fila.length,r.situacao.paralelos]);
   if(!D.equipe.some(m=>m.id===selM))selM="producao";
   if(nova!==assinatura){const foco=document.activeElement&&document.activeElement.id==="eTxt"?$("eTxt").value:null;assinatura=nova;equipe();prods();
     if(foco!==null&&$("eTxt")){$("eTxt").value=foco;$("eTxt").focus()}}
