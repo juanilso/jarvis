@@ -307,6 +307,11 @@ def _lembrar_frase(resposta):
 
 def _chamar_modelo(sistema, msgs, max_tokens=450, temperatura=None, forte=None, tempo=60):
     """Chamada ao modelo do gateway (Anthropic Messages), com a lista de modelos de reserva."""
+    try:
+        import chaves
+        chaves.aplicar()
+    except Exception:  # noqa: BLE001
+        pass
     base = (os.environ.get("ANTHROPIC_BASE_URL") or "https://api.anthropic.com").rstrip("/")
     url = base + ("/messages" if base.endswith("/v1") else "/v1/messages")
     chave = os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN") or ""

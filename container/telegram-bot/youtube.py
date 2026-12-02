@@ -1296,8 +1296,7 @@ def _executar_job(job):
             with _fila_cv:
                 _fila.insert(0, {**job, "tentativa": n})
             if n == 1:
-                _avisar("⚠ O gateway do Claude está devolvendo página da Cloudflare em vez de resposta (bloqueio, limite "
-                        "ou fora do ar). O Estúdio vai tentar de novo sozinho e trabalhar um agente por vez por 20 min.")
+                threading.Thread(target=_avisar_gateway, args=(final,), daemon=True).start()
             return
         if not ERRO_GATEWAY.search(final or ""):
             _cuidado["erros"] = 0
@@ -1306,6 +1305,31 @@ def _executar_job(job):
         with _fila_cv:
             _rodando.pop(_chave_job(job), None)
             _fila_cv.notify_all()
+
+
+def _avisar_gateway(final):
+    """Aviso de erro do gateway COM o erro real: a mensagem crua que o Claude recebeu e um teste direto ao gateway
+    (status, cabeçalhos da Cloudflare, título/começo da página) para você mandar ao fornecedor."""
+    cru = re.sub(r"\s+", " ", final or "").strip()[:700]
+    diag = ""
+    try:
+        import chaves
+        r = chaves.diagnostico_gateway()
+        m_ = r["mensagem"]
+        if m_.get("erro"):
+            diag = f"Teste agora ({r['base']}): erro de conexão: {m_['erro']}"
+        else:
+            cab = m_["cabecalhos"]
+            diag = (f"Teste agora: POST {m_['url']} → HTTP {m_['status']} em {m_['ms']} ms"
+                    + "".join(f"\n{h}: {cab[h]}" for h in ("server", "cf-ray", "cf-mitigated", "content-type", "retry-after")
+                              if cab.get(h))
+                    + (f"\n<title>: {m_['titulo_html']}" if m_["titulo_html"] else "")
+                    + ("\nCorpo: " + re.sub(r"\s+", " ", m_["corpo"])[:400] if not m_["titulo_html"] else ""))
+    except Exception as e:  # noqa: BLE001
+        diag = f"(não consegui testar o gateway: {type(e).__name__})"
+    _avisar("⚠ Erro do gateway do Claude. O Estúdio tenta de novo sozinho e trabalha um agente por vez por 20 min.\n\n"
+            f"ERRO REAL (como o Claude recebeu):\n{cru}\n\n{diag}\n\nRelatório completo para o fornecedor: painel → "
+            "🧠 Cérebro → 🌐 Gateway → 🩺 Testar.")
 
 
 def _depois(job, m, final):

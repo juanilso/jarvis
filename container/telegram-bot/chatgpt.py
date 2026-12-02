@@ -73,6 +73,8 @@ def validar_url(url):
     url = (url or "").strip().rstrip("/")
     if not url:
         return ""
+    # colou o endereço completo do fornecedor (…/v1/chat/completions)? fica só a base (…/v1)
+    url = re.sub(r"/(chat/completions|completions|responses|images/generations|videos(/generations)?)$", "", url, flags=re.I)
     p = urllib.parse.urlparse(url)
     if p.scheme not in ("https", "http") or not p.hostname or p.username or p.password or p.query or p.fragment:
         raise ValueError("endereço inválido (ex.: https://meu-gateway.com/v1)")

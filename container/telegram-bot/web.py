@@ -1140,6 +1140,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"erro": "não encontrado"}, 404)
             with open(it["arquivo"], "rb") as f:
                 return self._bytes(f.read(), "video/mp4" if it["tipo"] == "video" else "image/png", "private, max-age=86400")
+        if url.path == "/api/gateway":  # 🌐 gateway do Claude (endereço, forma da chave, modelos)
+            import chaves
+            g = core.modelos_gateway(urllib.parse.parse_qs(url.query).get("atualizar", [""])[0] == "1")
+            return self._json({"info": chaves.gateway_info(), "modelos": [m["id"] for m in g.get("modelos", [])][:400],
+                               "erro_modelos": g.get("erro", "")})
         if url.path == "/api/reunioes":  # 🤝 reuniões e 📞 linha direta
             import reuniao
             return self._json(reuniao.para_painel())
@@ -1768,6 +1773,27 @@ class Handler(BaseHTTPRequestHandler):
             threading.Thread(target=atendente._seguro, args=(atendente.conversar, texto_at, n, "painel", None),
                              kwargs={"voz": voz_at}, daemon=True).start()
             return self._json({"ok": True})
+        if url.path == "/api/gateway":
+            import chaves
+            acao = str(dados.get("acao") or "")
+            if acao == "testar":
+                r = chaves.diagnostico_gateway(str(dados.get("modelo") or ""))
+                return self._json({"ok": True, "texto": chaves.texto_diagnostico(r), "cru": r})
+            if acao in ("salvar", "voltar"):
+                if not senha_confere(dados.get("senha")):
+                    return self._json({"ok": False, "erro": ERRO_SENHA}, 403)
+                try:
+                    info = chaves.definir_gateway(dados) if acao == "salvar" else chaves.gateway_voltar_env()
+                except ValueError as e:
+                    return self._json({"ok": False, "erro": str(e)}, 400)
+                core._cache_gateway.update(quando=0, dados=None)
+                try:
+                    rotinas.avisar_telegram(f"🌐 Gateway do Claude {'alterado' if acao == 'salvar' else 'voltou ao .env'} "
+                                            f"pelo painel: {info['base']} (chave {info['final'] or '—'})")
+                except Exception:  # noqa: BLE001
+                    pass
+                return self._json({"ok": True, "info": info})
+            return self._json({"ok": False, "erro": "ação desconhecida"}, 400)
         if url.path == "/api/reunioes":
             import reuniao
             try:

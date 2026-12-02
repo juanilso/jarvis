@@ -325,8 +325,16 @@ class Execucao:
             with self._lock:
                 # agentes em primeiro plano: o Claude Code 2.1+ manda subagentes para segundo plano por padrão, aí o
                 # painel via "terminou" logo no início e o orquestrador seguia sozinho
+                try:  # gateway/chaves trocados no painel valem já nesta tarefa
+                    import chaves
+                    chaves.aplicar()
+                except Exception:  # noqa: BLE001
+                    pass
                 env_exec = {**os.environ, "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1", "JARVIS_EXECUCAO": "1",
                             "JARVIS_PROJETO": projeto or ""}
+                for k_vazia in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):  # "" = desligada no painel: não manda
+                    if k_vazia in env_exec and not env_exec[k_vazia]:
+                        env_exec.pop(k_vazia)
                 self.proc = subprocess.Popen(cmd, cwd=cwd or os.path.join(WORKSPACE, projeto), env=env_exec, stdout=subprocess.PIPE,
                                              stderr=subprocess.PIPE, text=True, bufsize=1)
                 self.inicio, self.pedido, self.projeto = time.time(), texto[:80], projeto or "conhecimento"
@@ -590,6 +598,11 @@ def modelos_gateway(forcar=False):
     import urllib.error
     import urllib.parse
     import urllib.request
+    try:
+        import chaves
+        chaves.aplicar()
+    except Exception:  # noqa: BLE001
+        pass
     if not forcar and _cache_gateway["dados"] and time.time() - _cache_gateway["quando"] < 600:
         return _cache_gateway["dados"]
     base = (os.environ.get("ANTHROPIC_BASE_URL") or "https://api.anthropic.com").rstrip("/")
@@ -627,7 +640,11 @@ def modelos_gateway(forcar=False):
             if res["modelos"]:
                 break
         except urllib.error.HTTPError as e:
-            res["erro"] = res["erro"] or f"HTTP {e.code} em {caminho}" + (" (chave recusada)" if e.code in (401, 403) else "")
+            corpo_e = e.read(600).decode("utf-8", "replace")
+            cf = "cloudflare" in (str(e.headers.get("server") or "") + corpo_e).lower() or "<html" in corpo_e.lower()
+            res["erro"] = res["erro"] or f"HTTP {e.code} em {caminho}" + (
+                " (página HTML/Cloudflare no lugar da API: veja 🌐 Gateway → 🩺 Testar)" if cf else
+                " (chave recusada)" if e.code in (401, 403) else "")
         except Exception as e:  # rede, JSON inválido etc.
             res["erro"] = res["erro"] or f"{type(e).__name__}: {e}"[:200]
     if res["modelos"]:

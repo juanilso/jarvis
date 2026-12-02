@@ -207,8 +207,8 @@ textarea{flex:1;resize:none;padding:10px;height:46px;max-height:140px}
 #mpes .nota a{color:var(--c2);word-break:break-all}#mpes .nota .tg{display:inline-block;font:11px var(--mono);border:1px solid var(--ln);border-radius:10px;padding:0 7px;margin-right:4px}
 #mpes .pend{border:1px solid rgba(251,191,36,.45);border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:13px;white-space:pre-wrap}
 .mvF small{grid-column:1/-1;color:var(--m);font-size:12px}.mvF.ok{border-color:rgba(52,211,153,.5)}.mvF.ok small{color:#86efac}
-#mre .caixa,#mxt .caixa,#mfer .caixa{width:min(860px,100%);background:#06111b;border:1px solid var(--ln2);border-radius:12px;padding:18px 22px;position:relative;display:flex;flex-direction:column;gap:10px}
-#mre h2,#mxt h2,#mfer h2{font:500 15px var(--mono);letter-spacing:.2em;color:var(--c2);margin:0}#mre .fechar,#mxt .fechar,#mfer .fechar{position:absolute;right:12px;top:10px}
+#mgw .caixa,#mre .caixa,#mxt .caixa,#mfer .caixa{width:min(860px,100%);background:#06111b;border:1px solid var(--ln2);border-radius:12px;padding:18px 22px;position:relative;display:flex;flex-direction:column;gap:10px}
+#mgw h2,#mre h2,#mxt h2,#mfer h2{font:500 15px var(--mono);letter-spacing:.2em;color:var(--c2);margin:0}#mgw .fechar,#mre .fechar,#mxt .fechar,#mfer .fechar{position:absolute;right:12px;top:10px}
 #mfer .cat{border:1px solid var(--ln);border-radius:10px;padding:10px 12px}#mfer .cat h3{margin:0 0 6px;font-size:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 #mfer .fr{display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px dashed var(--ln);font-size:13px;flex-wrap:wrap}
 #mfer .fr .n{flex:1;min-width:220px}#mfer .fr button{padding:2px 8px;font-size:12px}#mfer .fr small{display:block;color:var(--m)}
@@ -234,8 +234,8 @@ input.oculto{-webkit-text-security:disc}button.pedeCod{align-self:flex-start;pad
 .galGpt img,.galGpt video{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;background:#000;cursor:pointer}
 .galGpt .acoes{display:flex;gap:4px;flex-wrap:wrap}.galGpt .acoes button{padding:2px 6px;font-size:11.5px}
 #mig .post{border:1px solid var(--ln);border-radius:8px;padding:6px 10px;font-size:12.5px;margin-bottom:5px}#mig .post a{color:var(--c2)}
-#mfer,#mxt,#mre,#magt,#mgpt,#mig,#mest,#msrv,#mpes,#mvoz,#chaves,#gestao,#kb,#guia,#cerebro,#filmes{position:fixed;inset:0;background:rgba(2,6,10,.72);display:none;align-items:flex-start;justify-content:center;z-index:20;overflow:auto;padding:30px 12px}
-#mfer.aberto,#mxt.aberto,#mre.aberto,#magt.aberto,#mgpt.aberto,#mig.aberto,#mest.aberto,#msrv.aberto,#mpes.aberto,#mvoz.aberto,#chaves.aberto,#gestao.aberto,#kb.aberto,#guia.aberto,#cerebro.aberto,#filmes.aberto{display:flex}
+#mfer,#mxt,#mre,#mgw,#magt,#mgpt,#mig,#mest,#msrv,#mpes,#mvoz,#chaves,#gestao,#kb,#guia,#cerebro,#filmes{position:fixed;inset:0;background:rgba(2,6,10,.72);display:none;align-items:flex-start;justify-content:center;z-index:20;overflow:auto;padding:30px 12px}
+#mfer.aberto,#mxt.aberto,#mre.aberto,#mgw.aberto,#magt.aberto,#mgpt.aberto,#mig.aberto,#mest.aberto,#msrv.aberto,#mpes.aberto,#mvoz.aberto,#chaves.aberto,#gestao.aberto,#kb.aberto,#guia.aberto,#cerebro.aberto,#filmes.aberto{display:flex}
 #kb .caixa{width:min(980px,100%);background:#06111b;border:1px solid var(--ln2);border-radius:12px;padding:18px;position:relative}
 #kb .caixa>h2,#kb .caixa>h3{font:500 15px var(--mono);letter-spacing:.2em;color:var(--c2);margin:0 0 12px}#kb .caixa>h3{font-size:11px;color:var(--c);margin:14px 0 6px}
 #kb .lin{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#kb input[type=text]{flex:1;min-width:160px;padding:8px 10px;font:inherit;color:var(--t);background:#081420;border:1px solid var(--ln);border-radius:6px}
@@ -630,6 +630,26 @@ main{grid-template-columns:260px minmax(0,1fr) 290px}
   <div class="waDica" id="fmStatus"></div>
   <div id="fmVideos" class="lin"></div>
 </div></div>
+<div id="mgw"><div class="caixa">
+  <button class="fechar" id="gwFechar" title="Fechar">✕</button>
+  <h2>🌐 GATEWAY (CLAUDE E CHATGPT)</h2>
+  <p class="waDica">O endereço e a chave que o Jarvis usa para falar com o Claude (agentes, Estúdio, Reginaldo, robô do WhatsApp). Pode colar a base (<code>https://seu-gateway.com</code>) ou o endereço completo (<code>…/v1/messages</code>): o painel ajusta. Trocar o endereço exige colar a chave junto. Vale a partir da próxima tarefa (o terminal do Claude aberto na VPS continua com o .env.claude).</p>
+  <div class="waDica" id="gwAtual">⏳</div>
+  <label>Endereço do Claude<input id="gwUrl" placeholder="https://claude-ss.ia.br/v1/messages" autocomplete="off"></label>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><label style="flex:1;min-width:200px">Chave (só se for trocar)<input id="gwChave" type="password" autocomplete="new-password" placeholder="cole a chave do gateway"></label>
+    <label>Como mandar a chave<select id="gwModo"><option value="ambos">os dois (x-api-key e Bearer)</option><option value="x-api-key">x-api-key</option><option value="bearer">Authorization: Bearer</option></select></label></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+    <label>Modelo forte (opus)<input id="gwOpus" list="gwMods" style="width:200px"></label>
+    <label>Modelo médio (sonnet)<input id="gwSonnet" list="gwMods" style="width:200px"></label>
+    <label>Modelo rápido (haiku)<input id="gwHaiku" list="gwMods" style="width:200px"></label>
+    <button id="gwListar" title="Pergunta ao gateway quais modelos ele tem">🔄 Modelos do gateway</button><datalist id="gwMods"></datalist></div>
+  <div class="waDica" id="gwModsInfo"></div>
+  <label>Senha do painel ou código do Telegram (para salvar) <button type="button" class="pedeCod" data-alvo="gwSenha">📲 Código no Telegram</button><input id="gwSenha" type="password" autocomplete="off"></label>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="prim" id="gwSalvar">💾 Salvar</button><button id="gwVoltar">↺ Voltar ao .env.claude</button><button id="gwTestar">🩺 Testar (erro cru para o fornecedor)</button><span class="waDica" id="gwMsg"></span></div>
+  <pre id="gwDiag" style="display:none;white-space:pre-wrap;font-size:12px;background:#020a12;border:1px solid var(--ln);border-radius:8px;padding:10px;margin:0;max-height:340px;overflow:auto"></pre>
+  <button id="gwCopiar" style="display:none;align-self:flex-start">📋 Copiar o relatório</button>
+  <p class="waDica" style="margin-top:6px"><b>ChatGPT</b>: o gateway dele fica em <a href="#" id="gwAbrirGpt">🎨 ChatGPT</a> → endereço. Pode colar <code>…/v1/chat/completions</code> que o painel ajusta para a base.</p>
+</div></div>
 <div id="mre"><div class="caixa">
   <button class="fechar" id="mrFechar" title="Fechar">✕</button>
   <h2>🤝 REUNIÕES E 📞 LINHA DIRETA</h2>
@@ -899,6 +919,7 @@ main{grid-template-columns:260px minmax(0,1fr) 290px}
   <a href="/youtube" style="align-self:flex-start"><button type="button">🎬 Estúdio YouTube (equipe com nome, etapas e aprovação)</button></a>
   <button id="btnFer" style="align-self:flex-start">🧰 Ferramentas (qual usar em cada trabalho, estado e erros)</button>
   <button id="btnXt" style="align-self:flex-start">📡 Xtream UI (vigiar canais e conferir reclamações)</button>
+  <button id="btnGw" style="align-self:flex-start">🌐 Gateway do Claude e do ChatGPT (endereço, chave, modelos, teste)</button>
   <button id="btnRe" style="align-self:flex-start">🤝 Reuniões e linha direta (falar com a equipe pelo WhatsApp, por voz)</button>
   <button id="btnAgt" style="align-self:flex-start">🧩 Agentes e prompts (o papel de cada um: Jarvis, Juliana, Reginaldo, ChatGPT)</button>
   <button id="btnGpt" style="align-self:flex-start">🎨 ChatGPT, diretor de arte (imagem e vídeo; chave e gateway)</button>
@@ -2400,6 +2421,27 @@ desenharAgentes();estado();poll();requestAnimationFrame(frame);setInterval(()=>{
     if(!r.ok){$("mrMsg").textContent="⚠ "+r.erro;return}$("mrMsg").textContent="⏳ reunião começou…";setTimeout(carregar,1500)};
   $("btnRe").onclick=()=>{$("cerebro").classList.remove("aberto");$("mre").classList.add("aberto");carregar()};
   $("mrFechar").onclick=()=>$("mre").classList.remove("aberto");
+})();
+
+(()=>{const $=id=>document.getElementById(id);let G={};
+  const post=async(u,b)=>(await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b||{})})).json().catch(()=>({ok:false,erro:"sem conexão"}));
+  function desenhar(){const i=G.info||{};$("gwAtual").innerHTML=`Agora: <b>${esc(i.base||"")}</b> · chave ${esc(i.final||"—")} ${i.modo?"("+esc(i.modo)+")":""} · vem do <b>${esc(i.origem||"")}</b>`;
+    $("gwOpus").value=i.opus||"";$("gwSonnet").value=i.sonnet||"";$("gwHaiku").value=i.haiku||"";
+    $("gwMods").innerHTML=(G.modelos||[]).map(m=>`<option value="${esc(m)}">`).join("");
+    $("gwModsInfo").textContent=(G.modelos||[]).length?`${G.modelos.length} modelos no gateway: escolha nas caixas acima (vazio = o padrão do Claude).`:(G.erro_modelos?"⚠ não consegui listar os modelos: "+G.erro_modelos:"")}
+  async function carregar(f){try{G=await (await fetch("/api/gateway"+(f?"?atualizar=1":""))).json()}catch(e){return}desenhar()}
+  $("gwListar").onclick=async()=>{$("gwModsInfo").textContent="⏳ perguntando ao gateway…";await carregar(true)};
+  $("gwSalvar").onclick=async()=>{const r=await post("/api/gateway",{acao:"salvar",url:$("gwUrl").value.trim(),chave:$("gwChave").value.trim(),modo:$("gwModo").value,
+      opus:$("gwOpus").value.trim(),sonnet:$("gwSonnet").value.trim(),haiku:$("gwHaiku").value.trim(),senha:$("gwSenha").value});
+    $("gwMsg").textContent=r.ok?"✔ salvo: vale a partir da próxima tarefa":"⚠ "+r.erro;if(r.ok){$("gwChave").value="";$("gwSenha").value="";$("gwUrl").value="";carregar(true)}};
+  $("gwVoltar").onclick=async()=>{if(!confirm("Voltar ao endereço e à chave do .env.claude?"))return;const r=await post("/api/gateway",{acao:"voltar",senha:$("gwSenha").value});
+    $("gwMsg").textContent=r.ok?"✔ voltou ao .env.claude":"⚠ "+r.erro;if(r.ok)carregar(true)};
+  $("gwTestar").onclick=async()=>{$("gwMsg").textContent="⏳ testando o gateway (até 1 min)…";const r=await post("/api/gateway",{acao:"testar",modelo:$("gwHaiku").value.trim()});
+    $("gwMsg").textContent=r.ok?"":"⚠ "+r.erro;$("gwDiag").style.display="block";$("gwDiag").textContent=r.texto||"";$("gwCopiar").style.display=r.texto?"":"none"};
+  $("gwCopiar").onclick=async()=>{try{await navigator.clipboard.writeText($("gwDiag").textContent);$("gwCopiar").textContent="✅ Copiado"}catch(e){const t=document.createRange();t.selectNodeContents($("gwDiag"));getSelection().removeAllRanges();getSelection().addRange(t)}};
+  $("btnGw").onclick=()=>{$("cerebro").classList.remove("aberto");$("mgw").classList.add("aberto");carregar(false)};
+  $("gwFechar").onclick=()=>$("mgw").classList.remove("aberto");
+  $("gwAbrirGpt").onclick=e=>{e.preventDefault();$("mgw").classList.remove("aberto");const b=$("btnGpt");if(b)b.click()};
 })();
 </script>
 </body>

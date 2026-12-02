@@ -54,7 +54,7 @@ def _ler():
     try:
         with open(ARQ, encoding="utf-8") as f:
             d = json.load(f)
-        return {k: v for k, v in d.items() if k in CATALOGO and isinstance(v, str)}
+        return {k: v for k, v in d.items() if (k in CATALOGO or k in GATEWAY_ENVS) and isinstance(v, str)}
     except (OSError, ValueError):
         return {}
 
@@ -76,6 +76,159 @@ def aplicar(forcar=False):
             _original.setdefault(k, os.environ.get(k, ""))
             os.environ[k] = v  # "" = desligada pelo painel
         _lido.update(mtime=mt, aplicadas=set(dados))
+
+
+# ------------------------------------------------------------ gateway do Claude pelo painel
+# ANTHROPIC_BASE_URL + chave (x-api-key e/ou Bearer) + os modelos padrão. Vale para tudo que o Jarvis roda por Python
+# (agentes, Estúdio, Reginaldo, robô do WhatsApp) a partir da próxima tarefa. Trocar o endereço exige colar a chave
+# junto (a chave antiga nunca vai para um endereço novo).
+GATEWAY_ENVS = ("ANTHROPIC_BASE_URL", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_DEFAULT_OPUS_MODEL",
+                "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL")
+
+
+def base_gateway(url):
+    """Aceita a base ou o endereço completo (…/v1/messages) e devolve a base que o Claude usa (sem /v1)."""
+    import ipaddress
+    import urllib.parse
+    u = (url or "").strip().rstrip("/")
+    u = re.sub(r"/v1/messages$|/messages$|/v1$", "", u, flags=re.I).rstrip("/")
+    p = urllib.parse.urlparse(u)
+    if p.scheme not in ("https", "http") or not p.hostname or p.username or p.password or p.query or p.fragment:
+        raise ValueError("endereço inválido (ex.: https://meu-gateway.com ou https://meu-gateway.com/v1/messages)")
+    if p.scheme == "http":
+        interno = "." not in p.hostname
+        try:
+            interno = interno or ipaddress.ip_address(p.hostname).is_private
+        except ValueError:
+            pass
+        if not interno:
+            raise ValueError("use https (http só para um gateway dentro da própria VPS)")
+    return u
+
+
+def gateway_info():
+    aplicar()
+    painel = _ler()
+    k = os.environ.get("ANTHROPIC_AUTH_TOKEN") or os.environ.get("ANTHROPIC_API_KEY") or ""
+    modo = ("ambos" if os.environ.get("ANTHROPIC_AUTH_TOKEN") and os.environ.get("ANTHROPIC_API_KEY") else
+            "bearer" if os.environ.get("ANTHROPIC_AUTH_TOKEN") else "x-api-key" if k else "")
+    return {"base": os.environ.get("ANTHROPIC_BASE_URL", "") or "https://api.anthropic.com (direto)",
+            "origem": "painel" if painel.get("ANTHROPIC_BASE_URL") or painel.get("ANTHROPIC_API_KEY") or
+            painel.get("ANTHROPIC_AUTH_TOKEN") else ".env.claude", "final": _final(k), "modo": modo,
+            "opus": os.environ.get("ANTHROPIC_DEFAULT_OPUS_MODEL", ""),
+            "sonnet": os.environ.get("ANTHROPIC_DEFAULT_SONNET_MODEL", ""),
+            "haiku": os.environ.get("ANTHROPIC_DEFAULT_HAIKU_MODEL", "")}
+
+
+def definir_gateway(dados):
+    aplicar()
+    with _trava:
+        d = _ler()
+        atual = os.environ.get("ANTHROPIC_BASE_URL", "")
+        mudou_url = False
+        if str(dados.get("url") or "").strip():
+            nova = base_gateway(dados["url"])
+            mudou_url = nova.rstrip("/") != atual.rstrip("/")
+            d["ANTHROPIC_BASE_URL"] = nova
+        chave = str(dados.get("chave") or "").strip()
+        if mudou_url and not chave:
+            raise ValueError("trocou o endereço: cole a chave junto (a chave antiga não vai para um endereço novo)")
+        if chave:
+            if not re.fullmatch(r"[\x21-\x7e]{8,600}", chave):
+                raise ValueError("formato de chave inesperado (sem espaços ou acentos)")
+            modo = dados.get("modo") if dados.get("modo") in ("x-api-key", "bearer", "ambos") else "ambos"
+            d["ANTHROPIC_API_KEY"] = chave if modo in ("x-api-key", "ambos") else ""  # "" = desliga a do .env
+            d["ANTHROPIC_AUTH_TOKEN"] = chave if modo in ("bearer", "ambos") else ""
+        for campo, env in (("opus", "ANTHROPIC_DEFAULT_OPUS_MODEL"), ("sonnet", "ANTHROPIC_DEFAULT_SONNET_MODEL"),
+                           ("haiku", "ANTHROPIC_DEFAULT_HAIKU_MODEL")):
+            if campo in dados:
+                v = str(dados[campo] or "").strip()
+                if v and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/@-]{1,100}", v):
+                    raise ValueError(f"nome de modelo inválido: {v}")
+                if v:
+                    d[env] = v
+                else:
+                    d.pop(env, None)
+        _gravar(d)
+    aplicar(forcar=True)
+    _registrar("gateway do Claude alterado" + (" (endereço novo)" if mudou_url else ""), "ANTHROPIC_BASE_URL", quem="painel")
+    return gateway_info()
+
+
+def gateway_voltar_env():
+    with _trava:
+        d = {k: v for k, v in _ler().items() if k not in GATEWAY_ENVS}
+        _gravar(d)
+    aplicar(forcar=True)
+    _registrar("gateway do Claude voltou ao .env.claude", "ANTHROPIC_BASE_URL", quem="painel")
+    return gateway_info()
+
+
+def diagnostico_gateway(modelo=""):
+    """Chamada mínima e CRUA ao gateway do Claude (POST /v1/messages) e à lista de modelos, para mandar ao
+    fornecedor: status HTTP, cabeçalhos úteis (server, cf-ray, cf-mitigated…), tempo e o começo do corpo como veio.
+    A chave nunca aparece."""
+    import urllib.error
+    import urllib.request
+    aplicar()
+    base = (os.environ.get("ANTHROPIC_BASE_URL") or "https://api.anthropic.com").rstrip("/")
+    url = base + ("/messages" if base.endswith("/v1") else "/v1/messages")
+    k_api, k_bearer = os.environ.get("ANTHROPIC_API_KEY", ""), os.environ.get("ANTHROPIC_AUTH_TOKEN", "")
+    cab = {"content-type": "application/json", "anthropic-version": "2023-06-01", "accept": "application/json",
+           "user-agent": os.environ.get("JARVIS_USER_AGENT", "Jarvis/1.88 (+https://github.com/juanilso/jarvis)")}
+    if k_api:
+        cab["x-api-key"] = k_api
+    if k_bearer or k_api:
+        cab["authorization"] = "Bearer " + (k_bearer or k_api)
+    modelo = modelo or os.environ.get("ANTHROPIC_DEFAULT_HAIKU_MODEL") or "claude-haiku-5-5"
+    corpo = json.dumps({"model": modelo, "max_tokens": 8, "messages": [{"role": "user", "content": "ping"}]}).encode()
+    uteis = ("server", "cf-ray", "cf-mitigated", "cf-cache-status", "content-type", "date", "retry-after",
+             "request-id", "x-request-id", "x-ratelimit-remaining-requests", "anthropic-ratelimit-requests-remaining",
+             "via", "x-cache")
+
+    def chamar(u, dados=None):
+        t0 = time.time()
+        try:
+            req = urllib.request.Request(u, data=dados, headers=cab, method="POST" if dados else "GET")
+            with urllib.request.urlopen(req, timeout=60) as r:
+                st, hd, corpo_r = r.status, r.headers, r.read(4000)
+        except urllib.error.HTTPError as e:
+            st, hd, corpo_r = e.code, e.headers, e.read(4000)
+        except Exception as e:  # noqa: BLE001
+            return {"url": u, "erro": f"{type(e).__name__}: {str(e)[:300]}", "ms": int((time.time() - t0) * 1000)}
+        txt = corpo_r.decode("utf-8", "replace")
+        tit = re.search(r"<title>(.*?)</title>", txt, re.I | re.S)
+        return {"url": u, "status": st, "ms": int((time.time() - t0) * 1000),
+                "cabecalhos": {h: hd.get(h) for h in uteis if hd.get(h)},
+                "titulo_html": " ".join(tit.group(1).split())[:200] if tit else "",
+                "corpo": txt[:2000]}
+    r = {"quando": time.strftime("%Y-%m-%d %H:%M:%S"), "base": base, "modelo_testado": modelo,
+         "chave": _final(k_bearer or k_api) + (" (x-api-key + Bearer)" if k_api and k_bearer else
+                                               " (Bearer)" if k_bearer else " (x-api-key)" if k_api else " (sem chave!)"),
+         "mensagem": chamar(url, corpo),
+         "modelos": chamar(base + ("/models" if base.endswith("/v1") else "/v1/models"))}
+    for parte in ("mensagem", "modelos"):  # a chave nunca volta, nem se o fornecedor ecoar
+        for kk in (k_api, k_bearer):
+            if kk and len(kk) > 6:
+                r[parte]["corpo"] = r[parte].get("corpo", "").replace(kk, "***")
+    return r
+
+
+def texto_diagnostico(r):
+    linhas = [f"Diagnóstico do gateway — {r['quando']} (horário da VPS)", f"Base: {r['base']}",
+              f"Chave: {r['chave']} · modelo testado: {r['modelo_testado']}"]
+    for nome, parte in (("POST /v1/messages", r["mensagem"]), ("GET /v1/models", r["modelos"])):
+        linhas.append(f"\n== {nome} → {parte['url']}")
+        if parte.get("erro"):
+            linhas.append(f"ERRO DE CONEXÃO: {parte['erro']} ({parte['ms']} ms)")
+            continue
+        linhas.append(f"HTTP {parte['status']} em {parte['ms']} ms")
+        for h, v in parte["cabecalhos"].items():
+            linhas.append(f"{h}: {v}")
+        if parte["titulo_html"]:
+            linhas.append(f"<title>: {parte['titulo_html']}")
+        linhas.append("Corpo (início, como veio):\n" + parte["corpo"][:1500])
+    return "\n".join(linhas)
 
 
 def _final(v):

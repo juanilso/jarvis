@@ -111,6 +111,13 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.88: 🌐 gateway do Claude no painel + erro real do gateway
+
+- **🧠 Cérebro → 🌐 Gateway**: endereço do Claude (pode colar `https://…/v1/messages`, o painel ajusta para a base), chave (x-api-key, Bearer ou os dois), e os modelos padrão forte/médio/rápido escolhidos da lista do próprio gateway (🔄 Modelos do gateway). Salvar pede a senha do painel ou o código do Telegram; trocar o endereço exige colar a chave junto (a antiga nunca vai para o endereço novo); você é avisado no Telegram. **↺ Voltar ao .env.claude** desfaz. Vale para agentes, Estúdio, Reginaldo e robô do WhatsApp a partir da próxima tarefa (o terminal do Claude aberto na VPS continua com o .env.claude).
+- **🩺 Testar**: chamada mínima e crua ao gateway (POST /v1/messages e GET /v1/models) com status HTTP, tempo, cabeçalhos (server, cf-ray, cf-mitigated, retry-after…), título e começo da página como veio; **📋 Copiar** para mandar ao fornecedor. A chave nunca aparece.
+- O aviso do Estúdio quando o gateway falha agora traz o **ERRO REAL** que o Claude recebeu e o resultado desse teste (HTTP, cf-ray, título da página).
+- **ChatGPT**: no 🎨 ChatGPT pode colar `…/v1/chat/completions`; o painel ajusta para a base `…/v1`.
+
 ## Jarvis 1.87: 🔄 contas reserva para Grok, ElevenLabs e Canva
 
 - **🔑 Chaves** ganhou contas reserva: **Grok (xAI) · conta 2, 3 e 4** e **ElevenLabs · conta 2, 3 e 4** (a principal da ElevenLabs continua em 🎙 Voz). Junto com as do Gemini (1.81), funcionam igual: quando a conta em uso bate o limite (cota, créditos, 429), a próxima assume na hora e a que bateu descansa (2 min / até a virada do dia / 1 h). Em 🔑 Chaves aparece "⏸ no limite até…".
