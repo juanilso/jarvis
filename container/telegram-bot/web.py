@@ -1563,8 +1563,8 @@ class Handler(BaseHTTPRequestHandler):
                 caminho = f.name
             try:
                 try:
-                    import atendimento
-                    texto = atendimento._transcrever(caminho)  # whisper → Gemini → ChatGPT
+                    import atendimento as atend_mod
+                    texto = atend_mod._transcrever(caminho)  # whisper → Gemini → ChatGPT
                 except ImportError:
                     texto = core.transcrever(caminho)
             except Exception as e:  # noqa: BLE001
