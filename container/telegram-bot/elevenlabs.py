@@ -106,7 +106,28 @@ def _req(caminho, corpo=None, tempo=60, aceitar="application/json"):
 
 def _falar(caminho, corpo, tempo):
     """Texto → fala na 1ª conta da ElevenLabs que não está no limite (reserva automática: 🔑 Chaves →
-    ElevenLabs · conta 2…4). Conta sem esta voz (voice_not_found) também passa para a próxima."""
+    ElevenLabs · conta 2…4). Conta sem esta voz (voice_not_found) também passa para a próxima.
+    Mesmo texto + mesma voz + mesmas configurações = reaproveita o áudio (não gasta crédito de novo)."""
+    import hashlib
+    pasta = os.path.join(os.path.expanduser(os.environ.get("CLAUDE_CONFIG_DIR", "~/.claude")), "jarvis-cache-voz")
+    arq = os.path.join(pasta, hashlib.sha256((caminho + json.dumps(corpo, sort_keys=True)).encode()).hexdigest()[:32] + ".mp3")
+    if os.path.isfile(arq) and os.path.getsize(arq) > 100:
+        with open(arq, "rb") as f:
+            return f.read()
+    audio = _falar_api(caminho, corpo, tempo)
+    try:
+        os.makedirs(pasta, exist_ok=True)
+        with open(arq, "wb") as f:
+            f.write(audio)
+        velhos = sorted((os.path.join(pasta, x) for x in os.listdir(pasta)), key=os.path.getmtime)
+        for v in velhos[:-800]:
+            os.remove(v)
+    except OSError:
+        pass
+    return audio
+
+
+def _falar_api(caminho, corpo, tempo):
     try:
         import chaves
         return chaves.com_conta("elevenlabs", _req, caminho, corpo, tempo=tempo, aceitar="audio/mpeg",

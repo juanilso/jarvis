@@ -280,7 +280,9 @@ function producao(){const p=D.producoes.find(x=>x.id===selP);$("cProd").style.di
     <div class="vazio">Entrega esperada: ${esc(e.entregar)}</div>
     ${e.desatualizada?`<div class="nota" style="border-color:var(--ou)">⚠ <b>Desatualizada</b>: mudou a etapa “${esc((p.etapas.find(x=>x.id===e.desatualizada.por)||{}).nome||e.desatualizada.por)}” (${esc(e.desatualizada.quando)}). ${esc(e.desatualizada.motivo||"")}
 O Marcos (gerente) já foi avisado e vai readequar; se quiser decidir você: <button class="btn peq" id="eReadq">🔄 Readequar agora</button> <button class="btn peq" id="eOkMud">✔ Não precisa mudar</button></div>`:""}
+    ${e.readequar_pendente?`<div class="nota" style="border-color:var(--ou)">⏸ <b>${esc(e.readequar_pendente.quem)} quer refazer esta etapa, que você já aprovou</b> (${esc(e.readequar_pendente.quando)}):\n${esc(e.readequar_pendente.instrucao)}\n<button class="btn peq ok" id="ePode">✅ Pode refazer</button> <button class="btn peq" id="eManter">✋ Manter como está</button></div>`:""}
     ${e.nota?`<div class="nota">${esc(e.nota)}</div>`:""}
+    <div class="vazio" style="margin:4px 0"><a href="#" id="eVers">🕘 Versões anteriores desta etapa</a></div><div id="eVersL"></div>
     ${arqs?`<div class="arqs">${arqs}</div>`:(e.estado==="pendente"?'<div class="vazio">Ainda não começou. Ela começa sozinha quando a etapa anterior for aprovada, ou clique em ▶ Começar.</div>':"")}
     <textarea id="eTxt" placeholder="${podeApr?"Comentário (opcional ao aprovar; obrigatório para pedir ajuste). Seja específico: ex. “fonte maior no título, fundo mais escuro, legenda embaixo”":"Instrução para "+esc(m.nome)+" (opcional)"}"></textarea>
     <div class="acoes">${podeApr?`<button class="btn ok" id="eApr">✅ Aprovar e seguir</button><button class="btn" id="eAj">✏️ Pedir ajuste</button>`:""}
@@ -298,6 +300,11 @@ O Marcos (gerente) já foi avisado e vai readequar; se quiser decidir você: <bu
   if($("eIni"))$("eIni").onclick=()=>acao("iniciar");
   if($("eReadq"))$("eReadq").onclick=()=>{const t=$("eTxt").value.trim()||prompt("O que readequar nesta etapa por causa da mudança?","Adequar ao novo "+((p.etapas.find(x=>x.id===e.desatualizada.por)||{}).nome||"")); if(t)acao("readequar",{texto:t})};
   if($("eOkMud"))$("eOkMud").onclick=()=>acao("ok_mudanca");
+  if($("ePode"))$("ePode").onclick=()=>acao("readequar_decidir",{pode:true});
+  if($("eManter"))$("eManter").onclick=()=>acao("readequar_decidir",{pode:false});
+  if($("eVers"))$("eVers").onclick=async ev=>{ev.preventDefault();const r=await post("/api/youtube/versoes",{producao:p.id,etapa:e.id});
+    const vs=(r.versoes||[]);$("eVersL").innerHTML=vs.length?vs.map(v=>`<div class="vazio" style="margin:3px 0">${esc(v.id.slice(6,8)+"/"+v.id.slice(4,6)+" "+v.id.slice(9,11)+":"+v.id.slice(11,13))} · ${esc(v.motivo)} · ${v.arquivos.length} arquivo(s) <button class="btn peq" data-v="${esc(v.id)}">↺ Voltar para esta</button></div>`).join(""):'<div class="vazio">Nenhuma versão guardada ainda (ela é guardada antes de cada ajuste).</div>';
+    $("eVersL").querySelectorAll("[data-v]").forEach(b=>b.onclick=async()=>{if(!confirm("Voltar esta etapa para essa versão? A versão de agora também fica guardada."))return;const r2=await post("/api/youtube/restaurar",{producao:p.id,etapa:e.id,versao:b.dataset.v});if(!r2.ok)alert("⚠ "+r2.erro);else{assinatura="";carregar()}})};
   if($("ePromo"))$("ePromo").onclick=async()=>{if(!confirm("Tornar este layout a identidade do canal? Os próximos vídeos partem dele."))return;
     const r=await post("/api/youtube/promover",{producao:p.id});if(!r.ok){alert("⚠ "+r.erro);return}D.marca=r.marca;alert("⭐ Pronto: virou o padrão do canal ("+r.copiados.join(", ")+"). Veja em 🎨 Identidade do canal.")};
   if($("eReab"))$("eReab").onclick=()=>{if(confirm("Reabrir esta etapa? As seguintes continuam como estão."))acao("reabrir")};

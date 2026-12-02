@@ -30,6 +30,8 @@ _trava = threading.Lock()
 FERRAMENTAS = {
     "chatgpt_imagem": ("ChatGPT (gpt-image) · imagem e edição, fundo transparente", "imagem",
                        "🧠 Cérebro › 🎨 ChatGPT (chave/gateway, modelo de imagem)"),
+    "canva_imagem": ("Canva · gerar imagem (conta Pro: não gasta as contas do Gemini)", "imagem",
+                     "🧠 Cérebro › 🔑 Chaves e conexões › Canva"),
     "gemini_imagem": ("Gemini (Nano Banana) · imagem e edição", "imagem", "🔑 Chaves › GEMINI_API_KEY (+ contas reserva GEMINI_API_KEY_2…4; créditos no Google AI Studio)"),
     "cloudflare_imagem": ("Cloudflare Workers AI (FLUX) · imagem rápida", "imagem",
                           "🔑 Chaves › CLOUDFLARE_ACCOUNT_ID e CLOUDFLARE_API_TOKEN"),
@@ -51,7 +53,7 @@ CATEGORIAS = {
     "design": "🧩 Texto na arte, layout e peças",
 }
 PADRAO = {
-    "ordem": {"imagem": ["chatgpt_imagem", "gemini_imagem", "cloudflare_imagem"],
+    "ordem": {"imagem": ["canva_imagem", "chatgpt_imagem", "gemini_imagem", "cloudflare_imagem"],
               "video": ["gemini_video", "grok_video", "chatgpt_video", "animar"],
               "voz": ["elevenlabs", "voz_gratis"], "design": ["canva", "html"]},
     "estrito": {"imagem": True, "video": True, "voz": False, "design": False},
@@ -71,6 +73,14 @@ def config():
     for k, v in PADRAO["ordem"].items():  # ferramenta nova que você ainda não ordenou entra no fim
         ordem[k] = ordem[k] or v
         ordem[k] += [f for f in v if f not in ordem[k]]
+    if c and not c.get("migr_1_92"):  # 1.92: Canva (conta Pro) vira a 1ª opção de imagem também
+        ordem["imagem"] = ["canva_imagem"] + [f for f in ordem["imagem"] if f != "canva_imagem"]
+        try:
+            c.update(ordem=ordem, migr_1_92=True)
+            with open(ARQ, "w", encoding="utf-8") as f:
+                json.dump(c, f, ensure_ascii=False, indent=1)
+        except OSError:
+            pass
     if c and not c.get("migr_1_85"):  # 1.85: Canva vira a 1ª opção de layout; Grok entra logo depois do Gemini
         ordem["design"] = ["canva"] + [f for f in ordem["design"] if f != "canva"]
         if "grok_video" in ordem["video"] and "gemini_video" in ordem["video"]:
@@ -101,6 +111,7 @@ def salvar(novo):
         c["notas"] = str(novo["notas"] or "")[:4000]
     os.makedirs(CONFIG_DIR, exist_ok=True)
     c["migr_1_85"] = True
+    c["migr_1_92"] = True
     with open(ARQ, "w", encoding="utf-8") as f:
         json.dump(c, f, ensure_ascii=False, indent=1)
     return c
@@ -205,7 +216,7 @@ def configurada(fid):
             return False
     if fid == "grok_video":
         return any(os.environ.get(e) for e in ("XAI_API_KEY", "XAI_API_KEY_2", "XAI_API_KEY_3", "XAI_API_KEY_4"))
-    if fid == "canva":
+    if fid in ("canva", "canva_imagem"):
         return _canva_conectado()
     return True
 
@@ -310,9 +321,34 @@ def _chatgpt_imagem(prompt, formato, refs, transparente=False):
     return chatgpt.imagem_bytes(prompt, formato, refs or None)
 
 
-def imagem(prompt, formato="quadrado", refs=None, transparente=False, so=None):
+def imagem(prompt, formato="quadrado", refs=None, transparente=False, so=None, reaproveitar=False):
     """Gera imagem seguindo a SUA ordem. Devolve (png, de, tentativas). Se todas falharem: RuntimeError com o motivo
     de cada uma (o agente deve parar e avisar, não improvisar)."""
+    if not reaproveitar:
+        return _imagem_gerar(prompt, formato, refs, transparente, so)
+    import hashlib
+    chave_cache = hashlib.sha256(json.dumps([prompt, formato, transparente, so,
+                                             [hashlib.sha256(r).hexdigest() if isinstance(r, bytes) else str(r)
+                                              for r in (refs or [])]]).encode()).hexdigest()[:32]
+    cache = os.path.join(CONFIG_DIR, "jarvis-cache-imagens", chave_cache + ".png")
+    if os.path.isfile(cache) and time.time() - os.path.getmtime(cache) < 14 * 86400:
+        with open(cache, "rb") as f:  # mesmo pedido de novo: reaproveita (não gasta crédito)
+            return f.read(), "reaproveitada (mesmo pedido já gerado)", []
+    png, de, tent = _imagem_gerar(prompt, formato, refs, transparente, so)
+    try:
+        os.makedirs(os.path.dirname(cache), exist_ok=True)
+        with open(cache, "wb") as f:
+            f.write(png)
+        velhas = sorted((os.path.join(os.path.dirname(cache), x) for x in os.listdir(os.path.dirname(cache))),
+                        key=os.path.getmtime)
+        for v in velhas[:-300]:
+            os.remove(v)
+    except OSError:
+        pass
+    return png, de, tent
+
+
+def _imagem_gerar(prompt, formato, refs, transparente, so):
     lista = [so] if so else ordem("imagem")
     funcoes = {"chatgpt_imagem": lambda: _chatgpt_imagem(prompt, formato, refs, transparente),
                "gemini_imagem": lambda: __import__("chaves").com_gemini(_gemini_imagem, prompt, formato, refs),
@@ -358,7 +394,7 @@ def testar(fid):
                 raise RuntimeError(r.get("texto") or "chave recusada")
             ok(fid)
             return {"ok": True, "texto": "✅ chave do xAI aceita (o vídeo é cobrado por segundo; não gerei para não gastar)"}
-        if fid == "canva":
+        if fid in ("canva", "canva_imagem"):
             _canva["t"] = 0
             if not _canva_conectado():
                 raise RuntimeError("Canva não conectado no Jarvis")
@@ -400,8 +436,18 @@ def regra():
                      if s["estado"] == "erro" else "✅" if s["estado"] == "ok" else "(disponível)")
             itens.append(f"{s['nome']} {marca}")
         linhas.append(f"- {titulo}: " + " → ".join(itens) + (" · ESTRITO" if c["estrito"].get(cat) else ""))
+    if c["ordem"]["imagem"] and c["ordem"]["imagem"][0] == "canva_imagem" and "canva_imagem" not in c.get("desligadas", []):
+        linhas.append("- Imagem/ilustração/fundo: PRIMEIRO o generate-image do CANVA (ferramenta MCP do Canva; conta Pro do "
+                      "dono, não gasta as contas gratuitas do Gemini); exporte em PNG para a pasta da entrega. Só se o "
+                      "Canva não servir (ex.: precisa de fundo transparente ou edição a partir de uma referência), use "
+                      "`jarvis-imagem` (abaixo).")
+        linhas.append("- As ferramentas do Canva podem estar “adiadas” na sua lista: procure-as pela busca de ferramentas "
+                      "(ex.: ToolSearch com \"canva\") antes de concluir que não tem Canva. Não tem mesmo? Diga ao dono, "
+                      "em vez de trocar por HTML em silêncio.")
+        linhas.append("- Layout e peças: no CANVA. HTML só para a camada de TEXTO VARIÁVEL por cima dos PNGs exportados "
+                      "do Canva (legenda, número, nome) — nunca para redesenhar fundo, moldura ou peça.")
     linhas.append(
-        "- Imagem SEMPRE com `jarvis-imagem \"descrição em inglês, detalhada\" --saida arq.png [--formato "
+        "- Imagem fora do Canva SEMPRE com `jarvis-imagem \"descrição em inglês, detalhada\" --saida arq.png [--formato "
         "quadrado|retrato|vertical|horizontal] [--ref img.png] [--transparente]` (segue a ordem acima, registra e avisa o "
         "dono se falhar). Mascote/personagem/ilustração = ferramenta de IA, nunca desenho feito em código "
         "(Pillow/SVG/HTML).\n"

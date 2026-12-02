@@ -663,7 +663,15 @@ class Handler(BaseHTTPRequestHandler):
                 yt.reabrir(pid, eid)
                 return self._json({"ok": True})
             if acao == "readequar":
-                yt.readequar(pid, eid, str(dados.get("texto") or "")[:3000], "dono")
+                yt.readequar(pid, eid, str(dados.get("texto") or "")[:3000], "dono", confirmado=True)
+                return self._json({"ok": True})
+            if acao == "readequar_decidir":
+                yt.readequar_decidir(pid, eid, bool(dados.get("pode")))
+                return self._json({"ok": True})
+            if acao == "versoes":
+                return self._json({"ok": True, "versoes": yt.versoes(pid, eid)})
+            if acao == "restaurar":
+                yt.restaurar_versao(pid, eid, str(dados.get("versao") or ""))
                 return self._json({"ok": True})
             if acao == "ok_mudanca":
                 yt.ok_mudanca(pid, eid, "dono")

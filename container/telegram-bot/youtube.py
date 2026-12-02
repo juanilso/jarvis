@@ -71,7 +71,14 @@ _pedidos_agentes = {}  # produção → [instantes] (freio para agentes não fic
 LIMITES = """LIMITES DO CANAL (não negocie): nada de cortes de transmissão de jogos ou de filmes/séries, nem reupload de
 trailers (só link oficial); nada de pessoas reais geradas por IA (jogadores, artistas), escudos/logos oficiais ou
 personagens com direitos autorais; imagens oficiais de filmes só do TMDB, com a atribuição; não invente números
-(placar, audiência, preço) nem depoimentos."""
+(placar, audiência, preço) nem depoimentos.
+O QUE FOI APROVADO É LEI: layout, peças e artes aprovados pelo dono não são redesenhados nem "voltam" ao visual antigo
+por ninguém. Peça feita no CANVA continua no Canva: para mudar, edite A MESMA peça no Canva (link no layout.md/artes.md);
+nunca recrie em HTML o que foi desenhado no Canva. AJUSTE é pontual: mude só o que foi pedido e mantenha todo o resto
+exatamente igual (os arquivos atuais são a base); se o pedido exigir mexer em mais coisa, pergunte antes.
+ECONOMIA: cada geração de imagem, vídeo e voz gasta crédito do dono. Não gere de novo o que já existe e foi aprovado;
+reaproveite arquivos; teste com prévia curta antes de gerar tudo; imagens e ilustrações: prefira o generate-image do
+Canva (conta Pro do dono) antes de `jarvis-imagem`."""
 
 FERRAMENTAS = """ARQUIVOS DO DONO: o que ele manda pelo painel (efeitos sonoros, trilha, voz gravada, imagens, fontes, pacotes
 .zip já abertos) fica em recebidos/ da produção (ou <KB>/youtube/recebidos/). Use os arquivos dele em vez de inventar
@@ -188,9 +195,14 @@ Entregue:
    20% de baixo nem na lateral direita), grade, paleta (hex, contraste AA), fontes e tamanhos (título ≥ 80 px e texto
    ≥ 52 px em 1080p; no máximo 2 famílias), legenda (posição, caixa, destaque da palavra), lower thirds,
    transições, ritmo visual (troca a cada 3–6 s), movimento, música/efeitos, e os links do Canva.
-2. layout/modelo.html com as cenas-tipo (abertura, texto, dado/lista, legenda, encerramento) para o Diego montar
-   igual ao aprovado (recrie em HTML o que foi desenhado no Canva quando a cena tiver texto variável).
+2. Para cada cena-tipo (abertura, texto, dado/lista, legenda, encerramento), exporte do Canva: o FUNDO/moldura sem o
+   texto variável (layout/cena-<tipo>-fundo.png, transparente quando for sobreposição) e um exemplo com texto
+   (layout/cena-<tipo>-exemplo.png). No layout.md, anote fonte, tamanho, cor, posição (x, y em px) e caixa de cada texto
+   variável, para o Diego só SOBREPOR o texto em cima do PNG do Canva. layout/modelo.html, se existir, é só a camada de
+   texto transparente por cima desses PNGs — nunca redesenha o fundo nem as peças.
 3. layout/quadro-1.png … quadro-5.png com textos REAIS do roteiro.
+Antes de qualquer coisa, leia o layout.md e o artes.md atuais: se já existe layout aprovado (feito no Canva), você
+EDITA no Canva o que o dono pediu e mantém o resto; não começa do zero.
 Princípios: um foco por quadro, hierarquia clara (o olho sabe onde ir em 1 s), contraste para celular, consistência
 com a identidade do canal. Peça à Larissa a execução de peças e à Beatriz a leitura da thumbnail/abertura.
 Se o dono não gostar, faça 2 ou 3 DIREÇÕES diferentes (A/B/C) em vez de pequenos ajustes; mostre com `previa`.
@@ -238,8 +250,10 @@ Ritmo e atenção:
   sonoros sutis nas trocas e revelações.
 - Corte silêncios > 0,4 s e respirações longas; J/L cuts para fluidez; legendas sincronizadas com destaque da palavra.
 - Trilha com ducking sob a voz; sobe nas transições. CTA só depois do pagamento.
-Método: renderize as cenas do modelo HTML em PNG (`jarvis-youtube quadro`) ou use as peças exportadas do Canva pela
-Larissa/Bruno (artes/artes.md diz onde entra cada uma; não redesenhe), anime com ffmpeg, sincronize com narracao.mp3.
+Método: a BASE visual são os PNGs exportados do Canva pelo Bruno/Larissa (layout/cena-*-fundo.png, artes/; artes.md e
+layout.md dizem onde entra cada um). Você só SOBREPÕE o texto variável com a fonte/tamanho/cor/posição anotados (ffmpeg
+drawtext ou o modelo.html de texto transparente com `jarvis-youtube quadro`), anima com ffmpeg e sincroniza com
+narracao.mp3. Nunca redesenhe fundo, moldura ou peça em HTML; se faltar uma peça, peça à Larissa (no Canva).
 - Cenas com "clipe" no storyboard: `jarvis-youtube clipe` com o quadro da cena como --quadro e o texto por cima (PNG
   com transparência, overlay no ffmpeg).
 - Etapa "prova": 10 a 15 s (abertura + 1 cena com legenda) em prova/prova.mp4 + 3 quadros (`jarvis-youtube quadros`);
@@ -866,10 +880,93 @@ def aprovar(pid, eid, comentario="", seguir=True):
     return novas[0] if novas else etapa_atual(producao(pid))
 
 
+# ------------------------------------------------------------------ versões da etapa (antes de cada ajuste)
+def _versionar(pid, eid, motivo):
+    """Guarda os arquivos atuais da etapa em .versoes/<etapa>/<data>/ (até 12 versões): dá para voltar se o ajuste
+    estragar o que estava bom."""
+    import shutil
+    p = producao(pid)
+    e = _etapa(p, eid)
+    if not e["arquivos"]:
+        return ""
+    pasta = _caminho(pid)
+    base = vid = time.strftime("%Y%m%d-%H%M%S")
+    n = 1
+    while os.path.exists(os.path.join(pasta, ".versoes", eid, vid)):
+        n += 1
+        vid = f"{base}-{n}"
+    destino = os.path.join(pasta, ".versoes", eid, vid)
+    for rel in e["arquivos"]:
+        orig = os.path.join(pasta, rel)
+        if os.path.isfile(orig):
+            os.makedirs(os.path.dirname(os.path.join(destino, rel)), exist_ok=True)
+            shutil.copy2(orig, os.path.join(destino, rel))
+    for extra in ("layout.md", "artes/artes.md", "artes.md", "storyboard.json", "roteiro.md"):
+        orig = os.path.join(pasta, extra)
+        if os.path.isfile(orig) and extra not in e["arquivos"]:
+            os.makedirs(os.path.dirname(os.path.join(destino, extra)), exist_ok=True)
+            shutil.copy2(orig, os.path.join(destino, extra))
+    _gravar_json(os.path.join(destino, "versao.json"), {"arquivos": e["arquivos"], "nota": e.get("nota", ""),
+                                                         "estado": e["estado"], "motivo": motivo[:300], "quando": vid})
+    todas = sorted(os.listdir(os.path.join(pasta, ".versoes", eid)))
+    for velha in todas[:-12]:
+        shutil.rmtree(os.path.join(pasta, ".versoes", eid, velha), ignore_errors=True)
+    return vid
+
+
+def versoes(pid, eid):
+    pasta = os.path.join(_caminho(pid), ".versoes", eid)
+    out = []
+    for vid in sorted(os.listdir(pasta) if os.path.isdir(pasta) else [], reverse=True):
+        meta = _ler_json(os.path.join(pasta, vid, "versao.json"), {})
+        out.append({"id": vid, "motivo": meta.get("motivo", ""), "estado": meta.get("estado", ""),
+                    "arquivos": meta.get("arquivos", [])})
+    return out
+
+
+def restaurar_versao(pid, eid, vid):
+    """Volta a etapa para uma versão guardada (os arquivos de agora viram mais uma versão, por segurança)."""
+    import shutil
+    if not re.fullmatch(r"\d{8}-\d{6}(-\d{1,3})?", vid or ""):
+        raise Erro("versão inválida")
+    pasta = _caminho(pid)
+    origem = os.path.join(pasta, ".versoes", eid, vid)
+    meta = _ler_json(os.path.join(origem, "versao.json"), None)
+    if not meta:
+        raise Erro("versão não encontrada")
+    _versionar(pid, eid, f"antes de voltar para a versão {vid}")
+    for raiz, _d, nomes in os.walk(origem):
+        for n in nomes:
+            if n == "versao.json":
+                continue
+            src = os.path.join(raiz, n)
+            rel = os.path.relpath(src, origem)
+            os.makedirs(os.path.dirname(os.path.join(pasta, rel)), exist_ok=True)
+            shutil.copy2(src, os.path.join(pasta, rel))
+    with _trava:
+        p = producao(pid)
+        e = _etapa(p, eid)
+        e.update(arquivos=meta["arquivos"], nota=meta.get("nota", ""), estado="aguardando")
+        _hist(e, f"↺ voltou para a versão de {vid[6:8]}/{vid[4:6]} {vid[9:11]}:{vid[11:13]} (pedido do dono)")
+        _salvar_producao(p)
+    return True
+
+
+AJUSTE_PONTUAL = ("É um AJUSTE PONTUAL: mude SOMENTE o que o dono pediu. Todo o resto — layout, cores, fontes, textos, "
+                  "posições, cenas e arquivos que ele não citou — fica EXATAMENTE como está (os arquivos atuais são a "
+                  "base; a versão anterior foi guardada). Não recrie do zero, não troque de ferramenta: peça feita no "
+                  "Canva se edita no Canva, na mesma peça (link no layout.md/artes.md). Não gere de novo imagem, vídeo "
+                  "ou voz que não mudou. Se o pedido exigir mexer em mais coisa, pergunte antes ao dono.")
+
+
 def ajustar(pid, eid, comentario, origem="painel"):
     comentario = (comentario or "").strip()
     if not comentario:
         raise Erro("diga o que ajustar (quanto mais específico, melhor)")
+    try:
+        _versionar(pid, eid, f"antes do ajuste: {comentario}")
+    except Exception as x:  # noqa: BLE001
+        print("versão da etapa:", x, flush=True)
     with _trava:
         p = producao(pid)
         e = _etapa(p, eid)
@@ -877,9 +974,9 @@ def ajustar(pid, eid, comentario, origem="painel"):
         _hist(e, f"✏️ {comentario}")
         _salvar_producao(p)
     aprender(e["dono"], f"[{e['nome']}] {comentario}", p["titulo"][:40])
-    enfileirar(e["dono"], f"O dono pediu AJUSTE na etapa “{e['nome']}”: {comentario}\nRefaça o que for preciso e "
-                          "entregue de novo. Isso foi guardado nos seus APRENDIZADOS: vale para os próximos vídeos "
-                          "também.", pid, eid, origem)
+    enfileirar(e["dono"], f"O dono pediu AJUSTE na etapa “{e['nome']}”: {comentario}\n{AJUSTE_PONTUAL}\nEntregue de novo "
+                          "dizendo exatamente o que mudou. Isso foi guardado nos seus APRENDIZADOS: vale para os "
+                          "próximos vídeos também.", pid, eid, origem)
 
 
 def dependentes(eid):
@@ -922,13 +1019,34 @@ def propagar(pid, eid, motivo, quem=""):
     return afetadas
 
 
-def readequar(pid, eid, instrucao, quem="Marcos"):
+def readequar(pid, eid, instrucao, quem="Marcos", confirmado=False):
+    """Refazer uma etapa por causa de mudança em outra. Etapa JÁ APROVADA pelo dono só é refeita com o ok dele:
+    o Marcos propõe, o dono confirma no Estúdio (ou mantém como está)."""
     instrucao = (instrucao or "").strip()
     if not instrucao:
         raise Erro("diga o que readequar")
     with _trava:
         p = producao(pid)
         e = _etapa(p, eid)
+        if e["estado"] == "aprovado" and not confirmado:
+            e["readequar_pendente"] = {"instrucao": instrucao[:1500], "quem": quem, "quando": time.strftime("%Y-%m-%d %H:%M")}
+            _hist(e, f"⏸ {quem} sugere readequar (etapa aprovada: espera o seu ok): {instrucao[:200]}")
+            _salvar_producao(p)
+            pendente = True
+        else:
+            pendente = False
+    if pendente:
+        _avisar(f"⏸ {quem} quer refazer “{e['nome']}” de “{p['titulo']}”, que você já tinha APROVADO:\n{instrucao[:500]}\n"
+                "No Estúdio, nessa etapa: ✅ Pode refazer ou ✋ Manter como está.")
+        return "pendente"
+    try:
+        _versionar(pid, eid, f"antes de readequar: {instrucao}")
+    except Exception as x:  # noqa: BLE001
+        print("versão da etapa:", x, flush=True)
+    with _trava:
+        p = producao(pid)
+        e = _etapa(p, eid)
+        e.pop("readequar_pendente", None)
         motivo = (e.get("desatualizada") or {}).get("motivo", "")
         e.pop("desatualizada", None)
         e["estado"] = "trabalhando"
@@ -936,8 +1054,26 @@ def readequar(pid, eid, instrucao, quem="Marcos"):
         _salvar_producao(p)
     enfileirar(e["dono"], f"READEQUAR a etapa “{e['nome']}” por causa de uma mudança em outra etapa"
                           + (f" ({motivo})" if motivo else "") + f". Pedido do {quem}: {instrucao}\nLeia de novo os "
-                          "arquivos atualizados das etapas anteriores, refaça o que for preciso e entregue de novo.",
+                          f"arquivos atualizados das etapas anteriores e adeque SÓ o que a mudança afeta.\n{AJUSTE_PONTUAL}",
                pid, eid, "gerente")
+
+
+def readequar_decidir(pid, eid, pode):
+    """O dono decide a sugestão do Marcos para uma etapa aprovada."""
+    with _trava:
+        p = producao(pid)
+        e = _etapa(p, eid)
+        pend = e.get("readequar_pendente")
+        if not pend:
+            raise Erro("não há sugestão de readequar nesta etapa")
+        if not pode:
+            e.pop("readequar_pendente", None)
+            e.pop("desatualizada", None)
+            _hist(e, "✋ o dono manteve como está (não refazer)")
+            _salvar_producao(p)
+            return False
+    readequar(pid, eid, pend["instrucao"], pend.get("quem", "Marcos"), confirmado=True)
+    return True
 
 
 def ok_mudanca(pid, eid, quem="Marcos"):

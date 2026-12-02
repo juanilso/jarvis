@@ -749,7 +749,8 @@ def _imagem(dados):
         if so and so not in ferramentas.FERRAMENTAS:
             return 400, {"ok": False, "erro": f"ferramenta desconhecida: {so}"}
         png, de, tentativas = ferramentas.imagem(str(dados.get("texto") or "")[:30000], str(dados.get("formato") or "quadrado"),
-                                                 refs, bool(dados.get("transparente")), so)
+                                                 refs, bool(dados.get("transparente")), so,
+                                                 reaproveitar=not dados.get("nova"))
     except ValueError as e:
         return 400, {"ok": False, "erro": str(e)}
     except RuntimeError as e:

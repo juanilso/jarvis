@@ -111,6 +111,21 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.92 — Estúdio: Canva de verdade, ajuste pontual, sem desfazer o aprovado e sem gastar à toa
+
+- **Por que voltava para HTML:** o prompt do Bruno mandava “recriar em HTML o que foi desenhado no Canva” e o Diego
+  renderizava esse HTML. Agora o Bruno exporta do Canva o fundo/moldura de cada cena (sem o texto) e anota fonte,
+  tamanho, cor e posição; o Diego monta em cima desses PNGs e só sobrepõe o texto. HTML só para a camada de texto.
+- **Regra para todos:** o que foi aprovado é lei; peça do Canva se edita no Canva, na mesma peça; nunca recriar em HTML.
+- **Imagem: Canva primeiro.** Nova ferramenta “Canva · gerar imagem” (conta Pro) na frente de ChatGPT/Gemini
+  (migração automática). As ferramentas do Canva adiadas devem ser procuradas antes de desistir.
+- **Ajuste pontual:** pedir ajuste muda só o que foi pedido; o resto fica igual. Antes de cada ajuste a etapa é
+  guardada em versão — no Estúdio, “🕘 Versões anteriores” → “↺ Voltar para esta”.
+- **Sem cascata automática:** se o Marcos quiser refazer uma etapa que você JÁ aprovou, ela fica em espera com
+  “✅ Pode refazer” / “✋ Manter como está” (aviso no Telegram).
+- **Economia:** a mesma fala com a mesma voz na ElevenLabs reaproveita o mp3; o mesmo pedido de imagem
+  (`jarvis-imagem`) reaproveita o PNG por 14 dias (`--nova` força gerar de novo).
+
 ## Jarvis 1.91.4: teste com login real e 🧪 abrir endereço pela VPS
 
 - **🔌 Testar conexão** aceita um **login real**. Se o real funciona e o inexistente dá 404, o Jarvis entende que este painel responde 404 (página do nginx) quando o login não existe e passa a tratar assim (antes parecia "endereço não existe", porque o teste usava um login inventado).
