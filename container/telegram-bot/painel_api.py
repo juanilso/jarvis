@@ -25,7 +25,8 @@ PADRAO = {"url": os.environ.get("PAINEL_API_URL", "https://pg.tvdc.site/api.php"
           "url_renovar": os.environ.get("PAINEL_URL_RENOVAR", "").strip(),
           "ipv4": os.environ.get("PAINEL_IPV4", "auto"),  # auto | sim | nao
           "user_agent": os.environ.get("PAINEL_USER_AGENT", ""),  # vazio = a identificação do Jarvis
-          "ip_servidor": os.environ.get("PAINEL_IP_SERVIDOR", ""),  # vazio = pelo DNS (Cloudflare); IP = direto no servidor  # vazio = mesmo domínio + /api_renew.php
+          "ip_servidor": os.environ.get("PAINEL_IP_SERVIDOR", ""),  # vazio = pelo DNS (Cloudflare); IP = direto no servidor
+          "nao_achado_404": False,  # a API responde 404 (página do nginx) quando o login não existe: descoberto no teste  # vazio = mesmo domínio + /api_renew.php
           "teste_horas": os.environ.get("PAINEL_TESTE_HORAS", "4"),
           "testes_dia": os.environ.get("PAINEL_TESTES_DIA", "20"),
           "planos": os.environ.get("PAINEL_PLANOS", "25=1,30=1"),
@@ -276,6 +277,8 @@ def _chamar(acao, _url=None, _post=None, **params):
     except urllib.error.HTTPError as e:
         corpo = e.read().decode('utf-8', 'replace')
         if e.code == 404 and "<html" in corpo.lower():
+            if acao == "check_validity" and c.get("nao_achado_404"):  # este painel responde 404 para login inexistente
+                raise ErroPainel("login não encontrado (o painel respondeu 404)", nao_encontrado=True) from None
             raise ErroPainel(_limpar(f"HTTP 404: o endereço da API não existe ({base}). Confira em WhatsApp → "
                                      "Configurar atendimento → Endereço da API (ex.: https://dominio/api.php)")) from None
         raise ErroPainel(_limpar(f"HTTP {e.code}: {' '.join(corpo.split())[:200]}")) from None
@@ -397,10 +400,44 @@ def renovar(login, meses=1, referencia="", dias=None, conexoes=None):
     return novo
 
 
-def testar():
-    """Confere se a API responde e se o token é aceito, sem criar nada (consulta um login que não existe)."""
+def _gravar_cfg(novo):
+    try:
+        salvo = json.load(open(CONFIG, encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        salvo = {}
+    salvo.update(novo)
+    os.makedirs(os.path.dirname(CONFIG), exist_ok=True)
+    fd = os.open(CONFIG + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(salvo, f, ensure_ascii=False, indent=1)
+    os.replace(CONFIG + ".tmp", CONFIG)
+
+
+def testar(login_real=""):
+    """Confere se a API responde e se o token é aceito, sem criar nada. Com um login REAL, descobre também se o
+    painel responde 404 (página do nginx) para login inexistente: aí 404 passa a significar "não encontrado"."""
     if not configurado():
         return {"ok": False, "msg": "falta o endereço ou o token"}
+    login_real = str(login_real or "").strip()
+    if login_real:
+        try:
+            info = _consultar_um(login_real)
+        except ErroPainel as e:
+            try:
+                det = "\n".join(diagnostico_conexao())
+            except Exception as x:  # noqa: BLE001
+                det = f"(diagnóstico falhou: {x})"
+            return {"ok": False, "msg": f"❌ nem o login real {login_real} foi consultado: {e}\n\nComo a VPS enxerga o painel:\n{det}"}
+        try:
+            _chamar("check_validity", username="jarvis-teste-conexao-0000")
+            fake = "respondeu normal"
+        except ErroPainel as e:
+            fake = str(e)
+            if "404" in fake:
+                _gravar_cfg({"nao_achado_404": True})
+                fake = "404 (então, neste painel, 404 = login não existe: guardei isso)"
+        return {"ok": True, "msg": f"✅ API funcionando: o login real {info['login']} vence em {info['vencimento']}"
+                                   f"{' (pelo IPv4)' if _IPV4['usar'] else ''}. Para um login inexistente ela deu: {fake}"}
     try:
         _chamar("check_validity", username="jarvis-teste-conexao-0000")
         return {"ok": True, "msg": "✅ API respondeu e aceitou o token" + (" (pelo IPv4)" if _IPV4["usar"] else "")}
@@ -417,3 +454,34 @@ def testar():
             return {"ok": False, "msg": f"❌ a API recusou o token: {m}"}
         return {"ok": True, "msg": f"✅ API respondeu e aceitou o token{' (pelo IPv4)' if _IPV4['usar'] else ''} "
                                    f"(para um login inexistente ela disse: {m})"}
+
+
+def buscar_endereco(url):
+    """🧪 Abre um endereço PELA VPS e mostra a resposta crua (status, cabeçalhos, começo do corpo), para comparar com o
+    navegador. O token do painel no endereço/resposta aparece mascarado."""
+    import urllib.parse as up
+    url = str(url or "").strip()
+    p = up.urlparse(url)
+    if p.scheme not in ("http", "https") or not p.hostname:
+        raise ValueError("cole um endereço começando com https://")
+    if p.hostname in ("169.254.169.254", "metadata.google.internal"):
+        raise ValueError("endereço não permitido")
+    tok = config().get("token") or ""
+    req = urllib.request.Request(url, headers={"User-Agent": _ua(), "Accept": "*/*"})
+    t0 = time.time()
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            st, hd, corpo = r.status, r.headers, r.read(6000)
+    except urllib.error.HTTPError as e:
+        st, hd, corpo = e.code, e.headers, e.read(6000)
+    except Exception as e:  # noqa: BLE001
+        return f"Erro ao abrir: {type(e).__name__}: {e}"
+    txt = corpo.decode("utf-8", "replace")
+    linhas = [f"GET {url}", f"HTTP {st} em {int((time.time() - t0) * 1000)} ms"]
+    linhas += [f"{k}: {v}" for k, v in hd.items() if k.lower() in ("server", "cf-ray", "cf-cache-status", "content-type",
+                                                                    "location", "x-powered-by", "date", "set-cookie")]
+    linhas.append("\n" + txt[:3000])
+    saida = "\n".join(linhas)
+    if tok and len(tok) > 4:
+        saida = saida.replace(tok, "***")
+    return re.sub(r'("password"\s*:\s*")[^"]*"', r'\1***"', saida)

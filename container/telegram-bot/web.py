@@ -1487,6 +1487,12 @@ class Handler(BaseHTTPRequestHandler):
                 meu = atendimento._meu_numero() if ok else ""
                 return self._json({"ok": ok, "msg": f"{det} (saiu do número {atendimento.LINHA}"
                                                     + (f", {meu}" if meu else "") + ")" if ok else det})
+            if a == "painel_endereco":  # 🧪 abrir um endereço pela VPS (comparar com o navegador)
+                import painel_api
+                try:
+                    return self._json({"ok": True, "texto": painel_api.buscar_endereco(d.get("url"))})
+                except ValueError as e:
+                    return self._json({"ok": False, "erro": str(e)}, 400)
             if a in ("painel_salvar", "painel_testar"):
                 import painel_api
                 if a == "painel_salvar":
@@ -1494,7 +1500,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self._json({"ok": True, "config": painel_api.salvar_config(d.get("config") or {})})
                     except ValueError as e:
                         return self._json({"ok": False, "erro": str(e)}, 400)
-                return self._json(painel_api.testar())
+                return self._json(painel_api.testar(str(d.get("login") or "")))
             return self._json({"erro": "ação inválida"}, 400)
         if url.path == "/api/jogos/uniforme":  # foto de referência do uniforme de um time (corpo = imagem)
             import jogos

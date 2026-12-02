@@ -111,6 +111,11 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.91.4: teste com login real e 🧪 abrir endereço pela VPS
+
+- **🔌 Testar conexão** aceita um **login real**. Se o real funciona e o inexistente dá 404, o Jarvis entende que este painel responde 404 (página do nginx) quando o login não existe e passa a tratar assim (antes parecia "endereço não existe", porque o teste usava um login inventado).
+- **🧪 Abrir um endereço pela VPS**: cole o mesmo endereço que funciona no navegador; o Jarvis abre pela VPS e mostra a resposta crua (status, cabeçalhos, corpo), com token e senhas como ***.
+
 ## Jarvis 1.91.3: painel direto no servidor (sem passar pela Cloudflare)
 
 - Novo campo **IP do servidor do painel** em Configurar atendimento: preenchido, o Jarvis conecta direto nesse IP (mantendo o nome do domínio no HTTPS), sem passar pela Cloudflare. Vazio = como antes.
