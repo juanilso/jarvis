@@ -111,6 +111,15 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.90: 🛡 atendimento do WhatsApp blindado
+
+- **Login nunca mais "não encontrado" por engano**: só diz que não existe quando o PAINEL responde isso. Falha técnica (painel fora, bloqueio da Cloudflare, chave) → o cliente ouve que o atendente vai conferir, você é chamado e avisado no Telegram com o erro real. O login é tentado como veio e limpo (sem *negrito*, espaço, ponto, "login:", maiúsculas). Vale também para o diagnóstico do Xtream.
+- **Imagem/print**: gateway do Claude → Gemini (todas as contas) → ChatGPT (gateway do painel) → **OCR na própria VPS** (lê o texto do print, ex.: login). Imagem enviada menor (passa melhor por bloqueios de tamanho).
+- **Áudio**: whisper local → Gemini → ChatGPT (transcrição pelo gateway).
+- **Nada abriu?** O robô não pede mais para o cliente digitar: diz que recebeu e chama o atendente ([[HUMANO]]).
+- **🛡 Guarda**: a cada 15 min o Jarvis testa sozinho responder, ler print, ouvir áudio e consultar login. Quebrou (ou só a reserva está cobrindo) → aviso no Telegram com o erro real; voltou → aviso também. O 🩺 Diagnóstico do WhatsApp mostra os mesmos testes.
+- Teste do teste grátis que falhar agora chama você de verdade (antes só dizia que tinha avisado).
+
 ## Jarvis 1.89: 🧰 o que cada agente está usando agora
 
 - No 🎬 Estúdio, o card de quem está trabalhando mostra a ferramenta e a ação do momento: "🧰 Canva · gerando design", "Canva · conta 2 · exportando a peça", "Gemini · gerando imagem sem fundo", "Grok Imagine · gerando vídeo", "ElevenLabs · narrando", "ffmpeg · montando o vídeo", "Web · pesquisando"… (passe o dedo/mouse para ver tudo o que já usou na tarefa). A linha de status do topo e a mesa do escritório mostram o mesmo.

@@ -67,7 +67,14 @@ def publico():
 
 
 class ErroPainel(Exception):
-    pass
+    """nao_encontrado=True só quando o PAINEL respondeu que o login não existe (o resto é falha técnica)."""
+    def __init__(self, msg, nao_encontrado=False):
+        super().__init__(msg)
+        self.nao_encontrado = nao_encontrado
+
+
+NAO_EXISTE = re.compile(r"not\s*found|n[aã]o\s*(foi\s*)?encontrad|inexist|does\s*not\s*exist|no\s*(such\s*)?(user|client|line)|"
+                        r"invalid\s*(user|username|login)|usu[aá]rio\s*inv[aá]lido|login\s*inv[aá]lido|unknown\s*user", re.I)
 
 
 def configurado():
@@ -103,7 +110,8 @@ def _chamar(acao, **params):
     except json.JSONDecodeError:
         raise ErroPainel(_limpar("resposta inválida: " + bruto[:200])) from None
     if not j.get("success", False):
-        raise ErroPainel(_limpar(j.get("message") or j.get("error") or "a API recusou o pedido"))
+        msg = str(j.get("message") or j.get("error") or "a API recusou o pedido")
+        raise ErroPainel(_limpar(msg), nao_encontrado=bool(NAO_EXISTE.search(msg)))
     return j
 
 
@@ -117,11 +125,40 @@ def _achar(d, *nomes):
     return None
 
 
+def variantes_login(login):
+    """O que o cliente mandou pode vir com *negrito*, espaço, ponto final, “login:” na frente ou letra trocada de
+    caixa. Devolve as formas a tentar, da mais fiel à mais limpa."""
+    bruto = str(login or "").strip()
+    bruto = re.sub(r"^(login|usu[aá]rio|user|username)\s*[:=-]\s*", "", bruto, flags=re.I)
+    vs = []
+    for v in (bruto, bruto.strip("*_~`'\".,;:!?()[]{} "), re.sub(r"\s+", "", bruto.strip("*_~`'\".,;:!?()[]{} "))):
+        if v and v not in vs:
+            vs.append(v)
+    for v in list(vs):
+        if v.lower() not in vs:
+            vs.append(v.lower())
+    return [v for v in vs if re.fullmatch(r"[A-Za-z0-9._@-]{3,40}", v)]
+
+
 def consultar(login):
-    """Vencimento de um login. Devolve só dados seguros para mostrar ao cliente (sem senha nem links)."""
-    login = str(login or "").strip()
-    if not re.fullmatch(r"[A-Za-z0-9._@-]{3,40}", login):
-        raise ErroPainel("login inválido")
+    """Vencimento de um login. Devolve só dados seguros para mostrar ao cliente (sem senha nem links).
+    Tenta as variações do que o cliente mandou; só diz "não encontrado" quando o painel responde isso para todas.
+    Falha técnica (painel fora, bloqueio, chave) sobe como ErroPainel com nao_encontrado=False."""
+    vs = variantes_login(login)
+    if not vs:
+        raise ErroPainel("login inválido", nao_encontrado=True)
+    ultimo = None
+    for v in vs:
+        try:
+            return _consultar_um(v)
+        except ErroPainel as e:
+            if not e.nao_encontrado:
+                raise
+            ultimo = e
+    raise ultimo
+
+
+def _consultar_um(login):
     j = _chamar("check_validity", username=login)
     exp = _achar(j, "exp_date", "expiration", "vencimento")
     try:

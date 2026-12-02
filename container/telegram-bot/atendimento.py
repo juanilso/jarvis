@@ -716,7 +716,7 @@ def lembrar_login(chat, login, telefone=None):
         _salvar_estado(e)
 
 
-def _acoes_painel(e, chat, resposta):
+def _acoes_painel(e, chat, resposta, nome=""):
     """Executa as marcas [[CONSULTAR:…]] e [[TESTE]] com regras fixas. Devolve a resposta final ao cliente."""
     import painel_api
     m = re.search(r"\[\[CONSULTAR:([^\]]*)\]\]", resposta)
@@ -728,8 +728,15 @@ def _acoes_painel(e, chat, resposta):
             return "Me passa o seu *login (usuário)* do aplicativo que eu consulto pra você. 🙂"
         try:
             info = painel_api.consultar(login)
-        except painel_api.ErroPainel:
-            return C.msg("login_nao_encontrado", login=login)
+        except painel_api.ErroPainel as erro:
+            if getattr(erro, "nao_encontrado", False):
+                return C.msg("login_nao_encontrado", login=login)
+            # falha TÉCNICA (painel fora, bloqueio, chave): nunca dizer que o login não existe
+            _falha_guarda("consulta de login no painel", erro)
+            _chamar_dono(e, chat, nome, f"não consegui consultar o login {login} no painel: {str(erro)[:120]}")
+            return (f"Estou com uma instabilidade para consultar o sistema agora. 🙏 Já chamei o atendente para "
+                    f"conferir o seu login *{login}* e ele te responde em instantes.")
+        login = info.get("login") or login
         e.setdefault("logins", {})[chat] = login
         if info.get("exp") and info["exp"] > time.time():
             dias = info.get("dias") or 0
@@ -757,6 +764,8 @@ def _acoes_painel(e, chat, resposta):
             t = painel_api.criar_teste(tel)
         except painel_api.ErroPainel as erro:
             print("atendimento: teste falhou:", erro, flush=True)
+            _falha_guarda("criar teste no painel", erro)
+            _chamar_dono(e, chat, nome, f"o teste não foi criado: {str(erro)[:120]}")
             return "Não consegui criar o teste agora. 😕 Já avisei o atendente!"
         testes[tel] = time.time()
         dia["n"] = dia.get("n", 0) + 1
@@ -1417,15 +1426,100 @@ def diagnostico():
         item(True, "Modelo do gateway responde", os.environ.get("ATENDIMENTO_MODELO") or "")
     except Exception as erro:  # noqa: BLE001
         item(False, "Modelo do gateway responde", str(erro)[:300])
-    for ok, titulo, detalhe in testar_midia():
+    for ok, titulo, detalhe in autoteste():
         item(ok, titulo, detalhe)
+    falhas = _ler_estado().get("midia_falhas") or []
+    if falhas:
+        item(False, "Última falha com mídia de cliente", f"{falhas[-1]['h']} — {falhas[-1]['m']}")
     return {"ok": all(p["ok"] for p in passos), "passos": passos}
+
+
+# ------------------------------------------------------------------ 🛡 guarda do atendimento
+_GUARDA = {"avisos": {}, "ok": {}}
+
+
+def _falha_guarda(o_que, erro):
+    """Falha que o cliente sente: avisa o dono na hora (no máximo 1 vez por hora por assunto), com o erro real."""
+    agora = time.time()
+    if agora - _GUARDA["avisos"].get(o_que, 0) < 3600:
+        return
+    _GUARDA["avisos"][o_que] = agora
+    _GUARDA["ok"][o_que] = False
+    try:
+        import rotinas
+        rotinas.avisar_telegram(f"🛡 Atendimento do WhatsApp com problema: {o_que}.\nErro real: {str(erro)[:400]}\n"
+                                "Veja em 🧠 Cérebro → WhatsApp → 🩺 Diagnóstico.")
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _ok_guarda(o_que):
+    if _GUARDA["ok"].get(o_que) is False:
+        _GUARDA["ok"][o_que] = True
+        _GUARDA["avisos"].pop(o_que, None)
+        try:
+            import rotinas
+            rotinas.avisar_telegram(f"🛡 Atendimento do WhatsApp: {o_que} voltou a funcionar ✅")
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def autoteste():
+    """O que o cliente precisa, testado sem cliente: responder (modelo), ler print, ouvir áudio e consultar login.
+    Roda a cada 15 min (iniciar_guarda) e no 🩺 Diagnóstico. Devolve [(ok, titulo, detalhe)]."""
+    res = []
+    try:
+        t = _chamar_modelo("Responda exatamente: OK", [{"role": "user", "content": "teste"}], max_tokens=5, forte=False, tempo=40)
+        res.append((True, "Responder (modelo do robô)", f"ok ({os.environ.get('ATENDIMENTO_MODELO') or _modelos(False)[0]})"))
+        _ok_guarda("responder (modelo do robô)")
+    except Exception as x:  # noqa: BLE001
+        res.append((False, "Responder (modelo do robô)", str(x)[:250]))
+        _falha_guarda("responder (modelo do robô)", x)
+    for ok, titulo, detalhe in testar_midia():
+        if titulo.startswith("Última falha"):
+            continue
+        res.append((ok, titulo, detalhe))
+        if ok and "reserva" not in detalhe and "OCR" not in detalhe:
+            _ok_guarda(titulo)
+        elif not ok:
+            _falha_guarda(titulo, detalhe)
+        else:  # funcionou só pela reserva: o normal está quebrado (avisa uma vez por hora, sem alarme)
+            _falha_guarda(titulo + " (caminho normal; a reserva está cobrindo)", detalhe)
+    try:
+        import painel_api
+        if painel_api.configurado():
+            try:
+                painel_api._consultar_um("jarvis-teste-inexistente")
+                res.append((True, "Consulta de login no painel", "ok"))
+            except painel_api.ErroPainel as e:
+                if e.nao_encontrado:
+                    res.append((True, "Consulta de login no painel", "ok (o painel respondeu)"))
+                    _ok_guarda("consulta de login no painel")
+                else:
+                    res.append((False, "Consulta de login no painel", str(e)[:250]))
+                    _falha_guarda("consulta de login no painel", e)
+    except Exception as x:  # noqa: BLE001
+        res.append((False, "Consulta de login no painel", str(x)[:200]))
+    return res
+
+
+def iniciar_guarda():
+    def laco():
+        time.sleep(90)
+        while True:
+            try:
+                autoteste()
+            except Exception as e:  # noqa: BLE001
+                print("guarda do atendimento:", e, flush=True)
+            time.sleep(15 * 60)
+    threading.Thread(target=laco, daemon=True, name="guarda-atendimento").start()
 
 
 def _falha_midia(etapa, erro):
     """Guarda por que a leitura de áudio/imagem falhou (aparece no 🩺 Diagnóstico e nos ÚLTIMOS EVENTOS)."""
     motivo = f"{etapa}: {type(erro).__name__ + ': ' if isinstance(erro, Exception) else ''}{str(erro)[:220]}"
     print("atendimento: mídia:", motivo, flush=True)
+    _falha_guarda("mídia de cliente (" + etapa + ")", motivo)
     try:
         with _lock:
             e = _ler_estado()
@@ -1524,8 +1618,8 @@ def _quadros_jpeg(caminho, n=1, video=False):
         for i, t in enumerate(instantes):
             out = os.path.join(tmp, f"{i}.jpg")
             cmd = ["ffmpeg", "-nostdin", "-loglevel", "error", "-y"] + (["-ss", f"{t:.2f}"] if t is not None else []) + \
-                  ["-i", caminho, "-frames:v", "1", "-vf", "scale='min(1568,iw)':'min(1568,ih)':force_original_aspect_ratio=decrease",
-                   "-q:v", "4", out]
+                  ["-i", caminho, "-frames:v", "1", "-vf", "scale='min(1280,iw)':'min(1280,ih)':force_original_aspect_ratio=decrease",
+                   "-q:v", "6", out]
             if subprocess.run(cmd, capture_output=True, timeout=120).returncode == 0 and os.path.exists(out):
                 with open(out, "rb") as f:
                     saida.append(base64.b64encode(f.read()).decode())
@@ -1541,13 +1635,26 @@ def _ver(imagens, pedido):
         _CAMINHO["imagem"] = "modelo do gateway"
         return r
     except Exception as x:  # noqa: BLE001
+        erros = [f"gateway: {str(x)[:150]}"]
         try:
             partes = [{"inline_data": {"mime_type": "image/jpeg", "data": b}} for b in imagens]
             r = _gemini_midia(PEDIDO_IMAGEM + "\n\n" + pedido, partes)
             _CAMINHO["imagem"] = f"Gemini (reserva: o gateway falhou: {str(x)[:120]})"
             return r
         except Exception as g:  # noqa: BLE001
-            raise RuntimeError(f"gateway: {str(x)[:150]} | Gemini: {str(g)[:150]}") from None
+            erros.append(f"Gemini: {str(g)[:150]}")
+        try:  # ChatGPT (gateway OpenAI do painel) vendo a imagem
+            import chatgpt
+            r = chatgpt.ver_imagem(PEDIDO_IMAGEM + "\n\n" + pedido, imagens)
+            _CAMINHO["imagem"] = "ChatGPT (reserva: " + " | ".join(erros)[:160] + ")"
+            return r
+        except Exception as g:  # noqa: BLE001
+            erros.append(f"ChatGPT: {str(g)[:150]}")
+        r = _ocr(imagens)  # último recurso: lê o TEXTO do print na própria VPS (tesseract)
+        if r:
+            _CAMINHO["imagem"] = "OCR local (só o texto; " + " | ".join(erros)[:160] + ")"
+            return "Texto que aparece na imagem (lido por OCR; não descreve fotos): " + r
+        raise RuntimeError(" | ".join(erros)) from None
 
 
 def _transcrever(caminho):
@@ -1571,7 +1678,33 @@ def _transcrever(caminho):
                                  "transcrição; se não houver fala, responda vazio.",
                                  [{"inline_data": {"mime_type": "audio/mp3", "data": base64.b64encode(r.stdout).decode()}}])
         except Exception as g:  # noqa: BLE001
-            raise RuntimeError(f"whisper: {str(x)[:150]} | Gemini: {str(g)[:150]}") from None
+            try:  # ChatGPT (gateway OpenAI do painel) transcrevendo
+                import chatgpt
+                _CAMINHO["audio"] = f"ChatGPT (reserva: whisper e Gemini falharam: {str(g)[:80]})"
+                return chatgpt.transcrever(r.stdout)
+            except Exception as c2:  # noqa: BLE001
+                raise RuntimeError(f"whisper: {str(x)[:150]} | Gemini: {str(g)[:150]} | ChatGPT: {str(c2)[:120]}") from None
+
+
+def _ocr(imagens):
+    """Texto do print pela própria VPS (tesseract, português + inglês). "" se não houver texto ou tesseract."""
+    import base64
+    import shutil
+    import subprocess
+    import tempfile
+    if not shutil.which("tesseract"):
+        return ""
+    textos = []
+    for b in imagens[:2]:
+        with tempfile.NamedTemporaryFile(suffix=".jpg") as f:
+            f.write(base64.b64decode(b))
+            f.flush()
+            r = subprocess.run(["tesseract", f.name, "-", "-l", "por+eng", "--psm", "3"], capture_output=True, text=True,
+                               timeout=60)
+            t = " ".join(r.stdout.split())
+            if len(t) >= 3:
+                textos.append(t)
+    return " / ".join(textos)[:1500]
 
 
 _GEMINI_MODELO = {"nome": "", "t": 0}
@@ -1734,6 +1867,8 @@ def atender(dados):
             if lido:
                 texto = (lido + (f"\nLegenda: {texto}" if texto else ""))[:3000]
                 dados = {**dados, "tem_midia": False}
+            elif not para_reg:
+                dados = {**dados, "midia_falhou": True}
     with _lock:  # registra que o n8n entregou algo (para o diagnóstico)
         e0 = _ler_estado()
         if telefone and chat.endswith("@lid"):  # guarda o telefone do ID interno (para achar bloqueados)
@@ -1843,6 +1978,10 @@ def atender(dados):
             e.setdefault("telefones", {})[chat] = telefone
         if dados.get("tem_midia"):
             texto = ("[MÍDIA] " + texto).strip()
+        if dados.get("midia_falhou"):  # áudio/imagem que nenhum leitor abriu: chama gente, não pede para digitar
+            texto = (texto + "\n[SISTEMA: o cliente mandou áudio/imagem e o sistema NÃO conseguiu abrir. Não peça para "
+                     "ele digitar nem diga que não entendeu: diga que recebeu e que o atendente já vai ver, e escreva "
+                     "[[HUMANO]].]").strip()
         _guardar(chat, "cliente", texto or "[MÍDIA]")
         _contar(e, "mensagens")
         ate = e.get("humano", {}).get(chat)
@@ -1968,7 +2107,7 @@ def _responder(chat, nome, minha):
             _chamar_dono(e, chat, nome, f"o robô falhou ({detalhe})")
             _evento(e, chat, f"⚠️ robô falhou: {detalhe}", texto)
         if painel_api.configurado() and ("[[CONSULTAR" in resposta or "[[TESTE]]" in resposta):
-            resposta = _acoes_painel(e, chat, resposta)
+            resposta = _acoes_painel(e, chat, resposta, nome)
         if "[[DIAGNOSTICO" in resposta:
             resposta = _diagnostico_xtream(e, chat, nome, resposta)
         if "[[HUMANO]]" in resposta:

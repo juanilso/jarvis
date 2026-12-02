@@ -221,10 +221,20 @@ LOGIN_OK = re.compile(r"[A-Za-z0-9._@-]{3,40}")
 def linha(login):
     """Situação do login (linha) do cliente. Só dados seguros: nada de senha, IP ou aparelho."""
     login = str(login or "").strip()
-    if not LOGIN_OK.fullmatch(login):
+    try:
+        import painel_api
+        vs = painel_api.variantes_login(login)
+    except Exception:  # noqa: BLE001
+        vs = [login] if LOGIN_OK.fullmatch(login) else []
+    vs = [v for v in vs if LOGIN_OK.fullmatch(v)]
+    if not vs:
         return {"login": login, "situacao": "invalido"}
-    rs = _sql("SELECT id, username, exp_date, enabled, admin_enabled, max_connections, is_trial FROM users "
-              f"WHERE username = '{login}' LIMIT 1")
+    rs = []
+    for v in vs:  # o que o cliente mandou pode vir com *negrito*, espaço, ponto ou maiúscula
+        rs = _sql("SELECT id, username, exp_date, enabled, admin_enabled, max_connections, is_trial FROM users "
+                  f"WHERE username = '{v}' LIMIT 1")
+        if rs:
+            break
     if not rs:
         return {"login": login, "situacao": "nao_encontrada"}
     r = rs[0]

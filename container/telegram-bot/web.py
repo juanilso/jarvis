@@ -35,6 +35,7 @@ import vigia_servidores  # noqa: E402
 vigia_servidores.iniciar()  # agente de servidores: saúde dos servidores e sites, avisa quando muda
 import xtream as _xtream  # noqa: E402
 _xtream.iniciar()  # 📡 agente do Xtream UI: canais e servidores de streaming (só leitura)
+atendimento.iniciar_guarda()  # 🛡 autoteste do robô do WhatsApp a cada 15 min (modelo, print, áudio, login): avisa no Telegram
 import instagram  # noqa: E402
 instagram.iniciar()
 import reginaldo as _reginaldo  # noqa: E402

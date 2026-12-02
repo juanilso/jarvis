@@ -287,6 +287,37 @@ def texto(mensagens, ferramentas=None, maximo=1500):
         raise Erro("resposta inesperada do gateway: " + json.dumps(r)[:200]) from None
 
 
+def ver_imagem(pedido, imagens_b64, maximo=500):
+    """Visão pelo gateway OpenAI do painel (reserva do robô do WhatsApp quando o Claude e o Gemini falham)."""
+    if not configurado():
+        raise RuntimeError("ChatGPT não configurado")
+    conteudo = [{"type": "text", "text": pedido}] + [
+        {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + b}} for b in imagens_b64[:4]]
+    m = texto([{"role": "user", "content": conteudo}], maximo=maximo)
+    t = (m or {}).get("content") if isinstance(m, dict) else m
+    if not t:
+        raise RuntimeError("o ChatGPT não respondeu sobre a imagem")
+    return str(t).strip()
+
+
+def transcrever(mp3, nome="audio.mp3"):
+    """Transcrição pelo gateway OpenAI (/audio/transcriptions), reserva do robô do WhatsApp."""
+    if not configurado():
+        raise RuntimeError("ChatGPT não configurado")
+    erros = []
+    for modelo in ("gpt-4o-mini-transcribe", "whisper-1", "gpt-4o-transcribe"):
+        corpo, tipo = _multipart({"model": modelo, "language": "pt", "response_format": "json"},
+                                 [("file", nome, mp3, "audio/mpeg")])
+        try:
+            r = _pedir("/audio/transcriptions", corpo, tipo=tipo, tempo=180)
+            return str(r.get("text") or "").strip()
+        except Erro as e:
+            erros.append(f"{modelo}: {e}")
+            if getattr(e, "codigo", 0) not in (400, 404, 422):
+                break
+    raise RuntimeError(" | ".join(erros)[:300])
+
+
 def testar():
     if not _chave():
         return {"ok": False, "texto": "chave não configurada"}
