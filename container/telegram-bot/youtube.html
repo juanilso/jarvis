@@ -107,6 +107,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 .linha{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 details summary{cursor:pointer;color:var(--m);font-size:12.5px}
 .mb .uso{font-size:10.5px;color:#fbbf24;margin-top:3px;line-height:1.25;word-break:break-word}
+.btn.gravando{background:#7f1d1d;border-color:#ef4444}.vzP{background:none;border:0;cursor:pointer;font-size:13px;padding:0 2px}
 </style>
 </head>
 <body>
@@ -145,7 +146,8 @@ details summary{cursor:pointer;color:var(--m);font-size:12.5px}
     <label style="margin-top:0"><select id="chProd"></select></label>
     <div class="linha" style="margin-top:6px"><textarea id="chTxt" style="flex:1" placeholder="Escreva para…"></textarea></div>
     <div id="chAnx" class="chAnx"></div>
-    <div class="linha" style="margin-top:6px"><button class="btn pri" id="chEnv">Enviar</button>
+    <div class="linha" style="margin-top:6px"><button class="btn pri" id="chEnv">Enviar</button><button class="btn" id="chMic" title="Falar por voz (toque de novo para parar)">🎙️ Falar</button>
+      <label class="btn" title="A resposta nova toca com a voz de quem respondeu"><input type="checkbox" id="chVoz"> 🔊 Ouvir respostas</label>
       <label class="btn" title="Mandar arquivos: efeitos, trilha, voz, imagens, fontes, .zip (até 800 MB cada)">📎 Arquivos<input type="file" id="chArq" multiple hidden accept="audio/*,video/*,image/*,.zip,.ttf,.otf,.woff,.woff2,.pdf,.txt,.md,.srt,.json,.csv,.psd,.cube"></label>
       <span class="vazio" id="chMsg"></span></div>
   </aside>
@@ -390,14 +392,37 @@ async function chat(rolar){const m=mb(selM);
   $("chCab").innerHTML=`<div class="av" style="width:40px;height:40px;margin:0;font-size:19px;border-color:${esc(m.cor)};background:${esc(m.cor)}22">${esc(m.emoji)}</div><div style="flex:1"><div class="nm">${esc(m.nome)}</div><div class="cg">${esc(m.cargo)}</div></div><button class="btn peq" id="chEd">⚙️ Prompt e instruções</button>`;
   $("chEd").onclick=()=>editar(m);$("chTxt").placeholder=`Escreva para ${m.nome}…`;
   let r;try{r=await (await fetch("/api/youtube/conversa?m="+encodeURIComponent(selM))).json()}catch(x){return}
-  const ms=r.mensagens||[];
+  const ms=r.mensagens||[];vzNovas(selM,ms);
   if(ms.length!==msgsN){$("msgs").innerHTML=ms.length?ms.map(x=>{const pr=x.prod?D.producoes.find(p=>p.id===x.prod):null;
       const an=(x.a||[]).length?`<div class="anx">${x.a.map(a=>midia(urlA("",a),a,x.t)).join("")}</div>`:"";
-      return`<div class="bal ${x.p==="dono"?"dono":x.p==="colega"?"colega":"agente"}">${esc(x.x)}${an}<small>${new Date(x.t*1000).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}${pr?" · "+esc(pr.titulo):""}${x.o&&x.o!=="painel"?" · "+esc(x.o):""}</small></div>`}).join(""):`<div class="vazio">Comece a conversa com ${esc(m.nome)}.</div>`;
-    msgsN=ms.length;rolar=true;zoomEm($("msgs"))}
+      return`<div class="bal ${x.p==="dono"?"dono":x.p==="colega"?"colega":"agente"}">${esc(x.x)}${an}${x.p!=="dono"?` <button class="vzP" data-t="${x.t}" title="ouvir com a voz de ${esc(m.nome)}">🔊</button>`:""}<small>${new Date(x.t*1000).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}${pr?" · "+esc(pr.titulo):""}${x.o&&x.o!=="painel"?" · "+esc(x.o):""}</small></div>`}).join(""):`<div class="vazio">Comece a conversa com ${esc(m.nome)}.</div>`;
+    msgsN=ms.length;rolar=true;zoomEm($("msgs"));$("msgs").querySelectorAll(".vzP").forEach(b=>b.onclick=()=>vzTocar(selM,b.dataset.t))}
   if(rolar)$("msgs").scrollTop=1e9;
   const eq=D.equipe.find(x=>x.id===selM)||{};
   $("dig").textContent=eq.trabalhando?`${m.nome} está trabalhando${eq.trabalhando>1?` em ${eq.trabalhando} produções`:""}…`:eq.na_fila?`${m.nome} está na fila (esperando uma vaga ou terminando outra tarefa na mesma produção)…`:""}
+// 🎙 falar com um membro por voz e 🔊 ouvir a resposta com a voz dele (Estúdio e Empresa)
+let vzGrav=null,vzPed=[],vzT0=0,vzTimer=null;const vzAudio=new Audio();
+const vzLiberar=()=>{try{vzAudio.src="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";vzAudio.play().catch(()=>{})}catch(e){}};
+async function vzGravar(btn,aoTexto){
+  if(vzGrav&&vzGrav.state==="recording"){vzGrav.stop();return}
+  if(!navigator.mediaDevices||!window.MediaRecorder){alert("O microfone só funciona pelo endereço HTTPS do painel (Tailscale).");return}
+  vzLiberar();
+  try{const st=await navigator.mediaDevices.getUserMedia({audio:true});
+    const tipo=MediaRecorder.isTypeSupported("audio/webm")?"audio/webm":"audio/mp4";
+    vzGrav=new MediaRecorder(st,{mimeType:tipo});vzPed=[];vzGrav.ondataavailable=e=>vzPed.push(e.data);
+    vzGrav.onstop=async()=>{st.getTracks().forEach(t=>t.stop());clearInterval(vzTimer);btn.classList.remove("gravando");btn.textContent="⏳";btn.disabled=true;
+      let j={};try{j=await (await fetch("/api/youtube/ouvir",{method:"POST",headers:{"Content-Type":tipo},body:new Blob(vzPed,{type:tipo})})).json()}catch(e){j={erro:"sem conexão"}}
+      btn.textContent="🎙️";btn.disabled=false;vzGrav=null;if(!j.ok){alert("⚠ "+(j.erro||"falhou"));return}aoTexto(j.texto)};
+    vzGrav.start();vzT0=Date.now();btn.classList.add("gravando");btn.textContent="⏹ 0s";
+    vzTimer=setInterval(()=>{btn.textContent="⏹ "+Math.floor((Date.now()-vzT0)/1000)+"s"},500)
+  }catch(e){alert("Não consegui acessar o microfone: "+e.message)}}
+function vzTocar(m,t){vzAudio.src="/api/youtube/voz?m="+encodeURIComponent(m)+"&t="+t;vzAudio.play().catch(()=>{})}
+const vzLigada=()=>{try{return localStorage.getItem("yt-voz")!=="0"}catch(e){return true}};
+const vzLigar=v=>{try{localStorage.setItem("yt-voz",v?"1":"0")}catch(e){}};
+const vzUlt={};  // última resposta já vista por membro (só fala as NOVAS)
+function vzNovas(m,ms){const ag=ms.filter(x=>x.p!=="dono");const max=ag.length?ag[ag.length-1].t:0;
+  if(!(m in vzUlt)){vzUlt[m]=max;return}const novas=ag.filter(x=>x.t>vzUlt[m]);vzUlt[m]=Math.max(vzUlt[m],max);
+  if(novas.length&&vzLigada())vzTocar(m,novas[novas.length-1].t)}
 let anexos=[];  // {nome, pct, arquivo, erro}
 function desenharAnx(){$("chAnx").innerHTML=anexos.map((a,i)=>`<span class="${a.erro?"erro":""}">${a.erro?"⚠":a.arquivo?"✅":"⏳"} ${esc(a.nome)}${a.erro?" — "+esc(a.erro):a.arquivo?"":` ${a.pct||0}%`}<button data-i="${i}" title="tirar">✕</button></span>`).join("");
   $("chAnx").querySelectorAll("button").forEach(b=>b.onclick=()=>{anexos.splice(+b.dataset.i,1);desenharAnx()})}
@@ -410,11 +435,13 @@ function enviarArquivo(f){const a={nome:f.name,pct:0};anexos.push(a);desenharAnx
 $("chArq").onchange=()=>{[...$("chArq").files].forEach(enviarArquivo);$("chArq").value=""};
 const ch=$("chat");ch.ondragover=e=>{e.preventDefault();ch.classList.add("solta")};ch.ondragleave=()=>ch.classList.remove("solta");
 ch.ondrop=e=>{e.preventDefault();ch.classList.remove("solta");[...e.dataTransfer.files].forEach(enviarArquivo)};
-$("chEnv").onclick=async()=>{const t=$("chTxt").value.trim();
+$("chEnv").onclick=async()=>{vzLiberar();const t=$("chTxt").value.trim();
   if(anexos.some(a=>!a.arquivo&&!a.erro)){$("chMsg").textContent="⏳ espere os arquivos terminarem de subir";return}
   const prontos=anexos.filter(a=>a.arquivo).map(a=>a.arquivo);if(!t&&!prontos.length)return;$("chEnv").disabled=true;
   const r=await post("/api/youtube/falar",{membro:selM,texto:t,producao:$("chProd").value,anexos:prontos});$("chEnv").disabled=false;
   if(!r.ok){$("chMsg").textContent="⚠ "+r.erro;return}$("chTxt").value="";anexos=[];desenharAnx();$("chMsg").textContent="";await carregar();chat(true)};
+$("chVoz").checked=vzLigada();$("chVoz").onchange=()=>vzLigar($("chVoz").checked);
+$("chMic").onclick=()=>vzGravar($("chMic"),t=>{$("chTxt").value=($("chTxt").value?$("chTxt").value+" ":"")+t;$("chEnv").click()});
 $("chTxt").onkeydown=e=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey))$("chEnv").click()};
 $("pPar").onchange=async()=>{const r=await post("/api/youtube/estudio_config",{paralelos:+$("pPar").value});if(!r.ok)alert("⚠ "+r.erro);carregar()};
 $("bNova").onclick=()=>{$("fNova").reset();canaisUI();if(selC)$("nCanal").value=selC;$("dNova").showModal()};

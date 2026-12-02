@@ -634,7 +634,14 @@ class Handler(BaseHTTPRequestHandler):
         pid, eid = str(dados.get("producao") or ""), str(dados.get("etapa") or "")
         try:
             if acao == "falar":
-                m = yt.falar(dados.get("membro"), dados.get("texto"), pid, "painel", dados.get("anexos") or [])
+                if pid == "auto":  # pela Empresa: a produção citada na fala (ou a única em andamento)
+                    try:
+                        import reuniao
+                        pid = reuniao._producao_citada(str(dados.get("texto") or ""))
+                    except Exception:  # noqa: BLE001
+                        pid = ""
+                origem = "empresa" if dados.get("origem") == "empresa" else "painel"
+                m = yt.falar(dados.get("membro"), dados.get("texto"), pid, origem, dados.get("anexos") or [])
                 return self._json({"ok": True, "nome": m["nome"]})
             if acao == "membro":
                 return self._json({"ok": True, "membro": yt.salvar_membro(dados)})
@@ -1287,6 +1294,13 @@ class Handler(BaseHTTPRequestHandler):
             if not c:
                 return self._json({"erro": "não encontrado"}, 404)
             return self._arquivo(c)
+        if url.path == "/api/youtube/voz":  # resposta do membro falada com a voz dele
+            import youtube as yt
+            q = urllib.parse.parse_qs(url.query)
+            try:
+                return self._arquivo(yt.voz_mensagem(q.get("m", [""])[0], q.get("t", [""])[0]), "audio/mpeg")
+            except yt.Erro as e:
+                return self._json({"erro": str(e)}, 404)
         if url.path == "/api/youtube/arquivo":
             import youtube as yt
             c = yt.caminho_arquivo(urllib.parse.parse_qs(url.query).get("c", [""])[0])
@@ -1541,6 +1555,27 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 return self._json({"ok": False, "erro": str(e)}, 400)
             return self._json({"ok": True, "segundos": seg})
+        if url.path == "/api/youtube/ouvir":  # sua fala para um membro (Estúdio/Empresa): só transcreve
+            tipo_ct = self.headers.get("Content-Type") or ""
+            sufixo = ".mp4" if "mp4" in tipo_ct else ".wav" if "wav" in tipo_ct else ".ogg" if "ogg" in tipo_ct else ".webm"
+            with tempfile.NamedTemporaryFile(suffix=sufixo, delete=False) as f:
+                f.write(self._corpo())
+                caminho = f.name
+            try:
+                try:
+                    import atendimento
+                    texto = atendimento._transcrever(caminho)  # whisper → Gemini → ChatGPT
+                except ImportError:
+                    texto = core.transcrever(caminho)
+            except Exception as e:  # noqa: BLE001
+                print("estúdio/ouvir:", str(e)[:300], flush=True)
+                return self._json({"ok": False, "erro": "Não consegui transcrever o áudio."}, 500)
+            finally:
+                os.unlink(caminho)
+            texto = (texto or "").strip()
+            if not texto:
+                return self._json({"ok": False, "erro": "Não entendi o áudio. Pode repetir?"}, 400)
+            return self._json({"ok": True, "texto": texto})
         if url.path == "/api/youtube/upload":  # arquivo do dono para a equipe do YouTube (gravado em partes)
             import youtube as yt
             q = urllib.parse.parse_qs(url.query)

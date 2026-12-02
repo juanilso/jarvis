@@ -33,6 +33,11 @@ aside{display:flex;flex-direction:column;gap:14px}
 .tag.erro{color:var(--er);border-color:rgba(251,113,133,.5)}
 .ativos div{font-size:13px;padding:5px 0;border-bottom:1px dashed var(--ln);cursor:pointer}.ativos div:last-child{border:0}
 .vazio{color:var(--m);font-size:13px}
+.ec{display:flex;flex-direction:column;gap:6px;margin:8px 0}.ecMsgs{max-height:340px;overflow:auto;display:flex;flex-direction:column;gap:6px;background:#0b1322;border:1px solid var(--ln);border-radius:8px;padding:8px}
+.bal{white-space:pre-wrap;font-size:13px;padding:7px 9px;border-radius:9px;max-width:92%;background:#16223a}.bal.dono{align-self:flex-end;background:#0e4a6b}
+.bal small{display:block;color:var(--m);font-size:10.5px;margin-top:3px}.vzP{background:none;border:0;cursor:pointer;font-size:13px;padding:0 2px}
+.ec textarea{font:inherit;font-size:13px;min-height:54px;background:#0b1322;color:var(--t);border:1px solid var(--ln);border-radius:7px;padding:7px}
+.btn.gravando{background:#7f1d1d;border-color:#ef4444}
 form label{display:block;font-size:12px;color:var(--m);margin-top:8px}
 form input,form select,form textarea{width:100%;font:inherit;font-size:13px;color:var(--t);background:#0b1424;border:1px solid var(--ln);border-radius:7px;padding:7px}
 form input[type=color]{height:34px;padding:2px 4px;cursor:pointer}
@@ -193,7 +198,12 @@ function detalhes(id){
   const s=situ(id),edit=m.tipo!=="fixa";
   if(m.tipo==="equipe"){$("det").innerHTML=`<h2>Detalhes</h2><div class="nm"><i style="background:${esc(m.cor)}"></i>${esc(m.emoji||"")} ${esc(m.nome)}</div>
      <div class="fn">${esc(m.funcao)} · equipe do 🎬 Estúdio YouTube</div><div class="st"><span class="tag ${esc(s.estado)}">${esc(s.estado)}</span> ${esc(s.texto)}</div>
-     <div><a class="btn" href="/youtube">🎬 Abrir o Estúdio (conversar, prompt, etapas)</a></div>`;return}
+     <div class="ec"><div class="ecMsgs" id="ecMsgs"><div class="vazio">carregando a conversa…</div></div><div class="vazio" id="ecDig"></div>
+       <textarea id="ecTxt" placeholder="Fale direto com ${esc(m.nome)} (só ela/ele recebe)…"></textarea>
+       <div class="linha"><button class="btn pri" id="ecEnv">Enviar</button><button class="btn" id="ecMic" title="Falar (toque de novo para parar)">🎙️</button>
+       <label class="vazio"><input type="checkbox" id="ecVoz"${vzLigada()?" checked":""}> 🔊 ouvir a resposta</label></div><div class="msg" id="ecMsg"></div></div>
+     <div><a class="btn" href="/youtube">🎬 Abrir o Estúdio (prompt, etapas, arquivos)</a></div>`;ecAbrir(id.slice(3));return}
+  ecM=null;
   const opts=Object.entries(D.setores).map(([k,v])=>`<option value="${k}"${k===m.setor?" selected":""}>${esc(v)}</option>`).join("");
   $("det").innerHTML=`<h2>Detalhes</h2><div class="nm"><i style="background:${esc(m.cor)}"></i>${esc(m.nome)}</div>
    <div class="fn">${esc(m.funcao)}</div>${id==="pessoal"?'<div><a class="btn" href="/#reginaldo">📝 Abrir anotações, pesquisas e lista</a></div>':id==="servidores"?'<div><a class="btn" href="/#servidores">🛠 Abrir saúde dos servidores</a></div>':""}<div class="st"><span class="tag ${esc(s.estado)}">${esc(s.estado)}</span> ${esc(s.texto)}</div>
@@ -210,6 +220,47 @@ function detalhes(id){
   if($("apg"))$("apg").onclick=async()=>{if(!confirm(`Apagar a mesa "${m.nome}"?`))return;
     const r=await post("/api/escritorio/apagar",{id});if(r.ok){sel=null;await atualizar(true);detalhes(null)}else $("fmMsg").textContent=r.erro};
 }
+// 🎙 falar com um membro por voz e 🔊 ouvir a resposta com a voz dele (Estúdio e Empresa)
+let vzGrav=null,vzPed=[],vzT0=0,vzTimer=null;const vzAudio=new Audio();
+const vzLiberar=()=>{try{vzAudio.src="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";vzAudio.play().catch(()=>{})}catch(e){}};
+async function vzGravar(btn,aoTexto){
+  if(vzGrav&&vzGrav.state==="recording"){vzGrav.stop();return}
+  if(!navigator.mediaDevices||!window.MediaRecorder){alert("O microfone só funciona pelo endereço HTTPS do painel (Tailscale).");return}
+  vzLiberar();
+  try{const st=await navigator.mediaDevices.getUserMedia({audio:true});
+    const tipo=MediaRecorder.isTypeSupported("audio/webm")?"audio/webm":"audio/mp4";
+    vzGrav=new MediaRecorder(st,{mimeType:tipo});vzPed=[];vzGrav.ondataavailable=e=>vzPed.push(e.data);
+    vzGrav.onstop=async()=>{st.getTracks().forEach(t=>t.stop());clearInterval(vzTimer);btn.classList.remove("gravando");btn.textContent="⏳";btn.disabled=true;
+      let j={};try{j=await (await fetch("/api/youtube/ouvir",{method:"POST",headers:{"Content-Type":tipo},body:new Blob(vzPed,{type:tipo})})).json()}catch(e){j={erro:"sem conexão"}}
+      btn.textContent="🎙️";btn.disabled=false;vzGrav=null;if(!j.ok){alert("⚠ "+(j.erro||"falhou"));return}aoTexto(j.texto)};
+    vzGrav.start();vzT0=Date.now();btn.classList.add("gravando");btn.textContent="⏹ 0s";
+    vzTimer=setInterval(()=>{btn.textContent="⏹ "+Math.floor((Date.now()-vzT0)/1000)+"s"},500)
+  }catch(e){alert("Não consegui acessar o microfone: "+e.message)}}
+function vzTocar(m,t){vzAudio.src="/api/youtube/voz?m="+encodeURIComponent(m)+"&t="+t;vzAudio.play().catch(()=>{})}
+const vzLigada=()=>{try{return localStorage.getItem("yt-voz")!=="0"}catch(e){return true}};
+const vzLigar=v=>{try{localStorage.setItem("yt-voz",v?"1":"0")}catch(e){}};
+const vzUlt={};  // última resposta já vista por membro (só fala as NOVAS)
+function vzNovas(m,ms){const ag=ms.filter(x=>x.p!=="dono");const max=ag.length?ag[ag.length-1].t:0;
+  if(!(m in vzUlt)){vzUlt[m]=max;return}const novas=ag.filter(x=>x.t>vzUlt[m]);vzUlt[m]=Math.max(vzUlt[m],max);
+  if(novas.length&&vzLigada())vzTocar(m,novas[novas.length-1].t)}
+let ecM=null,ecN=-1;
+function ecAbrir(mid){ecM=mid;ecN=-1;ecCarregar();
+  $("ecVoz").onchange=()=>vzLigar($("ecVoz").checked);
+  const mandar=async t=>{t=(t||"").trim();if(!t)return;vzLiberar();$("ecEnv").disabled=true;$("ecMsg").textContent="";
+    const r=await post("/api/youtube/falar",{membro:mid,texto:t,producao:"auto",origem:"empresa"});$("ecEnv").disabled=false;
+    if(!r.ok){$("ecMsg").textContent="⚠ "+r.erro;return}$("ecTxt").value="";ecCarregar()};
+  $("ecEnv").onclick=()=>mandar($("ecTxt").value);
+  $("ecTxt").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&innerWidth>700){e.preventDefault();mandar($("ecTxt").value)}};
+  $("ecMic").onclick=()=>vzGravar($("ecMic"),mandar)}
+async function ecCarregar(){const mid=ecM;if(!mid||!$("ecMsgs"))return;
+  let r;try{r=await (await fetch("/api/youtube/conversa?m="+encodeURIComponent(mid))).json()}catch(e){return}
+  if(mid!==ecM||!$("ecMsgs"))return;const ms=(r.mensagens||[]).slice(-40);vzNovas(mid,ms);
+  if(ms.length!==ecN||ecN<0){ecN=ms.length;const b=$("ecMsgs");
+    b.innerHTML=ms.length?ms.map(x=>`<div class="bal ${x.p==="dono"?"dono":"ag"}">${esc(x.x)}${x.p!=="dono"?` <button class="vzP" data-t="${x.t}" title="ouvir">🔊</button>`:""}<small>${new Date(x.t*1000).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}</small></div>`).join(""):'<div class="vazio">Comece a conversa.</div>';
+    b.querySelectorAll(".vzP").forEach(x=>x.onclick=()=>vzTocar(mid,x.dataset.t));b.scrollTop=1e9}
+  const eq=((D&&D.mesas)||[]).find(x=>x.id==="yt-"+mid);const s=eq?situ(eq.id):{};
+  if($("ecDig"))$("ecDig").textContent=s.estado==="trabalhando"?"✍️ trabalhando / respondendo…":""}
+setInterval(()=>{if(ecM&&$("ecMsgs"))ecCarregar()},3500);
 function novaMesa(){
   sel=null;const opts=Object.entries(D.setores).filter(([k])=>k!=="comando").map(([k,v])=>`<option value="${k}"${k==="crescimento"?" selected":""}>${esc(v)}</option>`).join("");
   $("det").innerHTML=`<h2>Nova mesa</h2><div class="vazio">Ex.: "Grupo de benefícios", que divulga descontos e promoções. Ela entra como <b>vaga</b>
@@ -240,7 +291,7 @@ async function atualizar(relayout){
   $("ativos").innerHTML=trab.length?trab.map(m=>`<div data-id="${esc(m.id)}"><b style="color:${esc(m.cor)}">${esc(m.nome)}</b> · ${esc(situ(m.id).texto)}</div>`).join("")
     :'<div class="vazio">Ninguém trabalhando agora.</div>';
   $("ativos").querySelectorAll("[data-id]").forEach(e=>e.onclick=()=>detalhes(e.dataset.id));
-  if(sel&&!$("fm"))detalhes(sel);
+  if(sel&&!$("fm")&&!$("ecTxt"))detalhes(sel);
   else if(sel){const st=document.querySelector("#det .st");const s=situ(sel);if(st)st.innerHTML=`<span class="tag ${esc(s.estado)}">${esc(s.estado)}</span> ${esc(s.texto)}`}
   const rs=D.rotinas||[];
   $("rotinas").innerHTML=rs.length?rs.map(r=>{const st=r.ok===true?"✅":r.ok===false?"❌":"⏳";

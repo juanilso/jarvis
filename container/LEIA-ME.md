@@ -111,6 +111,19 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.93 — ferramenta certa por fase e conversa por voz com cada pessoa da equipe
+
+- **Melhor ferramenta primeiro, HTML por último:** layout e peças seguem a ordem do 🧰 Ferramentas (Canva primeiro;
+  se não estiver disponível, a próxima). HTML só como rascunho barato (cores, posição, ideia inicial, antes de
+  aprovar) e como camada de texto por cima das peças do Canva. Peça já pronta no Canva nunca volta a ser HTML; se o
+  Canva cair no meio do projeto, o agente avisa em vez de refazer em HTML. A ordem de layout é ajustada para HTML no fim.
+- **🏢 Empresa:** clique em alguém do Estúdio (ex.: Larissa) e converse ali mesmo — texto ou 🎙️ voz. Só ela recebe
+  (o Reginaldo não entra). A produção é a citada na fala, ou a única em andamento.
+- **🎬 Estúdio:** no chat de cada pessoa, 🎙️ Falar (transcreve e envia) e 🔊 Ouvir respostas.
+- **Respostas com a voz de cada um:** a voz própria de cada pessoa (a mesma da 📞 linha direta), gratuita, sem gastar
+  ElevenLabs; cada resposta tem 🔊 para ouvir de novo (fica guardada, não gera de novo).
+- O microfone exige o endereço HTTPS do painel (Tailscale).
+
 ## Jarvis 1.92 — Estúdio: Canva de verdade, ajuste pontual, sem desfazer o aprovado e sem gastar à toa
 
 - **Por que voltava para HTML:** o prompt do Bruno mandava “recriar em HTML o que foi desenhado no Canva” e o Diego

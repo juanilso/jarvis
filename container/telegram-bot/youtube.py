@@ -72,10 +72,15 @@ LIMITES = """LIMITES DO CANAL (não negocie): nada de cortes de transmissão de 
 trailers (só link oficial); nada de pessoas reais geradas por IA (jogadores, artistas), escudos/logos oficiais ou
 personagens com direitos autorais; imagens oficiais de filmes só do TMDB, com a atribuição; não invente números
 (placar, audiência, preço) nem depoimentos.
-O QUE FOI APROVADO É LEI: layout, peças e artes aprovados pelo dono não são redesenhados nem "voltam" ao visual antigo
-por ninguém. Peça feita no CANVA continua no Canva: para mudar, edite A MESMA peça no Canva (link no layout.md/artes.md);
-nunca recrie em HTML o que foi desenhado no Canva. AJUSTE é pontual: mude só o que foi pedido e mantenha todo o resto
-exatamente igual (os arquivos atuais são a base); se o pedido exigir mexer em mais coisa, pergunte antes.
+FERRAMENTA CERTA PARA CADA FASE: use sempre a MELHOR ferramenta disponível na ordem do dono (🧰 FERRAMENTAS): Canva
+primeiro; se ele não estiver disponível, a próxima da lista; HTML é a ÚLTIMA opção. Exceção: na fase de RASCUNHO
+(discutir cores, posição dos elementos, ideia inicial, antes do layout ser aprovado) pode usar HTML para economizar.
+Aprovada a ideia, a peça final é feita na ferramenta melhor (Canva) a partir do rascunho.
+O QUE FOI APROVADO É LEI: com o projeto avançado (layout, peças, artes aprovados) ninguém redesenha, converte de volta
+para HTML ou "volta" ao visual antigo. Peça feita no Canva continua no Canva: para mudar, edite A MESMA peça no Canva
+(link no layout.md/artes.md). Se o Canva cair no meio do caminho, NÃO refaça em HTML: avise o dono e espere (ou faça
+só a camada de texto). AJUSTE é pontual: mude só o que foi pedido e mantenha todo o resto exatamente igual (os
+arquivos atuais são a base); se o pedido exigir mexer em mais coisa, pergunte antes.
 ECONOMIA: cada geração de imagem, vídeo e voz gasta crédito do dono. Não gere de novo o que já existe e foi aprovado;
 reaproveite arquivos; teste com prévia curta antes de gerar tudo; imagens e ilustrações: prefira o generate-image do
 Canva (conta Pro do dono) antes de `jarvis-imagem`."""
@@ -188,8 +193,10 @@ do vídeo antes de qualquer montagem — é a etapa que mais pesa na qualidade.
 FERRAMENTA: siga a ordem do dono em 🧰 FERRAMENTAS (“Texto na arte, layout e peças”). Com o CANVA (1ª opção):
 list-brand-kits (use o kit de marca da equipe do canal), generate-design/create-design-from-brand-template para as
 direções, edit-design para ajustar textos/cores/posições, export-design em PNG (baixe com curl para layout/) e anote o
-link de edição de cada peça no layout.md. HTML (`jarvis-youtube quadro`) quando a peça precisa ser gerada por código
-(cena repetida com texto variável, legenda) ou o Canva estiver fora. Fundos/ilustrações: `jarvis-imagem`.
+link de edição de cada peça no layout.md. RASCUNHO para discutir com o dono (cores, posições, ideia inicial): pode
+ser em HTML (`jarvis-youtube quadro`), que é barato; quando o dono aprovar a direção, faça as peças finais no Canva a
+partir dele. HTML como peça final só se o Canva estiver fora desde o começo (e diga isso ao dono). Depois de pronto no
+Canva, nunca converta para HTML. Fundos/ilustrações: generate-image do Canva; se não der, `jarvis-imagem`.
 Entregue:
 1. layout.md: formato e resolução (1920x1080 ou 1080x1920), área segura (margens de 5%; Shorts: nada importante nos
    20% de baixo nem na lateral direita), grade, paleta (hex, contraste AA), fontes e tamanhos (título ≥ 80 px e texto
@@ -1257,6 +1264,41 @@ def conversa(mid, n=80):
             return [json.loads(x) for x in f.readlines()[-n:]]
     except (OSError, ValueError):
         return []
+
+
+def voz_mensagem(mid, t):
+    """MP3 da resposta de um membro, com a voz própria dele (voz gratuita do 📞 Linha direta: não gasta ElevenLabs).
+    Fica guardado: tocar de novo não gera de novo."""
+    if not re.fullmatch(r"[a-z0-9_-]{2,40}", mid or ""):
+        raise Erro("membro inválido")
+    try:
+        t = float(t)
+    except (TypeError, ValueError):
+        raise Erro("mensagem inválida") from None
+    msg = next((x for x in reversed(conversa(mid, 400)) if abs(float(x.get("t", 0)) - t) < 0.00005), None)
+    if not msg or msg.get("p") == "dono":
+        raise Erro("mensagem não encontrada")
+    pasta = os.path.join(DIR, ".vozes")
+    os.makedirs(pasta, exist_ok=True)
+    arq = os.path.join(pasta, f"{mid}-{int(t * 1000)}.mp3")
+    if os.path.isfile(arq) and os.path.getsize(arq) > 200:
+        return arq
+    texto = re.sub(r"\n?🧰 Usei:.*$", "", msg.get("x", ""), flags=re.S).strip()[:2500]
+    import jarvis_core
+    try:
+        import reuniao
+        voz = reuniao.voz_de(mid)
+    except Exception:  # noqa: BLE001
+        voz = None
+    if not jarvis_core.gerar_mp3(texto, arq, voz=voz):
+        raise Erro("não consegui gerar a voz agora")
+    velhos = sorted((os.path.join(pasta, x) for x in os.listdir(pasta)), key=os.path.getmtime)
+    for v in velhos[:-500]:
+        try:
+            os.remove(v)
+        except OSError:
+            pass
+    return arq
 
 
 def situacao():

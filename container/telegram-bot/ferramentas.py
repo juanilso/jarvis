@@ -75,6 +75,8 @@ def config():
         ordem[k] += [f for f in v if f not in ordem[k]]
     if c and not c.get("migr_1_92"):  # 1.92: Canva (conta Pro) vira a 1ª opção de imagem também
         ordem["imagem"] = ["canva_imagem"] + [f for f in ordem["imagem"] if f != "canva_imagem"]
+        if "html" in ordem.get("design", []):  # HTML é a última opção de layout
+            ordem["design"] = [f for f in ordem["design"] if f != "html"] + ["html"]
         try:
             c.update(ordem=ordem, migr_1_92=True)
             with open(ARQ, "w", encoding="utf-8") as f:
@@ -444,8 +446,11 @@ def regra():
         linhas.append("- As ferramentas do Canva podem estar “adiadas” na sua lista: procure-as pela busca de ferramentas "
                       "(ex.: ToolSearch com \"canva\") antes de concluir que não tem Canva. Não tem mesmo? Diga ao dono, "
                       "em vez de trocar por HTML em silêncio.")
-        linhas.append("- Layout e peças: no CANVA. HTML só para a camada de TEXTO VARIÁVEL por cima dos PNGs exportados "
-                      "do Canva (legenda, número, nome) — nunca para redesenhar fundo, moldura ou peça.")
+
+    linhas.append("- Layout e peças: a melhor ferramenta da lista (Canva primeiro); HTML é a ÚLTIMA opção. HTML "
+                  "serve para RASCUNHO barato (discutir cores/posições antes de aprovar) e para a camada de TEXTO "
+                  "VARIÁVEL por cima dos PNGs do Canva (legenda, número, nome). Peça já pronta no Canva nunca volta "
+                  "a ser HTML: ajuste é na mesma peça do Canva.")
     linhas.append(
         "- Imagem fora do Canva SEMPRE com `jarvis-imagem \"descrição em inglês, detalhada\" --saida arq.png [--formato "
         "quadrado|retrato|vertical|horizontal] [--ref img.png] [--transparente]` (segue a ordem acima, registra e avisa o "
