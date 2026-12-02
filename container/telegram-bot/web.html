@@ -1358,7 +1358,7 @@ async function chCarregar(conexoes){const r=await api("/api/chaves"+(conexoes?"?
   $("chHist").innerHTML=(r.historico||[]).map(x=>`${esc(x.quando)} · ${esc(x.acao)} · ${esc(x.chave)}`).join("<br>")||"nenhuma troca ainda";
   if(r.conexoes){$("chCon").innerHTML=r.conexoes.map(c=>`${c.status==="conectado"?"✅":c.status==="não instalado"?"⚪":"⚠️"} <b>${esc(c.nome)}</b>: ${esc(c.status)}`).join("<br>");
     $("chConAcoes").innerHTML=r.conexoes.filter(c=>c.status!=="não instalado").map(c=>`<div class="chL" data-cid="${esc(c.id)}" style="display:block"><b>${esc(c.nome)}</b>
-      <button data-c="entrar">🔐 ${c.status==="conectado"?"Trocar de conta / equipe":"Entrar na conta"}</button>${c.status==="conectado"?' <button data-c="sair">🚪 Sair da conta</button>':""}
+      <button data-c="entrar">🔐 ${c.status==="conectado"?"Trocar de conta / equipe":"Entrar na conta"}</button>${c.status==="conectado"?' <button data-c="sair">🚪 Sair da conta</button>':""}${c.extra?' <button data-c="remover">🗑 Remover esta conta</button>':""}${c.id==="canva"&&c.status!=="não instalado"?' <button data-c="adicionar" title="Outra conta do Canva: quando uma bate o limite, a equipe usa a próxima">＋ Outra conta do Canva</button>':""}
       <div class="cpasso" style="display:none;margin-top:6px"><div class="waDica">1) Abra o link, entre na conta e, no Canva, escolha a <b>equipe</b> certa antes de <b>Permitir</b>:<br><a target="_blank" rel="noopener" class="clink" style="word-break:break-all"></a><br>2) A última página vai dar erro de “localhost” (normal). Copie o endereço inteiro dela e cole aqui:</div>
       <div style="display:flex;gap:6px"><input class="cend" placeholder="http://localhost:…/callback?code=…" style="flex:1"><button data-c="concluir" class="prim">✅ Concluir</button></div></div>
       <div class="res waDica" style="margin-top:4px"></div></div>`).join("");
@@ -1368,6 +1368,10 @@ async function chConexao(el,a){const id=el.dataset.cid,res=el.querySelector(".re
   if(a==="concluir"){res.textContent="⏳ entregando ao Jarvis…";const r=await api("/api/chaves/conexao_concluir",{id,endereco:el.querySelector(".cend").value.trim()});
     res.textContent=r.erro?"⚠ "+r.erro:"✅ conectado!";if(!r.erro){el.querySelector(".cpasso").style.display="none";setTimeout(()=>chCarregar(true),1500)}return}
   const senha=$("chSenha").value;if(!senha){res.textContent="⚠ digite a senha do painel (ou o código do Telegram) lá em cima para confirmar";$("chSenha").focus();return}
+  if(a==="remover"){if(!confirm("Remover esta conta extra do Canva?"))return;const r=await api("/api/chaves/conexao_remover",{id,senha});res.textContent=r.erro?"⚠ "+r.erro:"✅ removida";if(!r.erro)chCarregar(true);return}
+  if(a==="adicionar"){res.textContent="⏳ adicionando outra conta e pedindo o link (até 40 s)…";const r=await api("/api/chaves/conexao_adicionar",{id,senha});
+    if(r.erro){res.textContent="⚠ "+r.erro;return}el.dataset.cid=r.id;res.textContent=`Conta nova: ${r.id}. Entre nela (outra conta ou outra equipe do Canva):`;
+    const l=el.querySelector(".clink");l.href=r.url;l.textContent=r.url;el.querySelector(".cpasso").style.display="block";return}
   if(a==="sair"){if(!confirm("Sair da conta? Os agentes ficam sem essa ferramenta até você entrar de novo."))return;res.textContent="⏳ saindo…";
     const r=await api("/api/chaves/conexao_sair",{id,senha});res.textContent=r.erro?"⚠ "+r.erro:"✅ saiu da conta";if(!r.erro)chCarregar(true);return}
   res.textContent="⏳ pedindo o link de login (até 40 s)…";const r=await api("/api/chaves/conexao_entrar",{id,senha});

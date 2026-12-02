@@ -28,6 +28,12 @@ CATALOGO = {
     "GEMINI_API_KEY_2": ("Google Gemini · conta 2 (reserva: entra quando a principal bate o limite)", "IAs", "aistudio.google.com/apikey (na outra conta Google)"),
     "GEMINI_API_KEY_3": ("Google Gemini · conta 3 (reserva)", "IAs", "aistudio.google.com/apikey (em outra conta Google)"),
     "GEMINI_API_KEY_4": ("Google Gemini · conta 4 (reserva)", "IAs", "aistudio.google.com/apikey (em outra conta Google)"),
+    "XAI_API_KEY_2": ("Grok (xAI) · conta 2 (reserva: entra quando a principal bate o limite)", "IAs", "console.x.ai (na outra conta)"),
+    "XAI_API_KEY_3": ("Grok (xAI) · conta 3 (reserva)", "IAs", "console.x.ai (em outra conta)"),
+    "XAI_API_KEY_4": ("Grok (xAI) · conta 4 (reserva)", "IAs", "console.x.ai (em outra conta)"),
+    "ELEVENLABS_API_KEY_2": ("ElevenLabs · conta 2 (reserva da voz; a principal fica em 🎙 Voz)", "IAs", "elevenlabs.io → Profile → API keys (na outra conta)"),
+    "ELEVENLABS_API_KEY_3": ("ElevenLabs · conta 3 (reserva da voz)", "IAs", "elevenlabs.io → API keys (em outra conta)"),
+    "ELEVENLABS_API_KEY_4": ("ElevenLabs · conta 4 (reserva da voz)", "IAs", "elevenlabs.io → API keys (em outra conta)"),
     "OPENAI_API_KEY": ("ChatGPT / gateway OpenAI (imagem, vídeo e texto)", "IAs", "platform.openai.com/api-keys ou o painel do seu gateway"),
     "DEEPSEEK_API_KEY": ("DeepSeek", "IAs", "platform.deepseek.com/api_keys"),
     "OLLAMA_API_KEY": ("Ollama Cloud", "IAs", "ollama.com/settings/keys"),
@@ -85,9 +91,11 @@ def lista():
         origem = "painel" if env in painel and painel[env] else "desligada no painel" if env in painel else \
             (".env" if v else "")
         item = {"env": env, "nome": nome, "grupo": grupo, "onde": onde, "final": _final(v),
-                "configurada": bool(v), "origem": origem, "testavel": env in TESTE_PROVEDOR or env.startswith("GEMINI_API_KEY_")}
-        if env in GEMINI_ENVS and v:
-            st = next((x for x in gemini_status() if x["env"] == env), None)
+                "configurada": bool(v), "origem": origem,
+                "testavel": env in TESTE_PROVEDOR or bool(re.match(r"(GEMINI|XAI|ELEVENLABS)_API_KEY_\d", env))}
+        g_conta = next((g for g, (_n, envs) in GRUPOS.items() if env in envs), "")
+        if g_conta and v:
+            st = next((x for x in status_contas(g_conta) if x["env"] == env), None)
             if st and st["descansando"]:
                 item["aviso"] = f"⏸ no limite até {st['ate']}; usando a próxima conta"
         itens.append(item)
@@ -154,6 +162,10 @@ def testar(env):
     aplicar()
     if env.startswith("GEMINI_API_KEY_"):  # reserva: testa a própria chave (lista os modelos)
         return _testar_gemini(os.environ.get(env, ""))
+    if env.startswith("XAI_API_KEY_"):
+        return _testar_simples("https://api.x.ai/v1/models", {"Authorization": f"Bearer {os.environ.get(env, '')}"})
+    if env.startswith("ELEVENLABS_API_KEY_"):
+        return _testar_simples("https://api.elevenlabs.io/v1/user/subscription", {"xi-api-key": os.environ.get(env, "")})
     if env == "OPENAI_API_KEY":  # testa no endereço do gateway configurado no 🎨 ChatGPT
         import chatgpt
         return chatgpt.testar()
@@ -185,17 +197,32 @@ def historico(n=12):
 CONEXOES = {"canva": "Canva", "picsart-gen-ai": "Picsart"}
 
 
+def _mcp_list():
+    import subprocess
+    r = subprocess.run(["claude", "mcp", "list"], capture_output=True, text=True, timeout=60)
+    return r.stdout + r.stderr
+
+
+def _todas_conexoes(saida):
+    """As de CONEXOES + as contas extras do Canva que você adicionou (canva-2, canva-3…)."""
+    extras = sorted({m.group(1) for m in re.finditer(r"(?m)^\s*(canva-\d+):\s", saida)},
+                    key=lambda x: int(x.split("-")[1]))
+    return {**CONEXOES, **{e: f"Canva · conta {e.split('-')[1]}" for e in extras}}
+
+
+def _conexao_valida(cid):
+    return cid in CONEXOES or bool(re.fullmatch(r"canva-\d{1,2}", cid or ""))
+
+
 def conexoes():
     """Status das conexões MCP por login (OAuth), pelo `claude mcp list`."""
-    import subprocess
     try:
-        r = subprocess.run(["claude", "mcp", "list"], capture_output=True, text=True, timeout=60)
-        saida = r.stdout + r.stderr
+        saida = _mcp_list()
     except Exception as e:  # noqa: BLE001
         return [{"id": k, "nome": n, "status": f"não consegui verificar ({type(e).__name__})"} for k, n in CONEXOES.items()]
     res = []
-    for k, n in CONEXOES.items():
-        linha = next((ln for ln in saida.splitlines() if re.search(rf"(^|[:\s]){re.escape(k)}\b", ln, re.I)), "")
+    for k, n in _todas_conexoes(saida).items():
+        linha = next((ln for ln in saida.splitlines() if re.search(rf"(^|[:\s]){re.escape(k)}(:|\s|$)", ln, re.I)), "")
         if not linha:
             st = "não instalado"
         elif "✓" in linha or "connected" in linha.lower() and "not" not in linha.lower():
@@ -204,8 +231,39 @@ def conexoes():
             st = "precisa entrar na conta"
         else:
             st = "com erro"
-        res.append({"id": k, "nome": n, "status": st})
+        res.append({"id": k, "nome": n, "status": st, "extra": k not in CONEXOES})
     return res
+
+
+def conexao_adicionar_canva():
+    """Mais uma conta do Canva (reserva): registra o mesmo servidor do Canva com outro nome (canva-2, canva-3…),
+    com login próprio. Devolve o id; depois é só entrar na conta (conexao_entrar)."""
+    import subprocess
+    saida = _mcp_list()
+    linha = next((ln for ln in saida.splitlines() if re.search(r"(^|[:\s])canva(:|\s)", ln, re.I)), "")
+    m = re.search(r"https://\S+", linha)
+    if not m:
+        raise ValueError("não achei o Canva principal instalado (rode jarvis-extras na VPS)")
+    usados = {int(x) for x in re.findall(r"(?m)^\s*canva-(\d+):", saida)}
+    n = next(i for i in range(2, 10) if i not in usados)
+    cid = f"canva-{n}"
+    r = subprocess.run(["claude", "mcp", "add", "-s", "user", "--transport", "http", cid, m.group(0)],
+                       capture_output=True, text=True, timeout=60)
+    if r.returncode:
+        raise ValueError("não consegui adicionar: " + (r.stdout + r.stderr).strip()[-300:])
+    _registrar("conta extra adicionada", cid, quem="painel")
+    return cid
+
+
+def conexao_remover(cid):
+    import subprocess
+    if not re.fullmatch(r"canva-\d{1,2}", cid or ""):
+        raise ValueError("só as contas extras do Canva saem por aqui")
+    subprocess.run(["claude", "mcp", "logout", cid], capture_output=True, text=True, timeout=60)
+    r = subprocess.run(["claude", "mcp", "remove", "-s", "user", cid], capture_output=True, text=True, timeout=60)
+    if r.returncode:
+        raise ValueError((r.stdout + r.stderr).strip()[-300:])
+    _registrar("conta extra removida", cid, quem="painel")
 
 
 # ------------------------------------------------------------ entrar/sair da conta (Canva, Picsart) pelo painel
@@ -227,7 +285,7 @@ def _nome_mcp(cid):
 
 def conexao_sair(cid):
     import subprocess
-    if cid not in CONEXOES:
+    if not _conexao_valida(cid):
         raise ValueError("conexão desconhecida")
     nome = _nome_mcp(cid)
     r = subprocess.run(["claude", "mcp", "logout", nome], capture_output=True, text=True, timeout=60)
@@ -251,7 +309,7 @@ def conexao_entrar(cid):
     import struct
     import subprocess
     import termios
-    if cid not in CONEXOES:
+    if not _conexao_valida(cid):
         raise ValueError("conexão desconhecida")
     velho = _logins.pop(cid, None)
     if velho:
@@ -342,16 +400,21 @@ def conexao_concluir(cid, endereco):
     return saida.splitlines()[-1][:200] if saida else "ok"
 
 
-# ------------------------------------------------------------ Gemini com várias contas (reserva automática)
-# A principal é GEMINI_API_KEY; GEMINI_API_KEY_2.._4 são de outras contas. Quando uma bate o limite (429, cota,
-# RESOURCE_EXHAUSTED), ela "descansa" e a próxima assume: por 2 min se o limite é por minuto, até a virada da cota
-# diária do Google (meia-noite do Pacífico) se é por dia, e 1 h nos outros casos. Vale para todos os contêineres
-# (o descanso fica em jarvis-gemini-descanso.json). Uma geração em andamento termina na mesma conta em que começou.
-GEMINI_ENVS = ("GEMINI_API_KEY", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3", "GEMINI_API_KEY_4")
+# ------------------------------------------------------------ várias contas por serviço (reserva automática)
+# Gemini (GEMINI_API_KEY + _2.._4), Grok/xAI (XAI_API_KEY + _2.._4) e ElevenLabs (a chave do painel de voz +
+# ELEVENLABS_API_KEY_2.._4). Quando uma conta bate o limite (429, cota, créditos), ela "descansa" e a próxima
+# assume na hora: 2 min se o limite é por minuto, até a virada da cota diária se é por dia, 1 h nos outros casos.
+# O descanso vale para todos os contêineres (jarvis-gemini-descanso.json). Uma geração em andamento termina na
+# mesma conta em que começou.
+GRUPOS = {
+    "gemini": ("Gemini", ("GEMINI_API_KEY", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3", "GEMINI_API_KEY_4")),
+    "xai": ("Grok (xAI)", ("XAI_API_KEY", "XAI_API_KEY_2", "XAI_API_KEY_3", "XAI_API_KEY_4")),
+    "elevenlabs": ("ElevenLabs", ("ELEVENLABS_PAINEL", "ELEVENLABS_API_KEY_2", "ELEVENLABS_API_KEY_3",
+                                  "ELEVENLABS_API_KEY_4")),
+}
+GEMINI_ENVS = GRUPOS["gemini"][1]
 ARQ_DESCANSO = os.path.join(CONFIG_DIR, "jarvis-gemini-descanso.json")
 _fixa = threading.local()
-
-
 _descanso_mem = {}  # cópia em memória (se o arquivo não puder ser gravado)
 
 
@@ -364,39 +427,53 @@ def _descanso():
         return dict(_descanso_mem)
 
 
-def gemini_contas():
-    """[(env, chave)] das contas do Gemini cadastradas, na ordem."""
+def _valor(env):
+    if env == "ELEVENLABS_PAINEL":  # a principal da ElevenLabs fica no painel de voz (não no cofre de chaves)
+        try:
+            import elevenlabs
+            return elevenlabs.config().get("token", "")
+        except Exception:  # noqa: BLE001
+            return ""
+    return os.environ.get(env, "")
+
+
+def contas(grupo):
+    """[(env, chave)] das contas cadastradas do serviço, na ordem."""
     aplicar()
-    return [(e, os.environ.get(e, "")) for e in GEMINI_ENVS if os.environ.get(e, "")]
+    return [(e, _valor(e)) for e in GRUPOS[grupo][1] if _valor(e)]
 
 
-def gemini_atual():
-    """A chave do Gemini a usar agora: a fixada nesta geração, senão a 1ª conta que não está descansando
+def _fixas():
+    if not hasattr(_fixa, "d"):
+        _fixa.d = {}
+    return _fixa.d
+
+
+def atual(grupo):
+    """A chave a usar agora: a fixada nesta geração, senão a 1ª conta que não está descansando
     (todas descansando: a que volta primeiro). "" se não há nenhuma."""
-    if getattr(_fixa, "chave", ""):
-        return _fixa.chave
-    return _livre_agora()
+    return _fixas().get(grupo) or _livre_agora(grupo)
 
 
-def _livre_agora():
-    contas = gemini_contas()
-    if not contas:
+def _livre_agora(grupo="gemini"):
+    cs = contas(grupo)
+    if not cs:
         return ""
     d, agora = _descanso(), time.time()
-    for env, k in contas:
+    for env, k in cs:
         r = d.get(env) or {}
         if r.get("ate", 0) <= agora or r.get("final") != k[-6:]:  # chave trocada = descanso não vale mais
             return k
-    return min(contas, key=lambda c: (d.get(c[0]) or {}).get("ate", 0))[1]
+    return min(cs, key=lambda c: (d.get(c[0]) or {}).get("ate", 0))[1]
 
 
-def gemini_env(chave):
-    return next((e for e, k in gemini_contas() if k == chave), "")
+def env_de(grupo, chave):
+    return next((e for e, k in contas(grupo) if k == chave), "")
 
 
 def eh_limite(msg):
     return bool(re.search(r"\b429\b|RESOURCE_EXHAUSTED|quota|rate.?limit|too many requests|limit exceeded|exceeded your"
-                          r"|billing|credits? (?:exhausted|depleted)|insufficient",
+                          r"|billing|credits? (?:exhausted|depleted)|insufficient|out of credits|not enough credits",
                           str(msg or ""), re.I))
 
 
@@ -416,14 +493,15 @@ def _ate(msg):
     return agora + 3600
 
 
-def gemini_cansou(chave, msg=""):
+def cansou(grupo, chave, msg="", segundos=None):
     """Marca a conta desta chave como no limite. Devolve True se há outra conta para tentar."""
-    env = gemini_env(chave)
+    env = env_de(grupo, chave)
     if not env:
         return False
     with _trava:
         d = _descanso()
-        d[env] = {"ate": _ate(msg), "final": chave[-6:], "motivo": str(msg)[:200], "quando": time.strftime("%Y-%m-%d %H:%M")}
+        d[env] = {"ate": time.time() + segundos if segundos else _ate(msg), "final": chave[-6:],
+                  "motivo": str(msg)[:200], "quando": time.strftime("%Y-%m-%d %H:%M")}
         _descanso_mem.clear()
         _descanso_mem.update(d)
         try:
@@ -434,29 +512,34 @@ def gemini_cansou(chave, msg=""):
             os.replace(ARQ_DESCANSO + ".tmp", ARQ_DESCANSO)
         except OSError:
             pass
-    _registrar(f"limite: passou para a próxima conta ({str(msg)[:80]})", env, quem="automático")
-    return _livre_agora() != chave
+    _registrar(f"limite: passou para a próxima conta ({str(msg)[:80]})", env if env != "ELEVENLABS_PAINEL" else
+               "ElevenLabs (principal)", quem="automático")
+    return _livre_agora(grupo) != chave
 
 
-def com_gemini(func, *a, chave=None, **k):
-    """Roda func(*a, **k) com uma conta do Gemini fixada (gemini_atual() devolve ela durante a chamada). Se der
-    limite e houver outra conta, tenta na próxima. chave=…: só aquela conta (ex.: editar um clipe feito nela)."""
-    tentadas, ultimo_erro = set(), "nenhuma chave do Gemini cadastrada"
+def com_conta(grupo, func, *a, chave=None, pular=None, **k):
+    """Roda func(*a, **k) com uma conta do serviço fixada (atual(grupo) devolve ela durante a chamada). Se der limite
+    e houver outra conta, tenta na próxima. chave=…: só aquela conta. pular=regex: outros erros que também passam
+    para a próxima conta (ex.: a voz não existe nesta conta da ElevenLabs), com 1 h de descanso."""
+    nome = GRUPOS[grupo][0]
+    tentadas, ultimo_erro = set(), f"nenhuma chave do {nome} cadastrada"
     while True:
-        k_atual = chave or gemini_atual()
+        k_atual = chave or atual(grupo)
         if not k_atual or k_atual in tentadas:
-            raise RuntimeError("todas as contas do Gemini estão no limite agora; " + str(ultimo_erro)[:300])
+            raise RuntimeError(f"todas as contas do {nome} estão no limite agora; " + str(ultimo_erro)[:300])
         tentadas.add(k_atual)
-        anterior = getattr(_fixa, "chave", "")
-        _fixa.chave = k_atual
+        fx = _fixas()
+        anterior = fx.get(grupo, "")
+        fx[grupo] = k_atual
         try:
             return func(*a, **k)
         except Exception as e:  # noqa: BLE001
             ultimo_erro = e
-            if chave or not eh_limite(str(e)) or not gemini_cansou(k_atual, str(e)):
+            outro = bool(pular and re.search(pular, str(e), re.I))
+            if chave or not (eh_limite(str(e)) or outro) or not cansou(grupo, k_atual, str(e), 3600 if outro and not eh_limite(str(e)) else None):
                 raise
         finally:
-            _fixa.chave = anterior
+            fx[grupo] = anterior
 
 
 def _hora_br(ts):
@@ -468,16 +551,41 @@ def _hora_br(ts):
         return time.strftime("%d/%m %H:%M", time.localtime(ts))
 
 
-def gemini_status():
+def status_contas(grupo):
     """Para o painel: cada conta, se está ativa ou descansando (até quando)."""
     d, agora, res = _descanso(), time.time(), []
-    for env, k in gemini_contas():
+    for env, k in contas(grupo):
         r = d.get(env) or {}
         desc = r.get("ate", 0) > agora and r.get("final") == k[-6:]
         res.append({"env": env, "final": _final(k), "descansando": desc,
                     "ate": _hora_br(r["ate"]) if desc else "",
                     "motivo": r.get("motivo", "") if desc else ""})
     return res
+
+
+# compatibilidade (código que já usava os nomes do Gemini)
+def gemini_contas():
+    return contas("gemini")
+
+
+def gemini_atual():
+    return atual("gemini")
+
+
+def gemini_env(chave):
+    return env_de("gemini", chave)
+
+
+def gemini_cansou(chave, msg=""):
+    return cansou("gemini", chave, msg)
+
+
+def com_gemini(func, *a, chave=None, **k):
+    return com_conta("gemini", func, *a, chave=chave, **k)
+
+
+def gemini_status():
+    return status_contas("gemini")
 
 
 def _testar_gemini(chave):
@@ -491,6 +599,21 @@ def _testar_gemini(chave):
                                                            headers={"x-goog-api-key": chave}), timeout=30) as r:
             n = len(json.loads(r.read()).get("models", []))
         return {"ok": True, "texto": f"funcionando ({n} modelos visíveis)"}
+    except urllib.error.HTTPError as e:
+        return {"ok": False, "texto": f"HTTP {e.code}: {e.read().decode(errors='replace')[:200]}"}
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "texto": f"{type(e).__name__}: {str(e)[:200]}"}
+
+
+def _testar_simples(url, cab):
+    import urllib.error
+    import urllib.request
+    if not any(v.split()[-1] for v in cab.values()):
+        return {"ok": False, "texto": "chave não configurada"}
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={**cab, "User-Agent": "Jarvis"}), timeout=30) as r:
+            r.read()
+        return {"ok": True, "texto": "funcionando"}
     except urllib.error.HTTPError as e:
         return {"ok": False, "texto": f"HTTP {e.code}: {e.read().decode(errors='replace')[:200]}"}
     except Exception as e:  # noqa: BLE001

@@ -151,6 +151,17 @@ def _video(r):
 
 # ------------------------------------------------------------------ Grok Imagine (xAI)
 def grok(texto, proporcao="16:9", resolucao="720p", primeiro=None, segundos=None):
+    """Grok Imagine na 1ª conta do xAI fora do limite (reserva automática: 🔑 Chaves → Grok · conta 2…4)."""
+    import chaves
+    try:
+        return chaves.com_conta("xai", _grok_uma, texto, proporcao, resolucao, primeiro, segundos)
+    except RuntimeError as e:
+        if isinstance(e, Erro):
+            raise
+        raise Erro(str(e)) from None
+
+
+def _grok_uma(texto, proporcao="16:9", resolucao="720p", primeiro=None, segundos=None):
     """Vídeo pelo Grok Imagine (API do xAI, cobrada por segundo em console.x.ai; a assinatura SuperGrok não vale aqui).
     POST /v1/videos/generations → request_id → GET /v1/videos/{id} até "done" → video.url. Devolve (mp4, id, modelo)."""
     try:
@@ -158,7 +169,7 @@ def grok(texto, proporcao="16:9", resolucao="720p", primeiro=None, segundos=None
         chaves.aplicar()
     except Exception:  # noqa: BLE001
         pass
-    chave = os.environ.get("XAI_API_KEY", "")
+    chave = chaves.atual("xai")
     if not chave:
         raise Erro("sem chave do xAI (🔑 Chaves › Grok (xAI): XAI_API_KEY, com créditos em console.x.ai)")
     base = os.environ.get("JARVIS_XAI_URL", "https://api.x.ai/v1").rstrip("/")

@@ -1850,12 +1850,18 @@ class Handler(BaseHTTPRequestHandler):
             env = str(dados.get("env") or "")
             if acao == "testar":
                 return self._json(chaves.testar(env))
-            if acao in ("conexao_sair", "conexao_entrar", "conexao_concluir"):  # Canva/Picsart pelo painel
+            if acao in ("conexao_sair", "conexao_entrar", "conexao_concluir", "conexao_adicionar", "conexao_remover"):
                 if acao != "conexao_concluir" and not senha_confere(dados.get("senha")):
                     return self._json({"erro": ERRO_SENHA}, 403)
                 cid = str(dados.get("id") or "")
                 try:
-                    if acao == "conexao_sair":
+                    if acao == "conexao_adicionar":  # mais uma conta do Canva: registra e já começa o login
+                        cid = chaves.conexao_adicionar_canva()
+                        r = {"ok": True, "id": cid, "url": chaves.conexao_entrar(cid)}
+                    elif acao == "conexao_remover":
+                        chaves.conexao_remover(cid)
+                        r = {"ok": True}
+                    elif acao == "conexao_sair":
                         r = {"ok": True, "texto": chaves.conexao_sair(cid)}
                     elif acao == "conexao_entrar":
                         r = {"ok": True, "url": chaves.conexao_entrar(cid)}
@@ -1863,10 +1869,11 @@ class Handler(BaseHTTPRequestHandler):
                         r = {"ok": True, "texto": chaves.conexao_concluir(cid, dados.get("endereco"))}
                 except Exception as e:  # noqa: BLE001
                     return self._json({"erro": str(e)[:400]}, 400)
-                if acao != "conexao_entrar":
+                if acao in ("conexao_sair", "conexao_concluir", "conexao_remover"):
                     try:
                         rotinas.avisar_telegram(f"🔑 {chaves.CONEXOES.get(cid, cid)}: "
-                                                + ("saiu da conta pelo painel" if acao == "conexao_sair" else "conta conectada pelo painel"))
+                                                + {"conexao_sair": "saiu da conta pelo painel", "conexao_remover":
+                                                   "conta extra removida pelo painel"}.get(acao, "conta conectada pelo painel"))
                     except Exception:  # noqa: BLE001
                         pass
                 return self._json(r)

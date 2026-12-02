@@ -77,9 +77,15 @@ def salvar(novo):
 
 def _req(caminho, corpo=None, tempo=60, aceitar="application/json"):
     c = config()
-    if not c["token"]:
+    token = c["token"]
+    try:  # conta fixada pela reserva automática (chaves.com_conta("elevenlabs", …)); senão a principal do painel
+        import chaves
+        token = chaves.atual("elevenlabs") or token
+    except Exception:  # noqa: BLE001
+        pass
+    if not token:
         raise RuntimeError("chave da ElevenLabs não configurada")
-    cab = {"xi-api-key": c["token"], "Accept": aceitar, "User-Agent": "Jarvis/1.44"}
+    cab = {"xi-api-key": token, "Accept": aceitar, "User-Agent": "Jarvis/1.44"}
     dados = None
     if corpo is not None:
         dados = json.dumps(corpo).encode()
@@ -96,6 +102,17 @@ def _req(caminho, corpo=None, tempo=60, aceitar="application/json"):
         except (ValueError, AttributeError):
             pass
         raise RuntimeError(f"ElevenLabs HTTP {e.code}: {str(detalhe)[:200]}") from None
+
+
+def _falar(caminho, corpo, tempo):
+    """Texto → fala na 1ª conta da ElevenLabs que não está no limite (reserva automática: 🔑 Chaves →
+    ElevenLabs · conta 2…4). Conta sem esta voz (voice_not_found) também passa para a próxima."""
+    try:
+        import chaves
+        return chaves.com_conta("elevenlabs", _req, caminho, corpo, tempo=tempo, aceitar="audio/mpeg",
+                                pular=r"voice_not_found|voice.*not.*found|HTTP 404")
+    except ImportError:
+        return _req(caminho, corpo, tempo=tempo, aceitar="audio/mpeg")
 
 
 def vozes():
@@ -166,8 +183,7 @@ def gerar_ogg(texto, voz=None, gratuita=None):
                                             "speed": c["velocidade"]}}
                 if c["modelo"] == "eleven_multilingual_v2":
                     corpo.pop("language_code")
-                audio = _req(f"/v1/text-to-speech/{id_voz}?output_format=mp3_44100_128", corpo, tempo=90,
-                             aceitar="audio/mpeg")
+                audio = _falar(f"/v1/text-to-speech/{id_voz}?output_format=mp3_44100_128", corpo, 90)
                 with open(mp3, "wb") as f:
                     f.write(audio)
                 origem = "elevenlabs"
@@ -220,8 +236,7 @@ def narrar_mp3(texto, destino, voz=None):
                     corpo.pop("language_code")
                 try:
                     with open(mp3, "wb") as f:
-                        f.write(_req(f"/v1/text-to-speech/{id_voz}?output_format=mp3_44100_128", corpo, tempo=180,
-                                     aceitar="audio/mpeg"))
+                        f.write(_falar(f"/v1/text-to-speech/{id_voz}?output_format=mp3_44100_128", corpo, 180))
                     feito = True
                 except Exception as e:  # noqa: BLE001
                     print("elevenlabs: falhou, usando a voz gratuita:", str(e)[:200], flush=True)

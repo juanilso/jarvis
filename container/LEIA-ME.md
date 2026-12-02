@@ -111,6 +111,12 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.87: 🔄 contas reserva para Grok, ElevenLabs e Canva
+
+- **🔑 Chaves** ganhou contas reserva: **Grok (xAI) · conta 2, 3 e 4** e **ElevenLabs · conta 2, 3 e 4** (a principal da ElevenLabs continua em 🎙 Voz). Junto com as do Gemini (1.81), funcionam igual: quando a conta em uso bate o limite (cota, créditos, 429), a próxima assume na hora e a que bateu descansa (2 min / até a virada do dia / 1 h). Em 🔑 Chaves aparece "⏸ no limite até…".
+- **ElevenLabs**: as vozes são por conta. Adicione a MESMA voz (da biblioteca) em cada conta reserva; conta sem a voz é pulada (1 h).
+- **Canva**: em 🔑 Chaves e conexões → Canva → **＋ Outra conta do Canva**. Confirme com a senha/código, abra o link e entre com a outra conta (ou outra equipe), cole o endereço final e **✅ Concluir**. Fica como "Canva · conta 2" (dá para remover). A equipe passa a saber que tem várias contas e, se uma der limite, continua a peça na próxima.
+
 ## Jarvis 1.86: 📞 linha direta e 🤝 reuniões pelo WhatsApp (texto ou áudio, cada um com a sua voz)
 
 No seu WhatsApp (o do Reginaldo), comece a mensagem — escrita ou falada — chamando alguém:

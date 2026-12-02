@@ -36,9 +36,9 @@ FERRAMENTAS = {
     "gemini_video": ("Gemini Omni · vídeo com IA (motor do Flow)", "video", "🔑 Chaves › GEMINI_API_KEY (+ contas reserva GEMINI_API_KEY_2…4; créditos no AI Studio)"),
     "chatgpt_video": ("ChatGPT · vídeo pelo seu gateway", "video", "🧠 Cérebro › 🎨 ChatGPT (modelo de vídeo)"),
     "grok_video": ("Grok Imagine (xAI) · vídeo com IA, com áudio", "video",
-                   "🔑 Chaves › Grok (xAI): XAI_API_KEY, com créditos em console.x.ai (a assinatura SuperGrok não vale para a API)"),
+                   "🔑 Chaves › Grok (xAI): XAI_API_KEY (+ contas reserva XAI_API_KEY_2…4), com créditos em console.x.ai (a assinatura SuperGrok não vale para a API)"),
     "animar": ("Animar imagem (ffmpeg, grátis)", "video", "sempre disponível"),
-    "elevenlabs": ("ElevenLabs · voz", "voz", "🧠 Cérebro › voz/ElevenLabs (chave e créditos)"),
+    "elevenlabs": ("ElevenLabs · voz", "voz", "🧠 Cérebro › voz/ElevenLabs (chave e créditos) + 🔑 Chaves › ElevenLabs · conta 2…4 (reservas)"),
     "voz_gratis": ("Voz gratuita (Edge)", "voz", "sempre disponível"),
     "canva": ("Canva · modelos, kit de marca da equipe, edição; exporta PNG/MP4", "design",
               "🧠 Cérebro › 🔑 Chaves e conexões › Canva (conta e equipe)"),
@@ -204,7 +204,7 @@ def configurada(fid):
         except Exception:  # noqa: BLE001
             return False
     if fid == "grok_video":
-        return bool(os.environ.get("XAI_API_KEY"))
+        return any(os.environ.get(e) for e in ("XAI_API_KEY", "XAI_API_KEY_2", "XAI_API_KEY_3", "XAI_API_KEY_4"))
     if fid == "canva":
         return _canva_conectado()
     return True
@@ -214,16 +214,22 @@ _canva = {"t": 0, "ok": False}
 
 
 def _canva_conectado():
-    """Canva conectado no Claude do Jarvis? (`claude mcp list`, guardado por 10 min)"""
-    if time.time() - _canva["t"] < 600:
-        return _canva["ok"]
-    try:
-        import chaves
-        _canva["ok"] = any(c["id"] == "canva" and c["status"] == "conectado" for c in chaves.conexoes())
-    except Exception:  # noqa: BLE001
-        _canva["ok"] = False
-    _canva["t"] = time.time()
-    return _canva["ok"]
+    """Alguma conta do Canva conectada no Claude do Jarvis? (`claude mcp list`, guardado por 10 min)"""
+    return bool(canva_contas())
+
+
+def canva_contas():
+    """Ids das contas do Canva conectadas, na ordem (canva, canva-2, …)."""
+    if time.time() - _canva["t"] >= 600:
+        try:
+            import chaves
+            _canva["contas"] = [c["id"] for c in chaves.conexoes()
+                                if (c["id"] == "canva" or c["id"].startswith("canva-")) and c["status"] == "conectado"]
+        except Exception:  # noqa: BLE001
+            _canva["contas"] = []
+        _canva["ok"] = bool(_canva["contas"])
+        _canva["t"] = time.time()
+    return _canva.get("contas", ["canva"] if _canva.get("ok") else [])
 
 
 def estado():
@@ -405,7 +411,11 @@ def regra():
         "mostre com `previa`). Guarde o link de edição do Canva no .md da entrega para o dono ajustar à mão. "
         "HTML (`jarvis-youtube quadro`) quando o Canva não servir para a peça (ex.: legenda animada, quadro gerado "
         "por código) ou estiver fora.\n"
-        "- Se a ferramenta falhar: NÃO invente limite, NÃO entregue substituto improvisado. Diga ao dono o erro REAL que o "
+        + (f"- O dono tem {len(canva_contas())} contas do Canva conectadas ({', '.join(canva_contas())}): as ferramentas "
+           "de cada uma têm o nome dela (ex.: mcp__canva-2__generate-design). Se uma der limite/cota/erro de crédito, "
+           "continue a MESMA peça na próxima conta (exporte e importe o que precisar) e diga ao dono qual usou.\n"
+           if len(canva_contas()) > 1 else "")
+        + "- Se a ferramenta falhar: NÃO invente limite, NÃO entregue substituto improvisado. Diga ao dono o erro REAL que o "
         "comando mostrou, onde resolver (o comando mostra) e pare até ele responder. Em categoria ESTRITO isso é "
         "obrigatório; nas outras, pode usar a próxima da lista dizendo qual usou.")
     if c["notas"].strip():
