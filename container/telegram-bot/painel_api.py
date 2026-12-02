@@ -23,7 +23,8 @@ PADRAO = {"url": os.environ.get("PAINEL_API_URL", "https://pg.tvdc.site/api.php"
           "token": os.environ.get("PAINEL_API_TOKEN", ""),
           "acao_renovar": os.environ.get("PAINEL_ACAO_RENOVAR", "").strip(),
           "url_renovar": os.environ.get("PAINEL_URL_RENOVAR", "").strip(),
-          "ipv4": os.environ.get("PAINEL_IPV4", "auto"),  # auto | sim | nao  # vazio = mesmo domínio + /api_renew.php
+          "ipv4": os.environ.get("PAINEL_IPV4", "auto"),  # auto | sim | nao
+          "user_agent": os.environ.get("PAINEL_USER_AGENT", ""),  # vazio = a identificação do Jarvis  # vazio = mesmo domínio + /api_renew.php
           "teste_horas": os.environ.get("PAINEL_TESTE_HORAS", "4"),
           "testes_dia": os.environ.get("PAINEL_TESTES_DIA", "20"),
           "planos": os.environ.get("PAINEL_PLANOS", "25=1,30=1"),
@@ -167,6 +168,10 @@ def _abrir(req):
         return r
 
 
+def _ua():
+    return (config().get("user_agent") or "").strip()[:200] or UA
+
+
 def diagnostico_conexao():
     """Para o 🔌 Testar: como a VPS enxerga o painel (DNS IPv4/IPv6) e o que cada caminho responde."""
     import urllib.parse as up
@@ -183,10 +188,17 @@ def diagnostico_conexao():
     except OSError:
         v6 = []
     linhas.append(f"DNS de {host}: IPv4 {', '.join(v4) or '—'} · IPv6 {', '.join(v6) or '—'}")
+    linhas.append(f"Endereço usado: {base}")
     q = up.urlencode({"action": "check_validity", "username": "jarvis-teste-conexao-0000", "token": c["token"]})
-    for rot, ipv4 in (("caminho normal", False), ("só IPv4", True)):
-        req = urllib.request.Request(base + ("&" if "?" in base else "?") + q,
-                                     headers={"User-Agent": UA, "Accept": "application/json"})
+    # mesma chamada com identificações diferentes: se só uma passar, o servidor do painel filtra por User-Agent
+    for rot, ipv4, ua, accept in (("caminho normal", False, _ua(), "application/json"),
+                                  ("só IPv4", True, _ua(), "application/json"),
+                                  ("identificação simples (curl)", False, "curl/8.5.0", "*/*"),
+                                  ("sem cabeçalho Accept", False, _ua(), None)):
+        cab = {"User-Agent": ua}
+        if accept:
+            cab["Accept"] = accept
+        req = urllib.request.Request(base + ("&" if "?" in base else "?") + q, headers=cab)
         try:
             t = _abrir_modo(req, ipv4)
             linhas.append(f"{rot}: HTTP 200 · {_limpar(' '.join(t.split()))[:120]}")
@@ -219,7 +231,7 @@ def _chamar(acao, _url=None, _post=None, **params):
     base = _url or url_api(c["url"])
     corpo = urllib.parse.urlencode({k: v for k, v in (_post or {}).items() if v not in (None, "")}).encode() \
         if _post is not None else None
-    cab = {"User-Agent": UA, "Accept": "application/json"}
+    cab = {"User-Agent": _ua(), "Accept": "application/json"}
     if corpo is not None:
         cab["Content-Type"] = "application/x-www-form-urlencoded"
     req = urllib.request.Request(base + ("&" if "?" in base else "?") + urllib.parse.urlencode(q), data=corpo,

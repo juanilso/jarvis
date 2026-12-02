@@ -111,6 +111,11 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.91.2: diagnóstico do painel por identificação (User-Agent)
+
+- O 🔌 Testar conexão agora mostra o endereço usado e tenta a mesma consulta com identificações diferentes (a do Jarvis, `curl`, sem Accept). Se só uma passar, o servidor do painel está filtrando por User-Agent.
+- Novo campo **Identificação (User-Agent) para o painel** em Configurar atendimento (vazio = a do Jarvis), para usar a que o seu servidor aceita.
+
 ## Jarvis 1.91.1: painel de revenda pelo IPv4 quando o IPv6 erra
 
 - Se a chamada normal ao painel der 404/erro e pelo **IPv4** funcionar, o Jarvis passa a usar só IPv4 para o painel (caso comum: o navegador entra pelo IPv4 e a VPS pelo IPv6, que aponta para outro servidor). O 🔌 Testar mostra "(pelo IPv4)".
