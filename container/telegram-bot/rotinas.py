@@ -547,9 +547,14 @@ def _youtube(dados):
                               "agente", de=(quem["nome"] if quem else "Jarvis"))
             return 200, {"ok": True, "texto": f"✅ pedido na fila de {m['nome']}"}
         if op == "nova":
-            p = yt.nova_producao(dados.get("titulo"), str(dados.get("formato") or "horizontal"), str(dados.get("ideia") or ""),
-                                 "jarvis" if not quem else quem["nome"])
-            return 200, {"ok": True, "texto": f"✅ produção {p['id']} criada; o briefing já está com o Rafael"}
+            p = yt.nova_producao(dados.get("titulo"), str(dados.get("formato") or ""), str(dados.get("ideia") or ""),
+                                 "jarvis" if not quem else quem["nome"], canal_id=str(dados.get("canal") or "") or None)
+            return 200, {"ok": True, "texto": f"✅ produção {p['id']} criada no canal {yt.canal(p.get('canal'))['nome']}; "
+                                              "o briefing já está com o Rafael"}
+        if op == "canais":
+            return 200, {"ok": True, "texto": "\n".join(
+                f"{c['id']}: {c['nome']}" + (f" — {c['nicho']}" if c.get("nicho") else "") + ("" if c.get("ativo", True) else " (pausado)")
+                for c in yt.canais())}
         if op == "contratar":
             if quem and quem["id"] != "estrategista":
                 return 403, {"ok": False, "erro": "só o Rafael (chefe da equipe), o Reginaldo ou o dono contratam"}
@@ -625,7 +630,8 @@ def _youtube(dados):
             try:
                 meta = clipes.gerar(str(dados.get("texto") or "")[:6000], saida, fmt, dentro(dados.get("quadro"), True),
                                     dentro(dados.get("quadro_final"), True), dados.get("segundos"),
-                                    str(dados.get("resolucao") or "") or None, None, editar)
+                                    str(dados.get("resolucao") or "") or None,
+                                    (str(dados.get("motor") or "") if dados.get("motor") in clipes.MOTORES else None), editar)
             except clipes.Erro as e:
                 return 422, {"ok": False, "erro": str(e)}
             try:

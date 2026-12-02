@@ -24,7 +24,8 @@ ARQ_GASTO = os.path.join(DIR_YT, "clipes-gasto.json")
 UA = "jarvis-clipes/1.0"
 MODELOS_GEMINI = ["gemini-omni-1.2-flash", "gemini-omni-1.1-flash"]
 CUSTO_SEG = {"gemini-omni-1.2-flash": 0.07, "gemini-omni-1.1-flash": 0.10}  # estimativa US$/s em 720p (só informativo)
-PADRAO = {"motor": "gemini", "modelo_gemini": "", "resolucao": "720p", "segundos": 8}
+PADRAO = {"motor": "gemini", "modelo_gemini": "", "modelo_grok": "grok-imagine-video-1.5", "resolucao": "720p", "segundos": 8}
+MOTORES = {"gemini": "gemini_video", "chatgpt": "chatgpt_video", "grok": "grok_video"}
 _trava = threading.Lock()
 _tarefas = {}  # id → {estado, texto, arquivo, erro, desde}
 
@@ -44,8 +45,13 @@ def config():
 
 def salvar_config(novo):
     c = config()
-    if novo.get("motor") in ("gemini", "chatgpt"):
+    if novo.get("motor") in MOTORES:
         c["motor"] = novo["motor"]
+    if "modelo_grok" in novo:
+        m = str(novo["modelo_grok"] or "").strip() or PADRAO["modelo_grok"]
+        if not re.fullmatch(r"[a-z0-9][a-z0-9.\-]{2,60}", m):
+            raise Erro("nome de modelo inválido")
+        c["modelo_grok"] = m
     if "modelo_gemini" in novo:
         m = str(novo["modelo_gemini"] or "").strip()
         if m and not re.fullmatch(r"[a-z0-9][a-z0-9.\-]{2,60}", m):
@@ -141,6 +147,55 @@ def _video(r):
             return c
     v = r.get("output_video")
     return v if isinstance(v, dict) else None
+
+
+# ------------------------------------------------------------------ Grok Imagine (xAI)
+def grok(texto, proporcao="16:9", resolucao="720p", primeiro=None, segundos=None):
+    """Vídeo pelo Grok Imagine (API do xAI, cobrada por segundo em console.x.ai; a assinatura SuperGrok não vale aqui).
+    POST /v1/videos/generations → request_id → GET /v1/videos/{id} até "done" → video.url. Devolve (mp4, id, modelo)."""
+    try:
+        import chaves
+        chaves.aplicar()
+    except Exception:  # noqa: BLE001
+        pass
+    chave = os.environ.get("XAI_API_KEY", "")
+    if not chave:
+        raise Erro("sem chave do xAI (🔑 Chaves › Grok (xAI): XAI_API_KEY, com créditos em console.x.ai)")
+    base = os.environ.get("JARVIS_XAI_URL", "https://api.x.ai/v1").rstrip("/")
+    modelo = config().get("modelo_grok") or PADRAO["modelo_grok"]
+    cab = {"Authorization": f"Bearer {chave}", "Content-Type": "application/json", "User-Agent": UA}
+
+    def pedir(url, corpo=None, tempo=60):
+        req = urllib.request.Request(url, data=json.dumps(corpo).encode() if corpo is not None else None, headers=cab)
+        try:
+            with urllib.request.urlopen(req, timeout=tempo) as r:
+                return json.loads(r.read() or b"{}")
+        except urllib.error.HTTPError as e:
+            msg = e.read().decode(errors="replace")[:400]
+            raise Erro(f"Grok HTTP {e.code}: {msg}") from None
+    corpo = {"model": modelo, "prompt": texto, "aspect_ratio": proporcao,
+             "resolution": "480p" if resolucao == "360p" else "720p",
+             "duration": max(1, min(15, int(segundos or 8)))}
+    if primeiro:
+        mime = "image/png" if primeiro[:4] == b"\x89PNG" else "image/jpeg"
+        corpo["image"] = {"url": f"data:{mime};base64," + base64.b64encode(primeiro).decode()}
+    rid = pedir(f"{base}/videos/generations", corpo).get("request_id")
+    if not rid:
+        raise Erro("o Grok não devolveu o pedido (request_id)")
+    fim = time.time() + 900
+    while time.time() < fim:
+        time.sleep(6)
+        r = pedir(f"{base}/videos/{rid}")
+        st = str(r.get("status") or "").lower()
+        if st == "done" or (r.get("video") or {}).get("url"):
+            url = (r.get("video") or {}).get("url")
+            if not url:
+                raise Erro("o Grok terminou sem vídeo (pode ter sido barrado pela moderação): " + json.dumps(r)[:200])
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=300) as v:
+                return v.read(), rid, r.get("model") or modelo
+        if st in ("failed", "expired", "error"):
+            raise Erro(f"o Grok não gerou o vídeo ({st}): {json.dumps(r.get('error') or r)[:200]}")
+    raise Erro("o Grok demorou mais de 15 min")
 
 
 def _baixar(r):
@@ -280,21 +335,38 @@ def gerar(prompt, saida, formato="horizontal", quadro=None, quadro_final=None, s
         formato = m.get("formato", formato)
         prop = "9:16" if formato == "vertical" else "16:9"
     import ferramentas
-    fid = "chatgpt_video" if motor == "chatgpt" else "gemini_video"
-    try:
-        if motor == "chatgpt":
-            import chatgpt
-            mp4, modelo = chatgpt.video_bytes(prompt, formato, segundos, quadro)
-            iid = ""
-        else:
-            mp4, iid, modelo = gemini(prompt, prop, resolucao, leia(quadro), leia(quadro_final), anterior, segundos,
-                                      modelo_fixo, conta)
-            conta = ultima_conta()
-        ferramentas.ok(fid)
-    except Exception as e:  # noqa: BLE001
-        _tipo, explica = ferramentas.falhou(fid, e)
-        raise Erro(f"{ferramentas.FERRAMENTAS[fid][0]} falhou: {explica} ({str(e)[:250]}). Onde resolver: "
-                   f"{ferramentas.FERRAMENTAS[fid][2]}. Avise o dono com esse erro real e espere; não improvise.") from None
+    # quem gera: o motor pedido; sem pedido, a ordem da 🧰 Central de ferramentas (vídeo) — e, fora do modo ESTRITO,
+    # a próxima da lista se a primeira falhar
+    if motor and (editar_de or motor != c["motor"]):
+        motores = [motor]
+    else:
+        por_ordem = [m for f in ferramentas.ordem("video") for m, fm in MOTORES.items()
+                     if fm == f and ferramentas.configurada(f)]
+        motores = por_ordem or [motor]
+        if ferramentas.config()["estrito"].get("video"):
+            motores = motores[:1]
+    erros = []
+    for motor in motores:
+        fid = MOTORES.get(motor, "gemini_video")
+        try:
+            if motor == "chatgpt":
+                import chatgpt
+                mp4, modelo = chatgpt.video_bytes(prompt, formato, segundos, quadro)
+                iid = ""
+            elif motor == "grok":
+                mp4, iid, modelo = grok(prompt, prop, resolucao, leia(quadro), segundos)
+            else:
+                mp4, iid, modelo = gemini(prompt, prop, resolucao, leia(quadro), leia(quadro_final), anterior, segundos,
+                                          modelo_fixo, conta)
+                conta = ultima_conta()
+            ferramentas.ok(fid)
+            break
+        except Exception as e:  # noqa: BLE001
+            _tipo, explica = ferramentas.falhou(fid, e)
+            erros.append(f"{ferramentas.FERRAMENTAS[fid][0]} falhou: {explica} ({str(e)[:250]}). Onde resolver: "
+                         f"{ferramentas.FERRAMENTAS[fid][2]}")
+    else:
+        raise Erro(" | ".join(erros) + ". Avise o dono com esse erro real e espere; não improvise.")
     os.makedirs(os.path.dirname(os.path.abspath(saida)), exist_ok=True)
     with open(saida, "wb") as f:
         f.write(mp4)

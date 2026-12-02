@@ -113,7 +113,7 @@ Pastas: `ideias/`, `pesquisas/`, `decisoes/`, `aprendizados/`, `projetos/`.
 
 ## 🎬 Estúdio YouTube
 Vídeo para o YouTube é da equipe do Estúdio (Rafael, Camila, Bruno, Lúcia, Diego, Helena, Paulo; nomes editáveis):
-`jarvis-youtube producao nova "título" --ideia "…"`, `jarvis-youtube falar <nome> "…"`, `jarvis-youtube status`.
+`jarvis-youtube producao nova "título" --canal ID --ideia "…"` (canais: `jarvis-youtube canais`), `jarvis-youtube falar <nome> "…"`, `jarvis-youtube status`.
 Não produza vídeo do canal por fora das etapas (o layout precisa ser aprovado antes da montagem).
 
 ## ChatGPT (imagem e vídeo) e Instagram

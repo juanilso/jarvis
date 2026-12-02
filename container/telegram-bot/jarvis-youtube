@@ -5,7 +5,8 @@ Equipe e produções (passam pelo painel, onde a fila de agentes roda):
   jarvis-youtube equipe
   jarvis-youtube status [PRODUCAO]
   jarvis-youtube falar NOME "mensagem" [--producao ID]
-  jarvis-youtube producao nova "título" [--formato horizontal|vertical] [--ideia "…"]
+  jarvis-youtube producao nova "título" [--canal ID] [--formato horizontal|vertical] [--ideia "…"]
+  jarvis-youtube canais                              (os canais do dono: id, nome, nicho)
   jarvis-youtube contratar --nome NOME --cargo "…" --instrucoes "…" [--emoji 🎯]
   jarvis-youtube entregar PRODUCAO ETAPA --arquivos a b … --nota "o que fez"
   jarvis-youtube pedir NOME PRODUCAO "pedido"
@@ -17,7 +18,7 @@ Equipe e produções (passam pelo painel, onde a fila de agentes roda):
   jarvis-youtube ok-mudanca PRODUCAO ETAPA                     (gerente: essa etapa não precisa mudar)
   jarvis-youtube previa arquivo1 [arquivo2 …|pasta] [--producao ID] --texto "o que é"   (mostra ao dono na hora)
 Clipes com IA (Gemini Omni / ChatGPT; aparecem como prévia para o dono):
-  jarvis-youtube clipe "descrição" --saida clipes/x.mp4 [--quadro a.png] [--quadro-final b.png] [--segundos 8]
+  jarvis-youtube clipe "descrição" --saida clipes/x.mp4 [--quadro a.png] [--quadro-final b.png] [--segundos 8] [--motor gemini|grok|chatgpt]
                  [--formato horizontal|vertical] [--resolucao 720p|1080p] [--producao ID]
   jarvis-youtube clipe-editar clipes/x.mp4 "o que mudar" [--saida clipes/x-v2.mp4]
 Ferramentas (rodam aqui mesmo):
@@ -222,10 +223,13 @@ elif cmd == "falar":
 elif cmd == "producao":
     ap.add_argument("sub", choices=["nova"])
     ap.add_argument("titulo", nargs="+")
-    ap.add_argument("--formato", default="horizontal")
+    ap.add_argument("--formato", default="")
     ap.add_argument("--ideia", default="")
+    ap.add_argument("--canal", default="", help="id do canal (jarvis-youtube canais); sem isto: o canal principal")
     a = ap.parse_args(sys.argv[2:])
-    gatilho({"op": "nova", "titulo": " ".join(a.titulo), "formato": a.formato, "ideia": a.ideia})
+    gatilho({"op": "nova", "titulo": " ".join(a.titulo), "formato": a.formato, "ideia": a.ideia, "canal": a.canal})
+elif cmd == "canais":
+    gatilho({"op": "canais"})
 elif cmd == "contratar":
     ap.add_argument("--nome", required=True)
     ap.add_argument("--cargo", required=True)
@@ -264,6 +268,7 @@ elif cmd in ("clipe", "clipe-editar"):
     ap.add_argument("--quadro", default="")
     ap.add_argument("--quadro-final", default="")
     ap.add_argument("--segundos", type=int)
+    ap.add_argument("--motor", choices=["gemini", "grok", "chatgpt"], help="sem isto: a ordem da 🧰 Central de ferramentas")
     ap.add_argument("--formato", default="")
     ap.add_argument("--resolucao", default="")
     ap.add_argument("--producao", default="")
@@ -275,7 +280,7 @@ elif cmd in ("clipe", "clipe-editar"):
             prod = partes[partes.index("producoes") + 1]
     ab = (lambda x: os.path.abspath(x) if x else "")  # noqa: E731
     gatilho({"op": "clipe", "producao": prod, "texto": " ".join(a.texto), "saida": ab(a.saida),
-             "editar": ab(getattr(a, "clipe", "")), "quadro": ab(a.quadro), "quadro_final": ab(a.quadro_final),
+             "editar": ab(getattr(a, "clipe", "")), "quadro": ab(a.quadro), "quadro_final": ab(a.quadro_final), "motor": getattr(a, "motor", None),
              "segundos": a.segundos, "formato": a.formato, "resolucao": a.resolucao}, tempo=1500)
 elif cmd in ("aprovar", "iniciar"):
     ap.add_argument("producao")

@@ -111,6 +111,14 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.85: 📺 vários canais, 🧠 Beatriz (comportamento), equipe especialista, Canva no layout e 🎥 Grok
+
+- **📺 Canais**: no 🎬 Estúdio, **⚙ Canais** cria canais com nicho, público, tom, idioma, formato padrão, regras próprias e o nome do kit de marca no Canva. Cada canal tem a sua **🎨 Identidade**. O seletor 📺 no topo filtra as produções; a produção nova escolhe o canal. A equipe é a mesma, mas segue o jeito do canal da produção. As produções antigas ficam no "Canal principal" (futebol).
+- **🧠 Beatriz — comportamento da audiência**: nova especialista em atenção, retenção e tendências: embalagem (título + thumbnail = uma promessa), gancho, curva de atenção cena a cena com os consertos, arco emocional, tendências do nicho e leitura de prints do YouTube Studio (retenção/CTR). Entrega retencao.md. Rafael, Camila, Bruno, Larissa, Diego, Helena e Paulo pedem a leitura dela.
+- **Equipe mais especialista**: os papéis padrão de todos foram reescritos (estrategista com pesquisa de demanda, roteiro para atenção, direção de arte, design de thumbnail, voz, edição para retenção, revisão, embalagem/SEO). Quem tem papel personalizado continua com o seu: para pegar o novo, abra ⚙️ Prompt e instruções → ↺ voltar ao padrão.
+- **Canva no layout**: na 🧰 Central de ferramentas, "Texto na arte, layout e peças" agora é **Canva → HTML**. Bruno e Larissa usam o kit de marca da equipe, geram e editam no Canva, exportam PNG e anotam o link de edição (para você ajustar à mão).
+- **🎥 Grok Imagine (xAI)**: novo motor de vídeo (com áudio), logo depois do Gemini na ordem de vídeo. Usa a chave **XAI_API_KEY** do 🔑 Chaves com créditos em console.x.ai (a assinatura SuperGrok não vale para a API). Os clipes seguem a ordem da Central de ferramentas; `jarvis-youtube clipe … --motor grok` força um motor.
+
 ## Jarvis 1.84.1: correção do login do Canva pelo painel
 
 - O `claude mcp login` só espera o endereço colado num terminal de verdade; sem isso ele encerrava na hora e o painel dizia "o login expirou". Agora ele roda num terminal virtual e espera até 10 min. Se algo falhar, a mensagem mostra o motivo real.

@@ -35,9 +35,13 @@ FERRAMENTAS = {
                           "🔑 Chaves › CLOUDFLARE_ACCOUNT_ID e CLOUDFLARE_API_TOKEN"),
     "gemini_video": ("Gemini Omni · vídeo com IA (motor do Flow)", "video", "🔑 Chaves › GEMINI_API_KEY (+ contas reserva GEMINI_API_KEY_2…4; créditos no AI Studio)"),
     "chatgpt_video": ("ChatGPT · vídeo pelo seu gateway", "video", "🧠 Cérebro › 🎨 ChatGPT (modelo de vídeo)"),
+    "grok_video": ("Grok Imagine (xAI) · vídeo com IA, com áudio", "video",
+                   "🔑 Chaves › Grok (xAI): XAI_API_KEY, com créditos em console.x.ai (a assinatura SuperGrok não vale para a API)"),
     "animar": ("Animar imagem (ffmpeg, grátis)", "video", "sempre disponível"),
     "elevenlabs": ("ElevenLabs · voz", "voz", "🧠 Cérebro › voz/ElevenLabs (chave e créditos)"),
     "voz_gratis": ("Voz gratuita (Edge)", "voz", "sempre disponível"),
+    "canva": ("Canva · modelos, kit de marca da equipe, edição; exporta PNG/MP4", "design",
+              "🧠 Cérebro › 🔑 Chaves e conexões › Canva (conta e equipe)"),
     "html": ("HTML/CSS + Chromium · texto nítido, layout, peças", "design", "sempre disponível (jarvis-youtube quadro)"),
 }
 CATEGORIAS = {
@@ -48,8 +52,8 @@ CATEGORIAS = {
 }
 PADRAO = {
     "ordem": {"imagem": ["chatgpt_imagem", "gemini_imagem", "cloudflare_imagem"],
-              "video": ["gemini_video", "chatgpt_video", "animar"],
-              "voz": ["elevenlabs", "voz_gratis"], "design": ["html"]},
+              "video": ["gemini_video", "grok_video", "chatgpt_video", "animar"],
+              "voz": ["elevenlabs", "voz_gratis"], "design": ["canva", "html"]},
     "estrito": {"imagem": True, "video": True, "voz": False, "design": False},
     "notas": "",  # outras ferramentas que você tem e quando usar (ex.: Canva)
 }
@@ -64,8 +68,20 @@ def config():
         c = {}
     ordem = {k: [f for f in (c.get("ordem", {}).get(k) or v) if f in FERRAMENTAS and FERRAMENTAS[f][1] == k]
              for k, v in PADRAO["ordem"].items()}
-    for k, v in PADRAO["ordem"].items():  # ferramenta nova que você ainda não ordenou entra no fim, desligada
+    for k, v in PADRAO["ordem"].items():  # ferramenta nova que você ainda não ordenou entra no fim
         ordem[k] = ordem[k] or v
+        ordem[k] += [f for f in v if f not in ordem[k]]
+    if c and not c.get("migr_1_85"):  # 1.85: Canva vira a 1ª opção de layout; Grok entra logo depois do Gemini
+        ordem["design"] = ["canva"] + [f for f in ordem["design"] if f != "canva"]
+        if "grok_video" in ordem["video"] and "gemini_video" in ordem["video"]:
+            ordem["video"].remove("grok_video")
+            ordem["video"].insert(ordem["video"].index("gemini_video") + 1, "grok_video")
+        try:
+            c.update(ordem=ordem, migr_1_85=True)
+            with open(ARQ, "w", encoding="utf-8") as f:
+                json.dump(c, f, ensure_ascii=False, indent=1)
+        except OSError:
+            pass
     desligadas = [f for f in c.get("desligadas", []) if f in FERRAMENTAS]
     return {"ordem": ordem, "estrito": {**PADRAO["estrito"], **(c.get("estrito") or {})}, "desligadas": desligadas,
             "notas": c.get("notas", "")}
@@ -84,6 +100,7 @@ def salvar(novo):
     if "notas" in novo:
         c["notas"] = str(novo["notas"] or "")[:4000]
     os.makedirs(CONFIG_DIR, exist_ok=True)
+    c["migr_1_85"] = True
     with open(ARQ, "w", encoding="utf-8") as f:
         json.dump(c, f, ensure_ascii=False, indent=1)
     return c
@@ -186,7 +203,27 @@ def configurada(fid):
             return bool(elevenlabs.config().get("token"))
         except Exception:  # noqa: BLE001
             return False
+    if fid == "grok_video":
+        return bool(os.environ.get("XAI_API_KEY"))
+    if fid == "canva":
+        return _canva_conectado()
     return True
+
+
+_canva = {"t": 0, "ok": False}
+
+
+def _canva_conectado():
+    """Canva conectado no Claude do Jarvis? (`claude mcp list`, guardado por 10 min)"""
+    if time.time() - _canva["t"] < 600:
+        return _canva["ok"]
+    try:
+        import chaves
+        _canva["ok"] = any(c["id"] == "canva" and c["status"] == "conectado" for c in chaves.conexoes())
+    except Exception:  # noqa: BLE001
+        _canva["ok"] = False
+    _canva["t"] = time.time()
+    return _canva["ok"]
 
 
 def estado():
@@ -306,6 +343,21 @@ def testar(fid):
             clipes._http(f"{clipes._base()}/models?pageSize=1", tempo=30)
             ok(fid)
             return {"ok": True, "texto": "✅ chave aceita pelo Gemini (o vídeo em si é cobrado por segundo; não gerei para não gastar)"}
+        if fid == "grok_video":
+            if not configurada(fid):
+                raise RuntimeError("sem XAI_API_KEY")
+            import chaves
+            r = chaves.testar("XAI_API_KEY")
+            if not r.get("ok"):
+                raise RuntimeError(r.get("texto") or "chave recusada")
+            ok(fid)
+            return {"ok": True, "texto": "✅ chave do xAI aceita (o vídeo é cobrado por segundo; não gerei para não gastar)"}
+        if fid == "canva":
+            _canva["t"] = 0
+            if not _canva_conectado():
+                raise RuntimeError("Canva não conectado no Jarvis")
+            ok(fid)
+            return {"ok": True, "texto": "✅ Canva conectado"}
         if fid == "chatgpt_video":
             import chatgpt
             if not chatgpt.config().get("modelo_video"):
@@ -346,7 +398,13 @@ def regra():
         "- Imagem SEMPRE com `jarvis-imagem \"descrição em inglês, detalhada\" --saida arq.png [--formato "
         "quadrado|retrato|vertical|horizontal] [--ref img.png] [--transparente]` (segue a ordem acima, registra e avisa o "
         "dono se falhar). Mascote/personagem/ilustração = ferramenta de IA, nunca desenho feito em código "
-        "(Pillow/SVG/HTML). Texto e layout continuam em HTML.\n"
+        "(Pillow/SVG/HTML).\n"
+        "- Layout, peças e thumbnail: siga a ordem de \"Texto na arte, layout e peças\". CANVA (ferramentas MCP do canva: "
+        "list-brand-kits → use o kit de marca da equipe; generate-design ou create-design-from-brand-template; "
+        "edit-design para texto/cores/posição; export-design em PNG e baixe com curl para a pasta da entrega; "
+        "mostre com `previa`). Guarde o link de edição do Canva no .md da entrega para o dono ajustar à mão. "
+        "HTML (`jarvis-youtube quadro`) quando o Canva não servir para a peça (ex.: legenda animada, quadro gerado "
+        "por código) ou estiver fora.\n"
         "- Se a ferramenta falhar: NÃO invente limite, NÃO entregue substituto improvisado. Diga ao dono o erro REAL que o "
         "comando mostrou, onde resolver (o comando mostra) e pare até ele responder. Em categoria ESTRITO isso é "
         "obrigatório; nas outras, pode usar a próxima da lista dizendo qual usou.")

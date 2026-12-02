@@ -642,7 +642,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": True})
             if acao == "nova":
                 return self._json({"ok": True, "producao": yt.nova_producao(dados.get("titulo"), dados.get("formato"),
-                                                                            dados.get("ideia"), "painel")})
+                                                                            dados.get("ideia"), "painel",
+                                                                            canal_id=str(dados.get("canal") or "") or None)})
+            if acao == "canal":
+                return self._json({"ok": True, "canal": yt.salvar_canal(dados), "canais": yt.canais()})
             if acao == "apagar":
                 yt.apagar_producao(pid)
                 return self._json({"ok": True})
@@ -678,15 +681,18 @@ class Handler(BaseHTTPRequestHandler):
                 yt.salvar_aprendizados(str(dados.get("id") or ""), str(dados.get("texto") or ""))
                 return self._json({"ok": True})
             if acao == "marca":
-                yt.salvar_marca(str(dados.get("texto") or ""))
-                return self._json({"ok": True, "marca": yt.marca()})
+                cn = str(dados.get("canal") or "") or None
+                yt.salvar_marca(str(dados.get("texto") or ""), cn)
+                return self._json({"ok": True, "marca": yt.marca(cn)})
             if acao == "marca_apagar":
-                yt.apagar_da_marca(str(dados.get("arquivo") or ""))
-                return self._json({"ok": True, "marca": yt.marca()})
+                cn = str(dados.get("canal") or "") or None
+                yt.apagar_da_marca(str(dados.get("arquivo") or ""), cn)
+                return self._json({"ok": True, "marca": yt.marca(cn)})
             if acao == "publicado":
                 return self._json({"ok": True, "publicado": yt.marcar_publicado(pid, dados.get("url"))})
             if acao == "promover":
-                return self._json({"ok": True, "copiados": yt.promover_layout(pid), "marca": yt.marca()})
+                return self._json({"ok": True, "copiados": yt.promover_layout(pid),
+                                   "marca": yt.marca(yt.producao(pid).get("canal"))})
             if acao == "estudio_config":
                 return self._json({"ok": True, "config": yt.salvar_config_estudio(dados)})
             if acao == "clipes_config":
@@ -1247,7 +1253,8 @@ class Handler(BaseHTTPRequestHandler):
                                        for n in ns if n.lower().endswith((".png", ".jpg", ".jpeg")))[:80]
             return self._json({"equipe": eq, "producoes": prods, "situacao": sit,
                                "clipes": {"config": clipes.config(), "gasto": clipes.gasto_mes()},
-                               "marca": yt.marca(),
+                               "marca": yt.marca(urllib.parse.parse_qs(url.query).get("canal", [""])[0] or None),
+                               "canais": yt.canais(),
                                "antigos": yt.arquivos_antigos(), "etapas": [{"id": i, "nome": n, "dono": d, "entregar": o}
                                                                           for i, n, d, o in yt.ETAPAS]})
         if url.path == "/api/youtube/conversa":
@@ -1513,7 +1520,8 @@ class Handler(BaseHTTPRequestHandler):
             q = urllib.parse.parse_qs(url.query)
             try:
                 rel = yt.receber_arquivo(q.get("prod", [""])[0], q.get("nome", ["arquivo"])[0], self.rfile.read,
-                                         int(self.headers.get("Content-Length") or 0), q.get("marca", [""])[0])
+                                         int(self.headers.get("Content-Length") or 0), q.get("marca", [""])[0],
+                                         q.get("canal", [""])[0] or None)
             except yt.Erro as e:
                 return self._json({"ok": False, "erro": str(e)}, 400)
             return self._json({"ok": True, "arquivo": rel})

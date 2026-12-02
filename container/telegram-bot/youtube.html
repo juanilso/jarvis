@@ -113,6 +113,8 @@ details summary{cursor:pointer;color:var(--m);font-size:12.5px}
   <div class="logo"><b>▶</b> ESTÚDIO YOUTUBE<small>a equipe do canal · cada etapa com dono e a sua aprovação</small></div>
   <label class="pill" title="Quantos agentes podem trabalhar ao mesmo tempo (cada um na sua tarefa). Mais = mais rápido, mas usa mais memória da VPS." style="display:flex;gap:6px;align-items:center;cursor:default">⚡ ao mesmo tempo <select id="pPar" style="width:auto;padding:1px 4px;font-size:11px"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
   <span class="pill" id="pSit">…</span>
+  <label class="pill" style="display:flex;gap:6px;align-items:center;cursor:default" title="Cada canal tem nicho, público, tom e identidade próprios">📺 <select id="cSel" style="width:auto;padding:3px 6px"></select></label>
+  <button class="btn" id="bCanais" title="Criar e configurar canais (nicho, público, tom, regras, kit do Canva)">⚙ Canais</button>
   <button class="btn" id="bMarca" title="Cores, fontes, logos, referências e o layout aprovado: o ponto de partida de toda arte">🎨 Identidade do canal</button>
   <a class="btn" href="/">← Painel</a><a class="btn" href="/escritorio">🏢 Escritório</a>
 </header>
@@ -151,7 +153,8 @@ details summary{cursor:pointer;color:var(--m);font-size:12.5px}
 <dialog id="dNova"><form method="dialog" id="fNova">
   <h2>NOVA PRODUÇÃO</h2>
   <label>Título (pode ser provisório)<input id="nTit" required maxlength="120"></label>
-  <label>Formato<select id="nFmt"><option value="horizontal">Vídeo 16:9 (1920x1080)</option><option value="vertical">Shorts 9:16 (1080x1920)</option></select></label>
+  <label>Canal<select id="nCanal"></select></label>
+  <label>Formato<select id="nFmt"><option value="">o padrão do canal</option><option value="horizontal">Vídeo 16:9 (1920x1080)</option><option value="vertical">Shorts 9:16 (1080x1920)</option></select></label>
   <label>A ideia, com o que você já sabe (público, tom, referências, o que não quer)<textarea id="nIdeia" style="min-height:110px"></textarea></label>
   <p class="vazio">O Rafael começa pelo briefing. Cada etapa só anda quando você aprovar.</p>
   <div class="linha"><button class="btn pri" value="ok">Criar e começar</button><button class="btn" value="cancel" formnovalidate>Cancelar</button></div>
@@ -176,6 +179,22 @@ details summary{cursor:pointer;color:var(--m);font-size:12.5px}
   <label style="display:flex;gap:8px;align-items:center;color:var(--t)"><input type="checkbox" id="mAtivo" style="width:auto"> Ativo na equipe</label>
   <div class="linha" style="margin-top:10px"><button class="btn pri" value="ok">Salvar</button><button class="btn" value="cancel" formnovalidate>Cancelar</button><button class="btn per" type="button" id="mRemover">Remover</button></div>
   <span class="vazio" id="mMsg"></span>
+</form></dialog>
+<dialog id="dCanais"><form method="dialog" id="fCanais" style="min-width:min(640px,92vw)">
+  <h2>📺 CANAIS</h2>
+  <p class="vazio">Cada canal tem nicho, público, tom, regras e identidade (🎨) próprios. A mesma equipe atende todos: quando a produção é de um canal, todos seguem o jeito DELE.</p>
+  <div id="cnLista" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px"></div>
+  <input type="hidden" id="cnId">
+  <label>Nome<input id="cnNome" maxlength="60" placeholder="ex.: Curiosidades em 60s"></label>
+  <label>Nicho / assunto<input id="cnNicho" maxlength="200" placeholder="ex.: ciência do dia a dia, finanças pessoais, futebol"></label>
+  <label>Público (quem é, idade, o que quer, o que já sabe)<textarea id="cnPub" style="min-height:60px" maxlength="1000"></textarea></label>
+  <label>Tom e personalidade<input id="cnTom" maxlength="600" placeholder="ex.: bem-humorado, direto, sem jargão"></label>
+  <div class="linha"><label style="margin:0;flex:1">Formato padrão<select id="cnFmt"><option value="horizontal">16:9</option><option value="vertical">Shorts 9:16</option></select></label>
+    <label style="margin:0;flex:1">Idioma<input id="cnIdioma" maxlength="10" placeholder="pt-BR"></label>
+    <label style="margin:0;flex:1">Kit de marca no Canva<input id="cnKit" maxlength="120" placeholder="nome do kit (opcional)"></label></div>
+  <label>Regras deste canal (somam às regras gerais)<textarea id="cnRegras" style="min-height:60px" maxlength="3000"></textarea></label>
+  <label><input type="checkbox" id="cnAtivo" style="width:auto"> ativo</label>
+  <div class="linha" style="margin-top:10px"><button class="btn pri" value="ok">Salvar</button><button class="btn" type="button" id="cnNovo">＋ Novo canal</button><button class="btn" value="cancel" formnovalidate>Fechar</button><span class="vazio" id="cnMsg"></span></div>
 </form></dialog>
 <dialog id="dMarca"><form method="dialog" id="fMarca">
   <h2>🎨 IDENTIDADE DO CANAL</h2>
@@ -229,9 +248,15 @@ function equipe(){const s=D.situacao||{};
   if(s.gateway_pausa||s.um_por_vez)$("pSit").textContent=(s.gateway_pausa?`⏸ gateway instável: tento de novo em ${Math.ceil(s.gateway_pausa/60)} min`:`🐢 gateway instável: um agente por vez (${Math.ceil(s.um_por_vez/60)} min)`)+(rod.length?` · ${rod.length} trabalhando`:"")+(s.fila.length?` · ${s.fila.length} na fila`:"");
   $("pSit").className="pill"+(rod.length?" on":"");
   if(document.activeElement!==$("pPar"))$("pPar").value=String(s.paralelos||3)}
-function prods(){const ps=D.producoes;
+let selC=localStorage.getItem("yt-c")||"";
+const nomeCanal=id=>((D.canais||[]).find(c=>c.id===(id||"principal"))||{}).nome||"Canal principal";
+function canaisUI(){const cs=D.canais||[];const at=$("cSel").value||selC;
+  $("cSel").innerHTML=(cs.length>1?'<option value="">Todos os canais</option>':"")+cs.map(c=>`<option value="${esc(c.id)}">${esc(c.nome)}${c.ativo===false?" (pausado)":""}</option>`).join("");
+  $("cSel").value=cs.some(c=>c.id===at)?at:(cs.length>1?"":(cs[0]||{}).id||"");
+  $("nCanal").innerHTML=cs.filter(c=>c.ativo!==false).map(c=>`<option value="${esc(c.id)}">${esc(c.nome)}</option>`).join("")}
+function prods(){const ps=D.producoes.filter(p=>!selC||(p.canal||"principal")===selC);
   $("prods").innerHTML=ps.length?ps.map(p=>{const at=p.etapas.find(e=>e.estado!=="aprovado");
-    return`<div class="pr ${p.id===selP?"sel":""}" data-id="${esc(p.id)}"><div class="t"><b>${esc(p.titulo)}</b><small>${p.formato==="vertical"?"Shorts":"16:9"} · ${at?esc(at.nome)+" — "+EST[at.estado]:"✅ concluída"}</small></div>
+    return`<div class="pr ${p.id===selP?"sel":""}" data-id="${esc(p.id)}"><div class="t"><b>${esc(p.titulo)}</b><small>${!selC&&(D.canais||[]).length>1?"📺 "+esc(nomeCanal(p.canal))+" · ":""}${p.formato==="vertical"?"Shorts":"16:9"} · ${at?esc(at.nome)+" — "+EST[at.estado]:"✅ concluída"}</small></div>
     <div class="barra">${p.etapas.map(e=>`<i class="${e.estado}" title="${esc(e.nome)}"></i>`).join("")}</div></div>`}).join(""):'<div class="vazio">Nenhuma produção ainda. Clique em ＋ Nova produção (ou peça ao Jarvis / ao Rafael).</div>';
   $("prods").querySelectorAll(".pr").forEach(el=>el.onclick=()=>{selP=el.dataset.id;selE="";localStorage.setItem("yt-p",selP);prods();producao();selChat()});
   producao();selChat()}
@@ -332,7 +357,7 @@ function clipesUI(p){let box=$("clBox");if(!box){box=document.createElement("div
   const cf=(D.clipes||{}).config||{},g=(D.clipes||{}).gasto||{},r=rascClipe[p.id]||(rascClipe[p.id]={texto:"",quadro:"",seg:""});
   const tar=(p.tarefas_clipe||[]).filter(t=>t.estado!=="pronto"||Date.now()/1000-t.desde<60);
   box.innerHTML=`<h2>🎥 CLIPES COM IA <span class="vazio" style="letter-spacing:0;text-transform:none;font:12px system-ui">como no Flow · sem limite de gasto · este mês: ${g.clipes||0} clipe(s), ~US$ ${(+g.estimado||0).toFixed(2)}</span></h2>
-    <div class="linha"><label style="margin:0;flex:1">Motor<select id="clMotor"><option value="gemini">Gemini Omni (o motor do Flow)</option><option value="chatgpt">ChatGPT (modelo de vídeo do seu gateway)</option></select></label>
+    <div class="linha"><label style="margin:0;flex:1">Motor<select id="clMotor"><option value="gemini">Gemini Omni (o motor do Flow)</option><option value="chatgpt">ChatGPT (modelo de vídeo do seu gateway)</option><option value="grok">Grok Imagine (xAI, com áudio)</option></select></label>
       <label style="margin:0;width:130px">Resolução<select id="clRes"><option>720p</option><option>1080p</option><option value="4k">4K</option><option>360p</option></select></label>
       <label style="margin:0;width:110px">Segundos<input id="clSeg" type="number" min="3" max="15" placeholder="${cf.segundos||8}"></label></div>
     <label>O que deve acontecer no clipe (movimento, câmera, luz, clima; sem texto, o texto vem do layout)<textarea id="clTxt" placeholder="Ex.: estádio lotado à noite, câmera de drone se aproximando devagar, fogos verdes e amarelos no céu, clima de final"></textarea></label>
@@ -384,9 +409,9 @@ $("chEnv").onclick=async()=>{const t=$("chTxt").value.trim();
   if(!r.ok){$("chMsg").textContent="⚠ "+r.erro;return}$("chTxt").value="";anexos=[];desenharAnx();$("chMsg").textContent="";await carregar();chat(true)};
 $("chTxt").onkeydown=e=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey))$("chEnv").click()};
 $("pPar").onchange=async()=>{const r=await post("/api/youtube/estudio_config",{paralelos:+$("pPar").value});if(!r.ok)alert("⚠ "+r.erro);carregar()};
-$("bNova").onclick=()=>{$("fNova").reset();$("dNova").showModal()};
+$("bNova").onclick=()=>{$("fNova").reset();canaisUI();if(selC)$("nCanal").value=selC;$("dNova").showModal()};
 $("dNova").onclose=async()=>{if($("dNova").returnValue!=="ok")return;
-  const r=await post("/api/youtube/nova",{titulo:$("nTit").value,formato:$("nFmt").value,ideia:$("nIdeia").value});
+  const r=await post("/api/youtube/nova",{titulo:$("nTit").value,formato:$("nFmt").value,ideia:$("nIdeia").value,canal:$("nCanal").value});
   if(!r.ok){alert("⚠ "+r.erro);return}selP=r.producao.id;localStorage.setItem("yt-p",selP);selE="";await carregar()};
 let edM=null;
 let propT=null;
@@ -424,18 +449,32 @@ function desenharMarca(){const mk=D.marca||{texto:"",arquivos:[]};
   $("mkArqs").innerHTML=mk.arquivos.length?mk.arquivos.map(a=>{const u=urlA("",a),img=/\.(png|jpe?g|webp|gif|svg)$/i.test(a);
     return`<div>${img?`<img src="${u}" alt="" data-zoom>`:""}<span>${esc(a.replace(/^marca\//,""))}</span>${a.includes("/modelos/")?"":`<button type="button" class="btn peq per" data-mk="${esc(a)}">🗑</button>`}</div>`}).join(""):'<span class="vazio">Nenhum arquivo ainda.</span>';
   zoomEm($("mkArqs"));
-  $("mkArqs").querySelectorAll("[data-mk]").forEach(b=>b.onclick=async()=>{if(!confirm("Tirar este arquivo da identidade?"))return;const r=await post("/api/youtube/marca_apagar",{arquivo:b.dataset.mk});if(r.ok){D.marca=r.marca;desenharMarca()}else alert("⚠ "+r.erro)})}
-$("bMarca").onclick=()=>{$("mkTxt").value=(D.marca||{}).texto||"";$("mkMsg").textContent="";$("mkUp").textContent="";desenharMarca();$("dMarca").showModal()};
+  $("mkArqs").querySelectorAll("[data-mk]").forEach(b=>b.onclick=async()=>{if(!confirm("Tirar este arquivo da identidade?"))return;const r=await post("/api/youtube/marca_apagar",{arquivo:b.dataset.mk,canal:canalMarca()});if(r.ok){D.marca=r.marca;desenharMarca()}else alert("⚠ "+r.erro)})}
+const canalMarca=()=>selC||"principal";
+$("cSel").onchange=async()=>{selC=$("cSel").value;localStorage.setItem("yt-c",selC);assinatura="";await carregar()};
+function cnForm(c){c=c||{};$("cnId").value=c.id||"";$("cnNome").value=c.nome||"";$("cnNicho").value=c.nicho||"";$("cnPub").value=c.publico||"";$("cnTom").value=c.tom||"";
+  $("cnFmt").value=c.formato||"horizontal";$("cnIdioma").value=c.idioma||"pt-BR";$("cnKit").value=c.kit_canva||"";$("cnRegras").value=c.regras||"";$("cnAtivo").checked=c.ativo!==false;
+  $("cnLista").querySelectorAll("button").forEach(b=>b.classList.toggle("pri",b.dataset.c===(c.id||"")))}
+function cnLista(){$("cnLista").innerHTML=(D.canais||[]).map(c=>`<button type="button" class="btn peq" data-c="${esc(c.id)}">📺 ${esc(c.nome)}</button>`).join("");
+  $("cnLista").querySelectorAll("button").forEach(b=>b.onclick=()=>cnForm((D.canais||[]).find(c=>c.id===b.dataset.c)))}
+$("bCanais").onclick=()=>{cnLista();cnForm((D.canais||[]).find(c=>c.id===(selC||"principal")));$("cnMsg").textContent="";$("dCanais").showModal()};
+$("cnNovo").onclick=()=>{cnForm({});$("cnNome").focus()};
+$("fCanais").onsubmit=async ev=>{if(ev.submitter&&ev.submitter.value!=="ok")return;ev.preventDefault();
+  const r=await post("/api/youtube/canal",{id:$("cnId").value,nome:$("cnNome").value,nicho:$("cnNicho").value,publico:$("cnPub").value,tom:$("cnTom").value,
+    formato:$("cnFmt").value,idioma:$("cnIdioma").value,kit_canva:$("cnKit").value,regras:$("cnRegras").value,ativo:$("cnAtivo").checked});
+  if(!r.ok){$("cnMsg").textContent="⚠ "+r.erro;return}D.canais=r.canais;$("cnMsg").textContent="✔ salvo: vale a partir da próxima mensagem da equipe";cnLista();cnForm(r.canal);canaisUI()};
+$("bMarca").onclick=()=>{$("mkTxt").value=(D.marca||{}).texto||"";$("dMarca").querySelector("h2").textContent="🎨 IDENTIDADE · "+nomeCanal(canalMarca()).toUpperCase();$("mkMsg").textContent="";$("mkUp").textContent="";desenharMarca();$("dMarca").showModal()};
 $("mkArq").onchange=async()=>{const fs=[...$("mkArq").files];$("mkArq").value="";
   for(const [i,f] of fs.entries()){$("mkUp").textContent=`⏳ enviando ${i+1}/${fs.length}: ${f.name}`;
-    const r=await fetch(`/api/youtube/upload?marca=${$("mkSub").value}&nome=${encodeURIComponent(f.name)}`,{method:"POST",body:f}).then(x=>x.json()).catch(()=>({ok:false,erro:"sem conexão"}));
+    const r=await fetch(`/api/youtube/upload?marca=${$("mkSub").value}&canal=${encodeURIComponent(canalMarca())}&nome=${encodeURIComponent(f.name)}`,{method:"POST",body:f}).then(x=>x.json()).catch(()=>({ok:false,erro:"sem conexão"}));
     if(!r.ok){$("mkUp").textContent="⚠ "+r.erro;return}}
   $("mkUp").textContent=`✅ ${fs.length} arquivo(s)`;await carregar();desenharMarca()};
 $("fMarca").onsubmit=async ev=>{if(ev.submitter&&ev.submitter.value!=="ok")return;ev.preventDefault();
-  const r=await post("/api/youtube/marca",{texto:$("mkTxt").value});$("mkMsg").textContent=r.ok?"✔ salvo: a equipe usa a partir da próxima mensagem":"⚠ "+r.erro;if(r.ok)D.marca=r.marca};
+  const r=await post("/api/youtube/marca",{texto:$("mkTxt").value,canal:canalMarca()});$("mkMsg").textContent=r.ok?"✔ salvo: a equipe usa a partir da próxima mensagem":"⚠ "+r.erro;if(r.ok)D.marca=r.marca};
 $("zoom").onclick=()=>{$("zoom").style.display="none";$("zoom").querySelector("video").pause()};
 let assinatura="";
-async function carregar(){let r;try{r=await (await fetch("/api/youtube")).json()}catch(x){return}D=r;
+async function carregar(){let r;try{r=await (await fetch("/api/youtube?canal="+encodeURIComponent(canalMarca()))).json()}catch(x){return}D=r;
+  if(document.activeElement!==$("cSel"))canaisUI();
   const nova=JSON.stringify([r.equipe.map(m=>[m.id,m.nome,m.emoji,m.cor,m.cargo,m.ativo,m.trabalhando,m.na_fila]),r.producoes.map(p=>[p.id,p.atualizado,p.storyboard?JSON.stringify(p.storyboard).length:0,(p.clipes||[]).length,JSON.stringify(p.tarefas_clipe||[])]),JSON.stringify(r.situacao.rodando||[]),r.situacao.fila.length,r.situacao.paralelos]);
   if(!D.equipe.some(m=>m.id===selM))selM="producao";
   if(nova!==assinatura){const foco=document.activeElement&&document.activeElement.id==="eTxt"?$("eTxt").value:null;assinatura=nova;equipe();prods();
