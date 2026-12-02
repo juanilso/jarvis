@@ -235,9 +235,22 @@ def conexao_sair(cid):
     return (r.stdout + r.stderr).strip()[-300:]
 
 
+_ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07|\x1b[()][A-Z0-9]")
+
+
+def _limpo(t):
+    return _ANSI.sub("", t).replace("\r", "")
+
+
 def conexao_entrar(cid):
-    """Começa o login: devolve o link para abrir no navegador (o processo fica esperando o endereço final)."""
+    """Começa o login: devolve o link para abrir no navegador. O `claude mcp login` só espera o endereço colado num
+    terminal de verdade, então ele roda num pseudo-terminal (pty) que fica aberto até 10 min."""
+    import fcntl
+    import pty
+    import select
+    import struct
     import subprocess
+    import termios
     if cid not in CONEXOES:
         raise ValueError("conexão desconhecida")
     velho = _logins.pop(cid, None)
@@ -248,17 +261,35 @@ def conexao_entrar(cid):
             pass
     nome = _nome_mcp(cid)
     subprocess.run(["claude", "mcp", "logout", nome], capture_output=True, text=True, timeout=60)  # trocar = sair antes
-    p = subprocess.Popen(["claude", "mcp", "login", nome, "--no-browser"], stdin=subprocess.PIPE,
-                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
-    estado = {"p": p, "saida": "", "url": "", "t": time.time()}
+    mestre, escravo = pty.openpty()
+    fcntl.ioctl(escravo, termios.TIOCSWINSZ, struct.pack("HHHH", 50, 2000, 0, 0))  # largo: o link não quebra
+    p = subprocess.Popen(["claude", "mcp", "login", nome, "--no-browser"], stdin=escravo, stdout=escravo,
+                         stderr=escravo, close_fds=True, start_new_session=True)
+    os.close(escravo)
+    estado = {"p": p, "fd": mestre, "saida": "", "url": "", "t": time.time()}
     _logins[cid] = estado
 
     def ler():
-        for ln in p.stdout:
-            estado["saida"] = (estado["saida"] + ln)[-4000:]
-            m = re.search(r"https://\S+", ln)
-            if m and not estado["url"]:
-                estado["url"] = m.group(0).rstrip(".,)")
+        while True:
+            try:
+                r, _w, _x = select.select([mestre], [], [], 1)
+                if r:
+                    pedaco = os.read(mestre, 4096)
+                    if not pedaco:
+                        break
+                    estado["saida"] = (estado["saida"] + pedaco.decode(errors="replace"))[-8000:]
+                    if not estado["url"]:
+                        m = re.search(r"https?://\S+", _limpo(estado["saida"]))
+                        if m and "localhost" not in m.group(0).split("?")[0]:
+                            estado["url"] = m.group(0)
+                elif p.poll() is not None:
+                    break
+            except OSError:
+                break
+        try:
+            os.close(mestre)
+        except OSError:
+            pass
 
     threading.Thread(target=ler, daemon=True).start()
 
@@ -274,34 +305,41 @@ def conexao_entrar(cid):
         time.sleep(0.3)
     if estado["url"]:
         return estado["url"]
-    if p.poll() is not None and re.search(r"already|authenticated|success", estado["saida"], re.I):
+    saida = _limpo(estado["saida"]).strip()
+    if p.poll() is not None and re.search(r"authenticated|already", saida, re.I):
         _logins.pop(cid, None)
         return ""
-    raise ValueError("o Claude não mostrou o link de login: " + (estado["saida"].strip()[-300:] or "sem resposta"))
+    raise ValueError("o Claude não mostrou o link de login: " + (saida[-300:] or "sem resposta"))
 
 
 def conexao_concluir(cid, endereco):
-    """Entrega ao Claude o endereço final (a página de “localhost” que deu erro, ou o código)."""
+    """Entrega ao Claude o endereço final (a página de “localhost” que deu erro)."""
     estado = _logins.get(cid)
-    if not estado or estado["p"].poll() is not None:
-        raise ValueError("o login expirou: toque em Entrar de novo")
+    if not estado:
+        raise ValueError("o login expirou (passou de 10 min ou o painel reiniciou): toque em Trocar de conta de novo")
+    if estado["p"].poll() is not None:
+        _logins.pop(cid, None)
+        raise ValueError("o Claude encerrou o login antes: " + _limpo(estado["saida"]).strip()[-300:])
     endereco = str(endereco or "").strip()
     if not endereco:
         raise ValueError("cole o endereço da página final")
-    estado["p"].stdin.write(endereco + "\n")
-    estado["p"].stdin.flush()
+    if "code=" not in endereco:
+        raise ValueError("esse endereço não tem o código (code=…): copie o endereço inteiro da página final")
+    os.write(estado["fd"], (endereco + "\r").encode())
     try:
         estado["p"].wait(timeout=90)
     except Exception:  # noqa: BLE001
         estado["p"].kill()
         _logins.pop(cid, None)
-        raise ValueError("o Claude não terminou o login: " + estado["saida"].strip()[-300:]) from None
+        raise ValueError("o Claude não terminou o login: " + _limpo(estado["saida"]).strip()[-300:]) from None
+    time.sleep(0.5)
     _logins.pop(cid, None)
-    ok = estado["p"].returncode == 0
+    saida = _limpo(estado["saida"]).strip()
+    ok = estado["p"].returncode == 0 or bool(re.search(r"Authenticated", saida))
     _registrar("entrou na conta" if ok else "login falhou", cid, quem="painel")
     if not ok:
-        raise ValueError("o login não foi aceito: " + estado["saida"].strip()[-300:])
-    return estado["saida"].strip()[-200:]
+        raise ValueError("o login não foi aceito: " + saida[-300:])
+    return saida.splitlines()[-1][:200] if saida else "ok"
 
 
 # ------------------------------------------------------------ Gemini com várias contas (reserva automática)

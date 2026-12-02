@@ -111,6 +111,10 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.84.1: correção do login do Canva pelo painel
+
+- O `claude mcp login` só espera o endereço colado num terminal de verdade; sem isso ele encerrava na hora e o painel dizia "o login expirou". Agora ele roda num terminal virtual e espera até 10 min. Se algo falhar, a mensagem mostra o motivo real.
+
 ## Jarvis 1.84: 🎧 áudio e imagem do WhatsApp com reserva no Gemini + 🔐 Canva pelo painel
 
 - **Áudio e imagem no atendimento**: se o whisper (áudio) ou o modelo do gateway (imagem/print) falhar, o Gemini (contas do 🔑 Chaves) faz no lugar, na hora. O cliente não fica mais recebendo "não entendi, manda em texto".
