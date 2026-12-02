@@ -24,7 +24,8 @@ PADRAO = {"url": os.environ.get("PAINEL_API_URL", "https://pg.tvdc.site/api.php"
           "acao_renovar": os.environ.get("PAINEL_ACAO_RENOVAR", "").strip(),
           "url_renovar": os.environ.get("PAINEL_URL_RENOVAR", "").strip(),
           "ipv4": os.environ.get("PAINEL_IPV4", "auto"),  # auto | sim | nao
-          "user_agent": os.environ.get("PAINEL_USER_AGENT", ""),  # vazio = a identificação do Jarvis  # vazio = mesmo domínio + /api_renew.php
+          "user_agent": os.environ.get("PAINEL_USER_AGENT", ""),  # vazio = a identificação do Jarvis
+          "ip_servidor": os.environ.get("PAINEL_IP_SERVIDOR", ""),  # vazio = pelo DNS (Cloudflare); IP = direto no servidor  # vazio = mesmo domínio + /api_renew.php
           "teste_horas": os.environ.get("PAINEL_TESTE_HORAS", "4"),
           "testes_dia": os.environ.get("PAINEL_TESTES_DIA", "20"),
           "planos": os.environ.get("PAINEL_PLANOS", "25=1,30=1"),
@@ -120,16 +121,21 @@ import ssl  # noqa: E402
 _IPV4 = {"usar": None}
 
 
+def _ip_fixo():
+    ip = str(config().get("ip_servidor") or "").strip()
+    return ip if re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", ip) else ""
+
+
 class _HTTPS4(http.client.HTTPSConnection):
     def connect(self):
-        ip = socket.getaddrinfo(self.host, self.port, socket.AF_INET, socket.SOCK_STREAM)[0][4][0]
+        ip = _IP_AGORA.get("ip") or socket.getaddrinfo(self.host, self.port, socket.AF_INET, socket.SOCK_STREAM)[0][4][0]
         sock = socket.create_connection((ip, self.port), self.timeout)
         self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
 
 
 class _HTTP4(http.client.HTTPConnection):
     def connect(self):
-        ip = socket.getaddrinfo(self.host, self.port, socket.AF_INET, socket.SOCK_STREAM)[0][4][0]
+        ip = _IP_AGORA.get("ip") or socket.getaddrinfo(self.host, self.port, socket.AF_INET, socket.SOCK_STREAM)[0][4][0]
         self.sock = socket.create_connection((ip, self.port), self.timeout)
 
 
@@ -143,13 +149,33 @@ class _H4(urllib.request.HTTPHandler):
         return self.do_open(_HTTP4, req)
 
 
-def _abrir_modo(req, ipv4):
-    abrir = urllib.request.build_opener(_H4s, _H4).open if ipv4 else urllib.request.urlopen
-    with abrir(req, timeout=30) as r:
-        return r.read().decode("utf-8", "replace")
+import threading  # noqa: E402
+
+
+class _PorThread(threading.local):
+    def get(self, k, padrao=None):
+        return getattr(self, k, padrao)
+
+    def __setitem__(self, k, v):
+        setattr(self, k, v)
+
+
+_IP_AGORA = _PorThread()  # IP fixo do servidor do painel (direto, sem passar pela Cloudflare); o nome continua no TLS e no Host
+
+
+def _abrir_modo(req, ipv4, ip=""):
+    _IP_AGORA["ip"] = ip
+    try:
+        abrir = urllib.request.build_opener(_H4s, _H4).open if (ipv4 or ip) else urllib.request.urlopen
+        with abrir(req, timeout=30) as r:
+            return r.read().decode("utf-8", "replace")
+    finally:
+        _IP_AGORA["ip"] = ""
 
 
 def _abrir(req):
+    if _ip_fixo():
+        return _abrir_modo(req, True, _ip_fixo())
     modo = str(config().get("ipv4") or "auto")
     if modo == "sim" or _IPV4["usar"]:
         return _abrir_modo(req, True)
@@ -188,7 +214,16 @@ def diagnostico_conexao():
     except OSError:
         v6 = []
     linhas.append(f"DNS de {host}: IPv4 {', '.join(v4) or '—'} · IPv6 {', '.join(v6) or '—'}")
-    linhas.append(f"Endereço usado: {base}")
+    linhas.append(f"Endereço usado: {base}" + (f" · direto no IP {_ip_fixo()}" if _ip_fixo() else ""))
+    try:  # quem atende a VPS: a Cloudflare (e em qual cidade) ou o servidor direto
+        tr = _abrir_modo(urllib.request.Request(up.urlunparse((up.urlparse(base).scheme, up.urlparse(base).netloc,
+                                                               "/cdn-cgi/trace", "", "", "")),
+                                                headers={"User-Agent": _ua()}), False, _ip_fixo())
+        cf = dict(x.split("=", 1) for x in tr.splitlines() if "=" in x)
+        linhas.append(f"Cloudflare: sim (cidade {cf.get('colo', '?')}, saída da VPS {cf.get('ip', '?')})" if cf.get("colo")
+                      else "Cloudflare: não (o servidor atende direto)")
+    except Exception as e:  # noqa: BLE001
+        linhas.append(f"Cloudflare: não respondeu ao /cdn-cgi/trace ({type(e).__name__})")
     q = up.urlencode({"action": "check_validity", "username": "jarvis-teste-conexao-0000", "token": c["token"]})
     # mesma chamada com identificações diferentes: se só uma passar, o servidor do painel filtra por User-Agent
     for rot, ipv4, ua, accept in (("caminho normal", False, _ua(), "application/json"),
@@ -200,7 +235,7 @@ def diagnostico_conexao():
             cab["Accept"] = accept
         req = urllib.request.Request(base + ("&" if "?" in base else "?") + q, headers=cab)
         try:
-            t = _abrir_modo(req, ipv4)
+            t = _abrir_modo(req, ipv4, _ip_fixo())
             linhas.append(f"{rot}: HTTP 200 · {_limpar(' '.join(t.split()))[:120]}")
         except urllib.error.HTTPError as e:
             linhas.append(f"{rot}: HTTP {e.code} · {_limpar(' '.join(e.read().decode('utf-8', 'replace').split()))[:120]}")

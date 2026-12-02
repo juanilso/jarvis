@@ -111,6 +111,11 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.91.3: painel direto no servidor (sem passar pela Cloudflare)
+
+- Novo campo **IP do servidor do painel** em Configurar atendimento: preenchido, o Jarvis conecta direto nesse IP (mantendo o nome do domínio no HTTPS), sem passar pela Cloudflare. Vazio = como antes.
+- O 🔌 Testar mostra se a VPS está sendo atendida pela Cloudflare (e em qual cidade) ou direto pelo servidor.
+
 ## Jarvis 1.91.2: diagnóstico do painel por identificação (User-Agent)
 
 - O 🔌 Testar conexão agora mostra o endereço usado e tenta a mesma consulta com identificações diferentes (a do Jarvis, `curl`, sem Accept). Se só uma passar, o servidor do painel está filtrando por User-Agent.
