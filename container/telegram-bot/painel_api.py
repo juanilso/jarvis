@@ -22,6 +22,7 @@ UA = os.environ.get("JARVIS_USER_AGENT", "Jarvis-Atendimento/1.14 (+https://gith
 PADRAO = {"url": os.environ.get("PAINEL_API_URL", "https://pg.tvdc.site/api.php"),
           "token": os.environ.get("PAINEL_API_TOKEN", ""),
           "acao_renovar": os.environ.get("PAINEL_ACAO_RENOVAR", "").strip(),
+          "url_renovar": os.environ.get("PAINEL_URL_RENOVAR", "").strip(),  # vazio = mesmo domínio + /api_renew.php
           "teste_horas": os.environ.get("PAINEL_TESTE_HORAS", "4"),
           "testes_dia": os.environ.get("PAINEL_TESTES_DIA", "20"),
           "planos": os.environ.get("PAINEL_PLANOS", "25=1,30=1"),
@@ -50,6 +51,11 @@ def salvar_config(novos):
     if not re.match(r"^https?://", c["url"]):
         raise ValueError("o endereço da API precisa começar com https://")
     c["url"] = url_api(c["url"])
+    if c.get("url_renovar"):
+        if not re.match(r"^https?://", c["url_renovar"]):
+            raise ValueError("o endereço da renovação precisa começar com https://")
+        c["url_renovar"] = url_api(c["url_renovar"]) if c["url_renovar"].rstrip().endswith("/") else \
+            re.sub(r"\?.*$", "", c["url_renovar"].strip())
     os.makedirs(os.path.dirname(CONFIG), exist_ok=True)
     tmp = CONFIG + ".tmp"
     with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
@@ -101,7 +107,17 @@ def url_api(url):
     return up.urlunparse((p.scheme, p.netloc, caminho, "", q, ""))
 
 
-def _chamar(acao, **params):
+def url_renovacao():
+    c = config()
+    if c.get("url_renovar"):
+        return c["url_renovar"]
+    import urllib.parse as up
+    p = up.urlparse(url_api(c["url"]))
+    return up.urlunparse((p.scheme, p.netloc, (p.path or "/").rsplit("/", 1)[0] + "/api_renew.php", "", "", ""))
+
+
+def _chamar(acao, _url=None, _post=None, **params):
+    """GET (consultas) ou POST com corpo de formulário (_post: renovação). action e token vão na URL."""
     if not configurado():
         raise ErroPainel("API do painel não configurada (./painel-configurar.sh)")
     if not acao:
@@ -110,9 +126,14 @@ def _chamar(acao, **params):
     q = {"action": acao}
     q.update({k: v for k, v in params.items() if v not in (None, "")})
     q["token"] = c["token"]  # mesma ordem da documentação: action, username, token
-    base = url_api(c["url"])
-    req = urllib.request.Request(base + ("&" if "?" in base else "?") + urllib.parse.urlencode(q),
-                                 headers={"User-Agent": UA, "Accept": "application/json"})
+    base = _url or url_api(c["url"])
+    corpo = urllib.parse.urlencode({k: v for k, v in (_post or {}).items() if v not in (None, "")}).encode() \
+        if _post is not None else None
+    cab = {"User-Agent": UA, "Accept": "application/json"}
+    if corpo is not None:
+        cab["Content-Type"] = "application/x-www-form-urlencoded"
+    req = urllib.request.Request(base + ("&" if "?" in base else "?") + urllib.parse.urlencode(q), data=corpo,
+                                 headers=cab, method="POST" if corpo is not None else "GET")
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
             bruto = r.read().decode("utf-8", "replace")
@@ -189,7 +210,11 @@ def _consultar_um(login):
         status = "active" if exp > time.time() else "expired"
     dias = round((exp - time.time()) / 86400, 1) if exp else None
     login = str(_achar(j, "username") or login)
-    return {"login": login, "status": status or "?", "exp": exp,
+    try:
+        telas = int(_achar(j, "max_connections") or 0) or None
+    except (TypeError, ValueError):
+        telas = None
+    return {"login": login, "status": status or "?", "exp": exp, "telas": telas,
             "vencimento": _achar(j, "exp_date_formatted", "vencimento_formatado")
             or (time.strftime("%d/%m/%Y %H:%M", time.localtime(exp)) if exp else "?"),
             "dias": dias}
@@ -210,16 +235,30 @@ def criar_teste(telefone):
             "vencimento": _achar(j, "exp_date_formatted") or ""}
 
 
-def renovar(login, meses=1, referencia=""):
-    """Renova pela API, se a action de renovação estiver configurada. Senão, avisa que precisa ser manual."""
+def renovar(login, meses=1, referencia="", dias=None, conexoes=None):
+    """Renova pela API de renovação do painel:
+    POST {url_renovação}?action=renew&token=… com username, dias e conexoes (formulário).
+    dias = meses × 30 (ou o informado); conexoes = as telas que o login já tem no painel (sem a informação: 1)."""
     acao = config()["acao_renovar"].strip()
     if not acao:
-        raise ErroPainel("renovação pela API ainda não configurada (📱 → Painel / API → ação de renovar)")
-    j = _chamar(acao, username=login, months=str(int(meses)), reference=referencia)
+        raise ErroPainel("renovação pela API ainda não configurada (WhatsApp → Configurar atendimento → Ação de renovar)")
+    antes = None
     try:
-        return consultar(login)
+        antes = consultar(login)
+        login = antes.get("login") or login
+    except ErroPainel as e:
+        if e.nao_encontrado:
+            raise
+    dias = int(dias or round(float(meses or 1) * 30))
+    telas = int(conexoes or (antes or {}).get("telas") or 1)
+    j = _chamar(acao, _url=url_renovacao(), _post={"username": login, "dias": str(dias), "conexoes": str(telas)})
+    try:
+        novo = consultar(login)
     except ErroPainel:
-        return {"login": login, "vencimento": _achar(j, "exp_date_formatted") or "?", "status": "active"}
+        novo = {"login": login, "vencimento": _achar(j, "exp_date_formatted", "new_exp_date_formatted") or "?",
+                "status": "active"}
+    novo.update(dias_renovados=dias, telas=telas, referencia=referencia)
+    return novo
 
 
 def testar():

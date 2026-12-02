@@ -22,14 +22,15 @@ LOGIN_RE = re.compile(r"^[A-Za-z0-9._@-]{3,40}$")
 
 
 def planos():
-    """Valor pago -> meses. Ex.: PAINEL_PLANOS=25=1,30=1,70=3,130=6"""
+    """Valor pago -> meses. Ex.: PAINEL_PLANOS=25=1,30=1,70=3,130=6 (ou em dias: 70=90d)"""
     t = {}
     import painel_api
     for par in str(painel_api.config()["planos"]).split(","):
         if "=" in par:
             v, m = par.split("=", 1)
-            try:
-                t[round(float(v.replace(",", ".")), 2)] = int(m)
+            try:  # "70=3" = 3 meses; "70=90d" = 90 dias
+                m = m.strip().lower()
+                t[round(float(v.replace(",", ".")), 2)] = round(int(m[:-1]) / 30, 4) if m.endswith("d") else int(m)
             except ValueError:
                 pass
     return t

@@ -111,6 +111,14 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.91: 🔁 renovação automática pela API do painel
+
+- Pagamento confirmado → o Jarvis renova sozinho: `POST https://dominio/api_renew.php?action=renew&token=…` com `username`, `dias` e `conexoes` (formulário), e manda ao cliente o novo vencimento.
+- **dias** = meses do plano × 30. Em **Planos** dá para escrever em dias: `25=1,70=90d` (R$ 70 → 90 dias).
+- **conexoes** = as telas que o login já tem no painel (`max_connections` da consulta); sem a informação, **1**.
+- Configurar: WhatsApp → Configurar atendimento → **Ação de renovar** = `renew`; **Endereço da renovação** vazio = mesmo domínio da API + `/api_renew.php` (ou cole o seu). Salvar.
+- Login que o painel diz não existir não é renovado (você é avisado para renovar à mão).
+
 ## Jarvis 1.90.1: consulta de login no formato do painel
 
 - "Endereço da API" aceita só o domínio (`https://dominio/`): o Jarvis completa para `https://dominio/api.php` e chama `?action=check_validity&username=…&token=…`, como na documentação do painel. Colou o endereço com `?action=…` junto? Ele limpa.
