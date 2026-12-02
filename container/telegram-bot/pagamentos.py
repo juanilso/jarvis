@@ -88,7 +88,46 @@ def _primeiro_nome(nome):
     return n if n and not any(c.isdigit() for c in n) else ""
 
 
-def liberar(login, pag, ja_conferido=None):
+RETENTAR_MIN = (3, 15, 60)  # falha técnica na renovação: tenta de novo sozinho (madrugada não espera você acordar)
+
+
+def _retentar(login, pag, chat, exp_antes, passo=0):
+    """Nova tentativa de renovar após falha TÉCNICA. Se o vencimento já mudou (você renovou à mão), não renova de novo."""
+    import painel_api
+    import rotinas
+    if passo >= len(RETENTAR_MIN):
+        rotinas.avisar_telegram(f"💰 FastFlow #{pag['id']} · {login}: a renovação automática falhou {len(RETENTAR_MIN) + 1} "
+                                "vezes. ⚠️ Renove manualmente.")
+        return
+
+    def depois():
+        try:
+            info = painel_api.consultar(login)
+            if exp_antes and info.get("exp") and info["exp"] > exp_antes:
+                rotinas.avisar_telegram(f"💰 FastFlow #{pag['id']} · {login}: o vencimento já mudou para {info['vencimento']} "
+                                        "(renovado por fora). Não renovei de novo.")
+                return
+            msg, resumo, ok = liberar(login, pag, info, chat=chat, retentativa=True)
+        except painel_api.ErroPainel as e:
+            msg, resumo, ok = None, str(e), False
+        if ok:
+            enviado = ""
+            if chat and msg:
+                try:
+                    import atendimento
+                    enviado = " · " + str(atendimento.enviar_sistema(chat, msg))
+                except Exception as x:  # noqa: BLE001
+                    enviado = f" · ⚠️ WhatsApp não enviado ({type(x).__name__})"
+            rotinas.avisar_telegram(f"💰 FastFlow #{pag['id']} · {login}: ✅ deu certo na nova tentativa — {resumo}{enviado}")
+            return
+        print(f"pagamentos: nova tentativa {passo + 1} falhou ({login}): {resumo[:160]}", flush=True)
+        _retentar(login, pag, chat, exp_antes, passo + 1)
+    t = threading.Timer(RETENTAR_MIN[passo] * 60, depois)
+    t.daemon = True
+    t.start()
+
+
+def liberar(login, pag, ja_conferido=None, chat=None, retentativa=False):
     nome = _primeiro_nome(pag.get("pagador"))
     """Confere/renova um login para um pagamento. Devolve (mensagem_cliente, resumo_para_voce, ok)."""
     import painel_api
@@ -106,6 +145,13 @@ def liberar(login, pag, ja_conferido=None):
         return (C.msg("pag_renovado", valor=valor, login=login, vencimento=novo["vencimento"], nome=nome),
                 f"renovado pela API até {novo['vencimento']}", True)
     except painel_api.ErroPainel as e:
+        if retentativa:
+            return None, f"{e}", False
+        if not e.nao_encontrado:  # falha técnica: tenta de novo sozinho em 3, 15 e 60 min
+            _retentar(login, pag, chat, info.get("exp"))
+            return (C.msg("pag_liberando", valor=valor, login=login, nome=nome),
+                    f"⚠️ a renovação falhou: {e} (vence {info.get('vencimento')}). Vou tentar de novo sozinho em "
+                    f"{', '.join(str(m) for m in RETENTAR_MIN)} min e te aviso; se preferir, renove manualmente.", False)
         return (C.msg("pag_liberando", valor=valor, login=login, nome=nome),
                 f"⚠️ renove manualmente: {e} (vence {info.get('vencimento')})", False)
 
@@ -139,7 +185,7 @@ def processar(texto, fonte="telegram"):
         except painel_api.ErroPainel:
             login = None  # "Nome informado" era um nome, não um login
     if login:
-        msg, resumo, ok = liberar(login, pag, info)
+        msg, resumo, ok = liberar(login, pag, info, chat=chat)
         atendimento.lembrar_login(chat, login, pag["telefone"])
     else:
         with _lock:
@@ -174,7 +220,7 @@ def concluir_pendente(chat, texto):
             info = painel_api.consultar(cand)
         except painel_api.ErroPainel:
             continue
-        msg, resumo, ok = liberar(cand, p, info)
+        msg, resumo, ok = liberar(cand, p, info, chat=chat)
         with _lock:
             d = _ler()
             d["pendentes"].pop(chat, None)

@@ -26,6 +26,7 @@ PADRAO = {"url": os.environ.get("PAINEL_API_URL", "https://pg.tvdc.site/api.php"
           "ipv4": os.environ.get("PAINEL_IPV4", "auto"),  # auto | sim | nao
           "user_agent": os.environ.get("PAINEL_USER_AGENT", ""),  # vazio = a identificação do Jarvis
           "ip_servidor": os.environ.get("PAINEL_IP_SERVIDOR", ""),  # vazio = pelo DNS (Cloudflare); IP = direto no servidor
+          "metodo_renovar": os.environ.get("PAINEL_METODO_RENOVAR", "auto"),  # auto (POST; se recusar, GET) | get | post
           "nao_achado_404": False,  # a API responde 404 (página do nginx) quando o login não existe: descoberto no teste  # vazio = mesmo domínio + /api_renew.php
           "teste_horas": os.environ.get("PAINEL_TESTE_HORAS", "4"),
           "testes_dia": os.environ.get("PAINEL_TESTES_DIA", "20"),
@@ -58,8 +59,9 @@ def salvar_config(novos):
     if c.get("url_renovar"):
         if not re.match(r"^https?://", c["url_renovar"]):
             raise ValueError("o endereço da renovação precisa começar com https://")
-        c["url_renovar"] = url_api(c["url_renovar"]) if c["url_renovar"].rstrip().endswith("/") else \
-            re.sub(r"\?.*$", "", c["url_renovar"].strip())
+        c["url_renovar"] = url_renovar_normal(c["url_renovar"])
+    if c.get("metodo_renovar") not in ("auto", "get", "post"):
+        c["metodo_renovar"] = "auto"
     os.makedirs(os.path.dirname(CONFIG), exist_ok=True)
     tmp = CONFIG + ".tmp"
     with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
@@ -97,6 +99,18 @@ def _limpar(texto):
     """Nunca deixa o token aparecer em mensagens de erro."""
     t = config()["token"]
     return str(texto).replace(t, "XXXX") if t else str(texto)
+
+
+def url_renovar_normal(url):
+    """Endereço da renovação: só o domínio (com ou sem /) ou o api.php viram …/api_renew.php; tira ?action=…&token=…"""
+    import urllib.parse as up
+    p = up.urlparse(str(url or "").strip())
+    caminho = p.path or "/"
+    if caminho.endswith("/"):
+        caminho += "api_renew.php"
+    elif caminho.endswith("/api.php"):
+        caminho = caminho[:-len("api.php")] + "api_renew.php"
+    return up.urlunparse((p.scheme, p.netloc, caminho, "", "", ""))
 
 
 def url_api(url):
@@ -248,7 +262,7 @@ def diagnostico_conexao():
 def url_renovacao():
     c = config()
     if c.get("url_renovar"):
-        return c["url_renovar"]
+        return url_renovar_normal(c["url_renovar"])
     import urllib.parse as up
     p = up.urlparse(url_api(c["url"]))
     return up.urlunparse((p.scheme, p.netloc, (p.path or "/").rsplit("/", 1)[0] + "/api_renew.php", "", "", ""))
@@ -284,6 +298,10 @@ def _chamar(acao, _url=None, _post=None, **params):
         raise ErroPainel(_limpar(f"HTTP {e.code}: {' '.join(corpo.split())[:200]}")) from None
     except Exception as e:  # noqa: BLE001
         raise ErroPainel(_limpar(f"{type(e).__name__}: {e}")) from None
+    if re.match(r"\s*(<!doctype|<html)", bruto, re.I):
+        titulo = re.search(r"<title>\s*(.*?)\s*</title>", bruto, re.I | re.S)
+        raise ErroPainel(_limpar(f"o painel devolveu uma PÁGINA (HTML{': “' + titulo.group(1)[:60] + '”' if titulo else ''}) "
+                                 f"em vez do JSON da API — endereço chamado: {base}")) from None
     try:
         j = json.loads(bruto[bruto.find("{"):]) if "{" in bruto else {}
     except json.JSONDecodeError:
@@ -374,6 +392,9 @@ def criar_teste(telefone):
             "vencimento": _achar(j, "exp_date_formatted") or ""}
 
 
+RECUSOU_POST = re.compile(r"PÁGINA \(HTML|resposta inválida|HTTP 40[0345]|HTTP 41[19]|HTTP 30\d", re.I)
+
+
 def renovar(login, meses=1, referencia="", dias=None, conexoes=None):
     """Renova pela API de renovação do painel:
     POST {url_renovação}?action=renew&token=… com username, dias e conexoes (formulário).
@@ -390,7 +411,28 @@ def renovar(login, meses=1, referencia="", dias=None, conexoes=None):
             raise
     dias = int(dias or round(float(meses or 1) * 30))
     telas = int(conexoes or (antes or {}).get("telas") or 1)
-    j = _chamar(acao, _url=url_renovacao(), _post={"username": login, "dias": str(dias), "conexoes": str(telas)})
+    dados = {"username": login, "dias": str(dias), "conexoes": str(telas)}
+    metodo = config().get("metodo_renovar") or "auto"
+    if metodo == "get":  # igual ao navegador: tudo no endereço
+        j = _chamar(acao, _url=url_renovacao(), **dados)
+    else:
+        try:
+            j = _chamar(acao, _url=url_renovacao(), _post=dados)
+        except ErroPainel as e:
+            if metodo == "post" or e.nao_encontrado or not RECUSOU_POST.search(str(e)):
+                raise
+            # O POST não chegou na API (página de login/HTML, 403/405…). Antes de tentar de novo, confere se não
+            # renovou mesmo assim — nunca renovar duas vezes.
+            try:
+                agora = consultar(login)
+            except ErroPainel:
+                agora = None
+            if antes and agora and antes.get("exp") and agora.get("exp") and agora["exp"] > antes["exp"]:
+                j = {"success": True}
+            else:
+                print("painel: renovação por POST recusada, tentando como o navegador (GET):", str(e)[:160], flush=True)
+                j = _chamar(acao, _url=url_renovacao(), **dados)
+                _gravar_cfg({"metodo_renovar": "get"})  # este painel aceita GET: as próximas vão direto
     try:
         novo = consultar(login)
     except ErroPainel:

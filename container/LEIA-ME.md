@@ -111,6 +111,19 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.93.1 — renovação automática que funciona como o navegador
+
+- **Causa:** o painel devolvia a página de login (HTML) para a renovação enviada como formulário (POST), e o endereço
+  de renovação só com o domínio caía na página inicial. O navegador (GET, tudo no endereço) funcionava.
+- **Endereço da renovação:** só o domínio, `…/` ou `…/api.php` viram `…/api_renew.php`; `?action=…&token=…` colado é tirado.
+- **Automático:** tenta POST; se vier página HTML/403/405, confere se o vencimento não mudou (nunca renova duas vezes) e
+  repete igual ao navegador (GET). Dando certo, grava “GET” e as próximas já vão direto. Dá para fixar em
+  WhatsApp → Configurar atendimento → “Como chamar a renovação”.
+- **Erro legível:** em vez do HTML cru, “o painel devolveu uma PÁGINA (título) em vez do JSON — endereço chamado: …”.
+- **Pagamento de madrugada:** se a renovação falhar por motivo técnico, o Jarvis tenta de novo sozinho em 3, 15 e
+  60 min; dando certo, manda a confirmação ao cliente no WhatsApp e te avisa. Se o vencimento já tiver mudado (você
+  renovou à mão), não renova de novo.
+
 ## Jarvis 1.93 — ferramenta certa por fase e conversa por voz com cada pessoa da equipe
 
 - **Melhor ferramenta primeiro, HTML por último:** layout e peças seguem a ordem do 🧰 Ferramentas (Canva primeiro;
