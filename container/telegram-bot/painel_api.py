@@ -22,7 +22,8 @@ UA = os.environ.get("JARVIS_USER_AGENT", "Jarvis-Atendimento/1.14 (+https://gith
 PADRAO = {"url": os.environ.get("PAINEL_API_URL", "https://pg.tvdc.site/api.php"),
           "token": os.environ.get("PAINEL_API_TOKEN", ""),
           "acao_renovar": os.environ.get("PAINEL_ACAO_RENOVAR", "").strip(),
-          "url_renovar": os.environ.get("PAINEL_URL_RENOVAR", "").strip(),  # vazio = mesmo domínio + /api_renew.php
+          "url_renovar": os.environ.get("PAINEL_URL_RENOVAR", "").strip(),
+          "ipv4": os.environ.get("PAINEL_IPV4", "auto"),  # auto | sim | nao  # vazio = mesmo domínio + /api_renew.php
           "teste_horas": os.environ.get("PAINEL_TESTE_HORAS", "4"),
           "testes_dia": os.environ.get("PAINEL_TESTES_DIA", "20"),
           "planos": os.environ.get("PAINEL_PLANOS", "25=1,30=1"),
@@ -107,6 +108,95 @@ def url_api(url):
     return up.urlunparse((p.scheme, p.netloc, caminho, "", q, ""))
 
 
+# ------------------------------------------------------------------ conexão: IPv4 quando o IPv6 cai em outro servidor
+# Caso comum: o navegador entra pelo IPv4, mas a VPS prefere IPv6; o domínio tem um AAAA apontando para outro
+# servidor (ou um nginx padrão) que responde 404. Em "auto", se a chamada normal der 404/erro de conexão e pelo IPv4
+# funcionar, o Jarvis passa a usar só IPv4 para o painel (e lembra).
+import http.client  # noqa: E402
+import socket  # noqa: E402
+import ssl  # noqa: E402
+
+_IPV4 = {"usar": None}
+
+
+class _HTTPS4(http.client.HTTPSConnection):
+    def connect(self):
+        ip = socket.getaddrinfo(self.host, self.port, socket.AF_INET, socket.SOCK_STREAM)[0][4][0]
+        sock = socket.create_connection((ip, self.port), self.timeout)
+        self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
+
+
+class _HTTP4(http.client.HTTPConnection):
+    def connect(self):
+        ip = socket.getaddrinfo(self.host, self.port, socket.AF_INET, socket.SOCK_STREAM)[0][4][0]
+        self.sock = socket.create_connection((ip, self.port), self.timeout)
+
+
+class _H4s(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_HTTPS4, req, context=ssl.create_default_context())
+
+
+class _H4(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(_HTTP4, req)
+
+
+def _abrir_modo(req, ipv4):
+    abrir = urllib.request.build_opener(_H4s, _H4).open if ipv4 else urllib.request.urlopen
+    with abrir(req, timeout=30) as r:
+        return r.read().decode("utf-8", "replace")
+
+
+def _abrir(req):
+    modo = str(config().get("ipv4") or "auto")
+    if modo == "sim" or _IPV4["usar"]:
+        return _abrir_modo(req, True)
+    try:
+        return _abrir_modo(req, False)
+    except (urllib.error.HTTPError, urllib.error.URLError, OSError) as e:
+        if modo == "nao" or (isinstance(e, urllib.error.HTTPError) and e.code not in (403, 404, 421, 502, 503)):
+            raise
+        try:
+            r = _abrir_modo(urllib.request.Request(req.full_url, data=req.data, headers=dict(req.header_items()),
+                                                   method=req.get_method()), True)
+        except Exception:  # noqa: BLE001
+            raise e from None
+        _IPV4["usar"] = True
+        print("painel_api: o IPv6 falhou e o IPv4 funcionou: usando só IPv4 para o painel", flush=True)
+        return r
+
+
+def diagnostico_conexao():
+    """Para o 🔌 Testar: como a VPS enxerga o painel (DNS IPv4/IPv6) e o que cada caminho responde."""
+    import urllib.parse as up
+    c = config()
+    base = url_api(c["url"])
+    host = up.urlparse(base).hostname or ""
+    linhas = []
+    try:
+        v4 = sorted({x[4][0] for x in socket.getaddrinfo(host, 443, socket.AF_INET)})
+    except OSError:
+        v4 = []
+    try:
+        v6 = sorted({x[4][0] for x in socket.getaddrinfo(host, 443, socket.AF_INET6)})
+    except OSError:
+        v6 = []
+    linhas.append(f"DNS de {host}: IPv4 {', '.join(v4) or '—'} · IPv6 {', '.join(v6) or '—'}")
+    q = up.urlencode({"action": "check_validity", "username": "jarvis-teste-conexao-0000", "token": c["token"]})
+    for rot, ipv4 in (("caminho normal", False), ("só IPv4", True)):
+        req = urllib.request.Request(base + ("&" if "?" in base else "?") + q,
+                                     headers={"User-Agent": UA, "Accept": "application/json"})
+        try:
+            t = _abrir_modo(req, ipv4)
+            linhas.append(f"{rot}: HTTP 200 · {_limpar(' '.join(t.split()))[:120]}")
+        except urllib.error.HTTPError as e:
+            linhas.append(f"{rot}: HTTP {e.code} · {_limpar(' '.join(e.read().decode('utf-8', 'replace').split()))[:120]}")
+        except Exception as e:  # noqa: BLE001
+            linhas.append(f"{rot}: {type(e).__name__}: {_limpar(str(e))[:120]}")
+    return linhas
+
+
 def url_renovacao():
     c = config()
     if c.get("url_renovar"):
@@ -135,8 +225,7 @@ def _chamar(acao, _url=None, _post=None, **params):
     req = urllib.request.Request(base + ("&" if "?" in base else "?") + urllib.parse.urlencode(q), data=corpo,
                                  headers=cab, method="POST" if corpo is not None else "GET")
     try:
-        with urllib.request.urlopen(req, timeout=30) as r:
-            bruto = r.read().decode("utf-8", "replace")
+        bruto = _abrir(req)
     except urllib.error.HTTPError as e:
         corpo = e.read().decode('utf-8', 'replace')
         if e.code == 404 and "<html" in corpo.lower():
@@ -267,12 +356,17 @@ def testar():
         return {"ok": False, "msg": "falta o endereço ou o token"}
     try:
         _chamar("check_validity", username="jarvis-teste-conexao-0000")
-        return {"ok": True, "msg": "✅ API respondeu e aceitou o token"}
+        return {"ok": True, "msg": "✅ API respondeu e aceitou o token" + (" (pelo IPv4)" if _IPV4["usar"] else "")}
     except ErroPainel as e:
         m = str(e)
         rede = any(x in m for x in ("URLError", "timeout", "Timeout", "Connection", "resposta inválida")) or m.startswith("HTTP ")
         if rede:
-            return {"ok": False, "msg": f"❌ não consegui falar com a API: {m}"}
+            try:
+                det = "\n".join(diagnostico_conexao())
+            except Exception as x:  # noqa: BLE001
+                det = f"(diagnóstico falhou: {x})"
+            return {"ok": False, "msg": f"❌ não consegui falar com a API: {m}\n\nComo a VPS enxerga o painel:\n{det}"}
         if "token" in m.lower():
             return {"ok": False, "msg": f"❌ a API recusou o token: {m}"}
-        return {"ok": True, "msg": f"✅ API respondeu e aceitou o token (para um login inexistente ela disse: {m})"}
+        return {"ok": True, "msg": f"✅ API respondeu e aceitou o token{' (pelo IPv4)' if _IPV4['usar'] else ''} "
+                                   f"(para um login inexistente ela disse: {m})"}

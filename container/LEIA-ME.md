@@ -111,6 +111,11 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.91.1: painel de revenda pelo IPv4 quando o IPv6 erra
+
+- Se a chamada normal ao painel der 404/erro e pelo **IPv4** funcionar, o Jarvis passa a usar só IPv4 para o painel (caso comum: o navegador entra pelo IPv4 e a VPS pelo IPv6, que aponta para outro servidor). O 🔌 Testar mostra "(pelo IPv4)".
+- Quando o teste falha, mostra como a VPS enxerga o painel: IPs do DNS (IPv4/IPv6) e a resposta do caminho normal e do só-IPv4.
+
 ## Jarvis 1.91: 🔁 renovação automática pela API do painel
 
 - Pagamento confirmado → o Jarvis renova sozinho: `POST https://dominio/api_renew.php?action=renew&token=…` com `username`, `dias` e `conexoes` (formulário), e manda ao cliente o novo vencimento.
