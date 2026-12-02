@@ -111,6 +111,12 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.84: 🎧 áudio e imagem do WhatsApp com reserva no Gemini + 🔐 Canva pelo painel
+
+- **Áudio e imagem no atendimento**: se o whisper (áudio) ou o modelo do gateway (imagem/print) falhar, o Gemini (contas do 🔑 Chaves) faz no lugar, na hora. O cliente não fica mais recebendo "não entendi, manda em texto".
+- **🩺 Diagnóstico** do WhatsApp agora testa também **Ler imagem (print)** e **Ouvir áudio**, diz por onde passou (normal ou reserva, e por que o normal falhou) e mostra a **última falha com mídia de cliente** (baixar do WhatsApp, converter, ouvir ou ver).
+- **🔐 Canva (e Picsart) pelo painel**: 🧠 Cérebro → 🔑 Chaves e conexões → **Trocar de conta / equipe** (ou **Sair da conta**). Confirme com a senha do painel ou o código do Telegram, abra o link, escolha a **equipe** no Canva, **Permitir**, copie o endereço da página final (erro de "localhost" é normal), cole e **✅ Concluir**. Sem terminal.
+
 ## Jarvis 1.83: 📡 agente do Xtream UI (vigia + diagnóstico no atendimento)
 
 **O que faz** (só LÊ o servidor; não reinicia nem altera nada):

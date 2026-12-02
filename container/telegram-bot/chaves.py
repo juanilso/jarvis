@@ -208,6 +208,102 @@ def conexoes():
     return res
 
 
+# ------------------------------------------------------------ entrar/sair da conta (Canva, Picsart) pelo painel
+# Usa o próprio Claude: `claude mcp logout <nome>` e `claude mcp login <nome> --no-browser` (que mostra o link de
+# autorização e espera o endereço final colado de volta). O painel guarda o processo esperando até 10 min.
+_logins = {}
+
+
+def _nome_mcp(cid):
+    """O nome com que o servidor aparece no `claude mcp list` (ex.: "canva" ou "plugin:canva:canva")."""
+    import subprocess
+    r = subprocess.run(["claude", "mcp", "list"], capture_output=True, text=True, timeout=60)
+    for ln in (r.stdout + r.stderr).splitlines():
+        m = re.match(r"^\s*(\S+?):\s+\S", ln)
+        if m and re.search(rf"(^|:){re.escape(cid)}(:|$)", m.group(1), re.I):
+            return m.group(1)
+    raise ValueError(f"{CONEXOES.get(cid, cid)} não está instalado no Claude do Jarvis (rode jarvis-extras na VPS)")
+
+
+def conexao_sair(cid):
+    import subprocess
+    if cid not in CONEXOES:
+        raise ValueError("conexão desconhecida")
+    nome = _nome_mcp(cid)
+    r = subprocess.run(["claude", "mcp", "logout", nome], capture_output=True, text=True, timeout=60)
+    _registrar("saiu da conta", cid, quem="painel")
+    return (r.stdout + r.stderr).strip()[-300:]
+
+
+def conexao_entrar(cid):
+    """Começa o login: devolve o link para abrir no navegador (o processo fica esperando o endereço final)."""
+    import subprocess
+    if cid not in CONEXOES:
+        raise ValueError("conexão desconhecida")
+    velho = _logins.pop(cid, None)
+    if velho:
+        try:
+            velho["p"].kill()
+        except Exception:  # noqa: BLE001
+            pass
+    nome = _nome_mcp(cid)
+    subprocess.run(["claude", "mcp", "logout", nome], capture_output=True, text=True, timeout=60)  # trocar = sair antes
+    p = subprocess.Popen(["claude", "mcp", "login", nome, "--no-browser"], stdin=subprocess.PIPE,
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+    estado = {"p": p, "saida": "", "url": "", "t": time.time()}
+    _logins[cid] = estado
+
+    def ler():
+        for ln in p.stdout:
+            estado["saida"] = (estado["saida"] + ln)[-4000:]
+            m = re.search(r"https://\S+", ln)
+            if m and not estado["url"]:
+                estado["url"] = m.group(0).rstrip(".,)")
+
+    threading.Thread(target=ler, daemon=True).start()
+
+    def prazo():  # 10 min esperando: desiste
+        time.sleep(600)
+        if _logins.get(cid) is estado and p.poll() is None:
+            p.kill()
+            _logins.pop(cid, None)
+
+    threading.Thread(target=prazo, daemon=True).start()
+    fim = time.time() + 40
+    while time.time() < fim and not estado["url"] and p.poll() is None:
+        time.sleep(0.3)
+    if estado["url"]:
+        return estado["url"]
+    if p.poll() is not None and re.search(r"already|authenticated|success", estado["saida"], re.I):
+        _logins.pop(cid, None)
+        return ""
+    raise ValueError("o Claude não mostrou o link de login: " + (estado["saida"].strip()[-300:] or "sem resposta"))
+
+
+def conexao_concluir(cid, endereco):
+    """Entrega ao Claude o endereço final (a página de “localhost” que deu erro, ou o código)."""
+    estado = _logins.get(cid)
+    if not estado or estado["p"].poll() is not None:
+        raise ValueError("o login expirou: toque em Entrar de novo")
+    endereco = str(endereco or "").strip()
+    if not endereco:
+        raise ValueError("cole o endereço da página final")
+    estado["p"].stdin.write(endereco + "\n")
+    estado["p"].stdin.flush()
+    try:
+        estado["p"].wait(timeout=90)
+    except Exception:  # noqa: BLE001
+        estado["p"].kill()
+        _logins.pop(cid, None)
+        raise ValueError("o Claude não terminou o login: " + estado["saida"].strip()[-300:]) from None
+    _logins.pop(cid, None)
+    ok = estado["p"].returncode == 0
+    _registrar("entrou na conta" if ok else "login falhou", cid, quem="painel")
+    if not ok:
+        raise ValueError("o login não foi aceito: " + estado["saida"].strip()[-300:])
+    return estado["saida"].strip()[-200:]
+
+
 # ------------------------------------------------------------ Gemini com várias contas (reserva automática)
 # A principal é GEMINI_API_KEY; GEMINI_API_KEY_2.._4 são de outras contas. Quando uma bate o limite (429, cota,
 # RESOURCE_EXHAUSTED), ela "descansa" e a próxima assume: por 2 min se o limite é por minuto, até a virada da cota

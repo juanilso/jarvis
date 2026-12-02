@@ -1375,7 +1375,64 @@ def diagnostico():
         item(True, "Modelo do gateway responde", os.environ.get("ATENDIMENTO_MODELO") or "")
     except Exception as erro:  # noqa: BLE001
         item(False, "Modelo do gateway responde", str(erro)[:300])
+    for ok, titulo, detalhe in testar_midia():
+        item(ok, titulo, detalhe)
     return {"ok": all(p["ok"] for p in passos), "passos": passos}
+
+
+def _falha_midia(etapa, erro):
+    """Guarda por que a leitura de áudio/imagem falhou (aparece no 🩺 Diagnóstico e nos ÚLTIMOS EVENTOS)."""
+    motivo = f"{etapa}: {type(erro).__name__ + ': ' if isinstance(erro, Exception) else ''}{str(erro)[:220]}"
+    print("atendimento: mídia:", motivo, flush=True)
+    try:
+        with _lock:
+            e = _ler_estado()
+            e["midia_falhas"] = (e.get("midia_falhas", []) + [{"h": time.strftime("%d/%m %H:%M"), "m": motivo}])[-10:]
+            _salvar_estado(e)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def testar_midia():
+    """Testa, sem cliente, os 3 pedaços da leitura de mídia: imagem (conversão + o modelo ver), áudio (conversão +
+    transcrição) e a última mídia real (baixou do WhatsApp?). Devolve [(ok, titulo, detalhe)]."""
+    import subprocess
+    import tempfile
+    res = []
+    if C.recurso("ler_midia") is False:
+        return [(False, "Ler áudio e imagem", "está DESLIGADO em Configurar atendimento → “Ler áudio, foto e vídeo”")]
+    try:  # imagem: um print de teste com um número escrito
+        from PIL import Image, ImageDraw, ImageFont
+        with tempfile.NamedTemporaryFile(suffix=".png") as f:
+            im = Image.new("RGB", (640, 240), "white")
+            try:
+                fonte = ImageFont.truetype("DejaVuSans-Bold.ttf", 72)
+            except OSError:
+                fonte = ImageFont.load_default()
+            ImageDraw.Draw(im).text((40, 70), "CODIGO 4729", fill="black", font=fonte)
+            im.save(f.name)
+            imgs = _quadros_jpeg(f.name)
+            if not imgs:
+                raise RuntimeError("o ffmpeg não converteu a imagem")
+            desc = _ver(imgs, "Qual número aparece na imagem? Responda só o número.")
+        res.append(("4729" in desc, "Ler imagem (print)", f"ok, pelo {_CAMINHO['imagem']}" if "4729" in desc else f"o modelo não leu o número: {desc[:120]}"))
+    except Exception as x:  # noqa: BLE001
+        res.append((False, "Ler imagem (print)", f"{type(x).__name__}: {str(x)[:250]}"))
+    try:  # áudio: 1 s de som convertido e passado no whisper (sem fala: o importante é não dar erro)
+        with tempfile.NamedTemporaryFile(suffix=".ogg") as f:
+            r = subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                                "sine=frequency=440:duration=1", "-c:a", "libopus", f.name], capture_output=True, timeout=60)
+            if r.returncode:
+                raise RuntimeError("ffmpeg não gerou o áudio de teste: " + r.stderr.decode(errors="replace")[-150:])
+            t0 = time.time()
+            _transcrever(f.name)
+        res.append((True, "Ouvir áudio (transcrição)", f"ok pelo {_CAMINHO['audio']} ({time.time() - t0:.0f} s)"))
+    except Exception as x:  # noqa: BLE001
+        res.append((False, "Ouvir áudio (transcrição)", f"{type(x).__name__}: {str(x)[:250]}"))
+    falhas = _ler_estado().get("midia_falhas") or []
+    if falhas:
+        res.append((False, "Última falha com mídia de cliente", f"{falhas[-1]['h']} — {falhas[-1]['m']}"))
+    return res
 
 
 MIDIA_MAX = 25 * 1024 * 1024
@@ -1434,14 +1491,84 @@ def _quadros_jpeg(caminho, n=1, video=False):
 
 
 def _ver(imagens, pedido):
+    """O modelo do gateway vê a imagem; se falhar, o Gemini (contas do 🔑 Chaves) vê no lugar."""
     conteudo = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": b}} for b in imagens]
     conteudo.append({"type": "text", "text": pedido})
-    return _chamar_modelo(PEDIDO_IMAGEM, [{"role": "user", "content": conteudo}], max_tokens=400, forte=False, tempo=90)
+    try:
+        r = _chamar_modelo(PEDIDO_IMAGEM, [{"role": "user", "content": conteudo}], max_tokens=400, forte=False, tempo=90)
+        _CAMINHO["imagem"] = "modelo do gateway"
+        return r
+    except Exception as x:  # noqa: BLE001
+        try:
+            partes = [{"inline_data": {"mime_type": "image/jpeg", "data": b}} for b in imagens]
+            r = _gemini_midia(PEDIDO_IMAGEM + "\n\n" + pedido, partes)
+            _CAMINHO["imagem"] = f"Gemini (reserva: o gateway falhou: {str(x)[:120]})"
+            return r
+        except Exception as g:  # noqa: BLE001
+            raise RuntimeError(f"gateway: {str(x)[:150]} | Gemini: {str(g)[:150]}") from None
 
 
 def _transcrever(caminho):
+    """Whisper local; se falhar, o Gemini transcreve (contas do 🔑 Chaves)."""
     import jarvis_core
-    return jarvis_core.transcrever(caminho)
+    try:
+        r = jarvis_core.transcrever(caminho)
+        _CAMINHO["audio"] = "whisper local"
+        return r
+    except Exception as x:  # noqa: BLE001
+        print("atendimento: whisper falhou, tentando o Gemini:", type(x).__name__, str(x)[:150], flush=True)
+        import base64
+        import subprocess
+        r = subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-i", caminho, "-vn", "-ac", "1", "-ar", "16000",
+                            "-c:a", "libmp3lame", "-b:a", "48k", "-f", "mp3", "-"], capture_output=True, timeout=180)
+        if r.returncode or not r.stdout:
+            raise RuntimeError(f"whisper: {str(x)[:150]} | ffmpeg: {r.stderr.decode(errors='replace')[-120:]}") from None
+        try:
+            _CAMINHO["audio"] = f"Gemini (reserva: o whisper falhou: {type(x).__name__}: {str(x)[:100]})"
+            return _gemini_midia("Transcreva exatamente o que é falado neste áudio, em português. Responda só com a "
+                                 "transcrição; se não houver fala, responda vazio.",
+                                 [{"inline_data": {"mime_type": "audio/mp3", "data": base64.b64encode(r.stdout).decode()}}])
+        except Exception as g:  # noqa: BLE001
+            raise RuntimeError(f"whisper: {str(x)[:150]} | Gemini: {str(g)[:150]}") from None
+
+
+_GEMINI_MODELO = {"nome": "", "t": 0}
+_CAMINHO = {"imagem": "", "audio": ""}  # por onde a última leitura passou (aparece no 🩺 Diagnóstico)
+
+
+def _gemini_midia(texto, partes):
+    """Gemini (generateContent) com imagem/áudio. Usa as contas do Gemini com reserva automática."""
+    import chaves
+    base = os.environ.get("JARVIS_GEMINI_URL", "https://generativelanguage.googleapis.com/v1beta").rstrip("/")
+
+    def uma():
+        chave = chaves.gemini_atual()
+        if not chave:
+            raise RuntimeError("sem chave do Gemini (🔑 Chaves → GEMINI_API_KEY)")
+        cab = {"x-goog-api-key": chave, "content-type": "application/json", "user-agent": UA}
+        if not _GEMINI_MODELO["nome"] or time.time() - _GEMINI_MODELO["t"] > 86400:
+            with urllib.request.urlopen(urllib.request.Request(base + "/models?pageSize=200", headers=cab), timeout=30) as r:
+                nomes = [m["name"].split("/", 1)[-1] for m in json.loads(r.read()).get("models", [])
+                         if "generateContent" in (m.get("supportedGenerationMethods") or [])]
+            ruim = re.compile(r"image|tts|audio|live|embed|omni|veo|imagen|robotics|computer", re.I)
+            bons = [n for n in nomes if re.search(r"flash", n) and not ruim.search(n) and "lite" not in n] \
+                or [n for n in nomes if "flash" in n and not ruim.search(n)]
+            if not bons:
+                raise RuntimeError("nenhum modelo Gemini flash disponível nesta chave")
+            bons.sort(key=lambda n: (("preview" in n or "exp" in n), [-int(x) for x in re.findall(r"\d+", n)[:2]] or [0]))
+            _GEMINI_MODELO.update(nome=bons[0], t=time.time())
+        corpo = {"contents": [{"role": "user", "parts": partes + [{"text": texto}]}],
+                 "generationConfig": {"maxOutputTokens": 800, "temperature": 0.2}}
+        req = urllib.request.Request(f"{base}/models/{_GEMINI_MODELO['nome']}:generateContent",
+                                     data=json.dumps(corpo).encode(), headers=cab, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=90) as r:
+                j = json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            raise RuntimeError(f"Gemini HTTP {e.code}: {e.read().decode(errors='replace')[:200]}") from None
+        return "".join(p.get("text", "") for c in j.get("candidates", [])[:1]
+                       for p in (c.get("content") or {}).get("parts", [])).strip()
+    return chaves.com_gemini(uma)
 
 
 def motivo_n8n_jarvis(desde):
@@ -1484,8 +1611,14 @@ def ler_midia(dados, chat, guardar=None):
     """Áudio → o que o cliente falou; imagem/vídeo → o que aparece. Devolve o texto para o histórico, ou None.
     guardar: pasta onde a imagem fica salva (só para o Reginaldo, que precisa VER a foto para pesquisar)."""
     import tempfile
-    conteudo, m = _baixar_midia(dados, chat)
+    try:
+        conteudo, m = _baixar_midia(dados, chat)
+    except Exception as x:  # noqa: BLE001
+        _falha_midia("baixar do WhatsApp (WAHA)", x)
+        return None
     if not conteudo:
+        _falha_midia("baixar do WhatsApp (WAHA)", "a mensagem chegou sem o arquivo (o WAHA não entregou a mídia; "
+                     "confira se o download de mídia está ligado no WAHA)")
         return None
     tipo = (m.get("mimetype") or "").split(";")[0].strip().lower()
     nome_arq = str(m.get("filename") or "")
@@ -1495,11 +1628,16 @@ def ler_midia(dados, chat, guardar=None):
         f.write(conteudo)
         f.flush()
         if tipo.startswith("audio/"):
-            fala = _transcrever(f.name)
+            try:
+                fala = _transcrever(f.name)
+            except Exception as x:  # noqa: BLE001
+                _falha_midia("ouvir o áudio", x)
+                raise
             return f"[ÁUDIO DO CLIENTE: {fala}]" if fala else "[ÁUDIO DO CLIENTE: (sem fala que dê para entender)]"
         if tipo.startswith("image/"):
             imgs = _quadros_jpeg(f.name)
             if not imgs:
+                _falha_midia("converter a imagem (ffmpeg)", f"não converti {tipo}")
                 return None
             figurinha = tipo == "image/webp" and not nome_arq
             if guardar and not figurinha:
@@ -1508,7 +1646,11 @@ def ler_midia(dados, chat, guardar=None):
                 with open(destino, "wb") as g:
                     g.write(conteudo)
                 return f"[IMAGEM ENVIADA: {destino} (abra o arquivo para ver)]"
-            desc = _ver(imgs, "É uma figurinha: diga em uma linha a emoção/ideia dela." if figurinha else "Descreva a imagem.")
+            try:
+                desc = _ver(imgs, "É uma figurinha: diga em uma linha a emoção/ideia dela." if figurinha else "Descreva a imagem.")
+            except Exception as x:  # noqa: BLE001
+                _falha_midia("ver a imagem (modelo)", x)
+                raise
             return f"[{'FIGURINHA' if figurinha else 'IMAGEM'} DO CLIENTE: {desc.strip()}]"
         if tipo.startswith("video/"):
             imgs = _quadros_jpeg(f.name, 4, video=True)

@@ -1827,6 +1827,26 @@ class Handler(BaseHTTPRequestHandler):
             env = str(dados.get("env") or "")
             if acao == "testar":
                 return self._json(chaves.testar(env))
+            if acao in ("conexao_sair", "conexao_entrar", "conexao_concluir"):  # Canva/Picsart pelo painel
+                if acao != "conexao_concluir" and not senha_confere(dados.get("senha")):
+                    return self._json({"erro": ERRO_SENHA}, 403)
+                cid = str(dados.get("id") or "")
+                try:
+                    if acao == "conexao_sair":
+                        r = {"ok": True, "texto": chaves.conexao_sair(cid)}
+                    elif acao == "conexao_entrar":
+                        r = {"ok": True, "url": chaves.conexao_entrar(cid)}
+                    else:
+                        r = {"ok": True, "texto": chaves.conexao_concluir(cid, dados.get("endereco"))}
+                except Exception as e:  # noqa: BLE001
+                    return self._json({"erro": str(e)[:400]}, 400)
+                if acao != "conexao_entrar":
+                    try:
+                        rotinas.avisar_telegram(f"🔑 {chaves.CONEXOES.get(cid, cid)}: "
+                                                + ("saiu da conta pelo painel" if acao == "conexao_sair" else "conta conectada pelo painel"))
+                    except Exception:  # noqa: BLE001
+                        pass
+                return self._json(r)
             if acao in ("definir", "remover"):  # muda chave: confirma a senha do painel de novo
                 if not senha_confere(dados.get("senha")):
                     return self._json({"erro": ERRO_SENHA}, 403)

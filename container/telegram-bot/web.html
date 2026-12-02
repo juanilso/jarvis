@@ -862,12 +862,13 @@ main{grid-template-columns:260px minmax(0,1fr) 290px}
   <div id="chLista"></div>
   <div class="chG">CONEXÕES COM LOGIN (CANVA, PICSART)</div>
   <div id="chCon" class="waDica">⏳ verificando…</div>
-  <div class="waDica"><b>Conectar ou trocar de conta</b> (uma vez, pelo terminal da VPS):<br>
+  <div id="chConAcoes" style="display:flex;flex-direction:column;gap:8px;margin:6px 0"></div>
+  <details class="waDica"><summary style="cursor:pointer">Pelo terminal (se o painel não conseguir)</summary><b>Conectar ou trocar de conta</b> pelo terminal da VPS:<br>
     1) <code>cd ~/jarvis/container && docker compose exec -it dev claude</code><br>
     2) digite <code>/mcp</code>, escolha <b>canva</b> (ou <b>picsart-gen-ai</b>). Para trocar de conta: <b>Clear authentication</b> e depois <b>Authenticate</b>.<br>
     3) abra o link no navegador do PC e entre com a conta que quiser usar.<br>
     4) se a última página der erro de "localhost", copie o endereço inteiro dela e rode:<br>
-    <code>docker compose exec dev curl -s "COLE_O_ENDERECO"</code></div>
+    <code>docker compose exec dev curl -s "COLE_O_ENDERECO"</code></details>
   <div class="chG">ÚLTIMAS TROCAS</div><div id="chHist" class="waDica"></div>
 </div></div>
 <div id="cerebro"><div class="caixa">
@@ -1334,8 +1335,24 @@ async function chCarregar(conexoes){const r=await api("/api/chaves"+(conexoes?"?
       `</div><div class="ed"><input type="password" placeholder="cole a chave nova" autocomplete="off"><button data-a="salvar">Salvar</button><button data-a="cancelar">Cancelar</button></div><div class="res waDica" style="grid-column:1/-1;margin:0"></div></div>`}
   $("chLista").innerHTML=h;
   $("chHist").innerHTML=(r.historico||[]).map(x=>`${esc(x.quando)} · ${esc(x.acao)} · ${esc(x.chave)}`).join("<br>")||"nenhuma troca ainda";
-  if(r.conexoes)$("chCon").innerHTML=r.conexoes.map(c=>`${c.status==="conectado"?"✅":c.status==="não instalado"?"⚪":"⚠️"} <b>${esc(c.nome)}</b>: ${esc(c.status)}`).join("<br>");
+  if(r.conexoes){$("chCon").innerHTML=r.conexoes.map(c=>`${c.status==="conectado"?"✅":c.status==="não instalado"?"⚪":"⚠️"} <b>${esc(c.nome)}</b>: ${esc(c.status)}`).join("<br>");
+    $("chConAcoes").innerHTML=r.conexoes.filter(c=>c.status!=="não instalado").map(c=>`<div class="chL" data-cid="${esc(c.id)}" style="display:block"><b>${esc(c.nome)}</b>
+      <button data-c="entrar">🔐 ${c.status==="conectado"?"Trocar de conta / equipe":"Entrar na conta"}</button>${c.status==="conectado"?' <button data-c="sair">🚪 Sair da conta</button>':""}
+      <div class="cpasso" style="display:none;margin-top:6px"><div class="waDica">1) Abra o link, entre na conta e, no Canva, escolha a <b>equipe</b> certa antes de <b>Permitir</b>:<br><a target="_blank" rel="noopener" class="clink" style="word-break:break-all"></a><br>2) A última página vai dar erro de “localhost” (normal). Copie o endereço inteiro dela e cole aqui:</div>
+      <div style="display:flex;gap:6px"><input class="cend" placeholder="http://localhost:…/callback?code=…" style="flex:1"><button data-c="concluir" class="prim">✅ Concluir</button></div></div>
+      <div class="res waDica" style="margin-top:4px"></div></div>`).join("");
+    $("chConAcoes").querySelectorAll("button[data-c]").forEach(b=>b.onclick=()=>chConexao(b.closest("[data-cid]"),b.dataset.c))}
   $("chLista").querySelectorAll(".chL button").forEach(b=>b.onclick=()=>chAcao(b.closest(".chL"),b.dataset.a))}
+async function chConexao(el,a){const id=el.dataset.cid,res=el.querySelector(".res");
+  if(a==="concluir"){res.textContent="⏳ entregando ao Jarvis…";const r=await api("/api/chaves/conexao_concluir",{id,endereco:el.querySelector(".cend").value.trim()});
+    res.textContent=r.erro?"⚠ "+r.erro:"✅ conectado!";if(!r.erro){el.querySelector(".cpasso").style.display="none";setTimeout(()=>chCarregar(true),1500)}return}
+  const senha=$("chSenha").value;if(!senha){res.textContent="⚠ digite a senha do painel (ou o código do Telegram) lá em cima para confirmar";$("chSenha").focus();return}
+  if(a==="sair"){if(!confirm("Sair da conta? Os agentes ficam sem essa ferramenta até você entrar de novo."))return;res.textContent="⏳ saindo…";
+    const r=await api("/api/chaves/conexao_sair",{id,senha});res.textContent=r.erro?"⚠ "+r.erro:"✅ saiu da conta";if(!r.erro)chCarregar(true);return}
+  res.textContent="⏳ pedindo o link de login (até 40 s)…";const r=await api("/api/chaves/conexao_entrar",{id,senha});
+  if(r.erro){res.textContent="⚠ "+r.erro;return}
+  if(!r.url){res.textContent="✅ já está conectado";chCarregar(true);return}
+  res.textContent="";const l=el.querySelector(".clink");l.href=r.url;l.textContent=r.url;el.querySelector(".cpasso").style.display="block"}
 async function chAcao(el,a){const env=el.dataset.env,res=el.querySelector(".res");
   if(a==="trocar"){el.classList.add("editando");el.querySelector(".ed input").focus();return}
   if(a==="cancelar"){el.classList.remove("editando");return}
