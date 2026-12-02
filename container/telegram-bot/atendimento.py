@@ -1064,9 +1064,46 @@ def _agente_do_dono():
     return "reginaldo" if c.get("modo") == "pessoal" or c["dono"].get("agente") == "reginaldo" else "juliana"
 
 
+def _entregar_falas(chat, voz):
+    """📞/🤝 Entrega as falas da linha direta e das reuniões: cada uma assinada e, se o dono mandou áudio (ou ligou
+    "sempre em áudio"), com a voz de quem fala. Avisos curtos ("recebi") vão só em texto."""
+    import reuniao
+    trava = threading.Lock()
+
+    def entregar(falas):
+        with trava:  # uma fala por vez, na ordem
+            for f in falas:
+                texto = (f.get("texto") or "").strip()
+                if not texto:
+                    continue
+                falado, _, detalhes = texto.partition("\n---")
+                em_audio = (voz or reuniao.config()["sempre_voz"]) and not f.get("aviso") and not texto.startswith("⚠")
+                if em_audio:
+                    enviar(chat, f"*{f['rotulo']}*", proteger=False)
+                    try:
+                        enviar_voz(chat, falado.strip(), gerador=reuniao.gerador_voz(f["quem"]))
+                    except Exception:  # noqa: BLE001
+                        enviar(chat, falado.strip()[:3500], proteger=False)
+                    if detalhes.strip():
+                        time.sleep(1)
+                        enviar(chat, f"{f['rotulo']} · detalhes\n{detalhes.strip()}"[:3500], proteger=False)
+                else:
+                    enviar(chat, f"*{f['rotulo']}*\n{texto.replace(chr(10) + '---', chr(10) + chr(10) + '📋', 1)}"[:3500],
+                           proteger=False)
+                time.sleep(1.2)
+    return entregar
+
+
 def _para_reginaldo(chat, texto, voz):
     import reginaldo
     texto = re.sub(r"\[ÁUDIO[^:]*:\s*(.*?)\]\s*$", r"\1", texto, flags=re.S) if voz else texto
+    if not texto.lstrip().startswith("[De:"):  # 📞 só o dono chama alguém pelo nome ou marca reunião
+        try:
+            import reuniao
+            if reuniao.rotear(texto, _entregar_falas(chat, voz)):
+                return {"responder": False, "motivo": "linha direta / reunião"}
+        except Exception as e:  # noqa: BLE001
+            print("atendimento: linha direta falhou, segue com o Reginaldo:", e, flush=True)
     if reginaldo.ocupado() or reginaldo.na_fila_tamanho():
         enviar(chat, f"{REGINALDO}\nRecebi. Termino a anterior e já te respondo.", proteger=False)
 

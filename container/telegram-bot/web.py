@@ -1140,6 +1140,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"erro": "não encontrado"}, 404)
             with open(it["arquivo"], "rb") as f:
                 return self._bytes(f.read(), "video/mp4" if it["tipo"] == "video" else "image/png", "private, max-age=86400")
+        if url.path == "/api/reunioes":  # 🤝 reuniões e 📞 linha direta
+            import reuniao
+            return self._json(reuniao.para_painel())
         if url.path == "/api/xtream":  # 📡 agente do Xtream UI
             import servidores
             import xtream
@@ -1765,6 +1768,18 @@ class Handler(BaseHTTPRequestHandler):
             threading.Thread(target=atendente._seguro, args=(atendente.conversar, texto_at, n, "painel", None),
                              kwargs={"voz": voz_at}, daemon=True).start()
             return self._json({"ok": True})
+        if url.path == "/api/reunioes":
+            import reuniao
+            try:
+                if dados.get("acao") == "salvar":
+                    return self._json({"ok": True, "config": reuniao.salvar_config(dados)})
+                if dados.get("acao") == "iniciar":
+                    reuniao.iniciar_do_painel(dados.get("pauta"), [str(x) for x in (dados.get("quem") or [])],
+                                              bool(dados.get("whatsapp", True)))
+                    return self._json({"ok": True})
+            except ValueError as e:
+                return self._json({"ok": False, "erro": str(e)}, 400)
+            return self._json({"ok": False, "erro": "ação desconhecida"}, 400)
         if url.path == "/api/xtream":  # 📡 salvar, conferir agora, simular reclamação
             import xtream
             acao = str(dados.get("acao") or "")

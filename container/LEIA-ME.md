@@ -111,6 +111,16 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.86: 📞 linha direta e 🤝 reuniões pelo WhatsApp (texto ou áudio, cada um com a sua voz)
+
+No seu WhatsApp (o do Reginaldo), comece a mensagem — escrita ou falada — chamando alguém:
+- **"Beatriz, …"** (qualquer um da equipe do YouTube) → vai direto para a pessoa, na produção citada (ou na única em andamento). A resposta volta assinada e, se você mandou áudio, com a voz dela.
+- **"Equipe do YouTube, como está o projeto?"** → panorama na hora: produções, etapa, quem está com a demanda, quem está trabalhando, o que espera a sua aprovação. Outro pedido à "equipe" vai para o Marcos.
+- **"Gemini, …"**, "DeepSeek, …", "Hermes, …", "Lama, …", "Grok, …" → resposta daquela IA.
+- **"Reunião com Beatriz, Rafael, Jarvis e Gemini: <pauta>"** (ou "reunião sobre …") → 💡 cada um dá a ideia, ⚖️ depois debatem (concordo/discordo, riscos, como juntar o melhor) e 🧭 o Reginaldo fecha um norte: decisão, por que esta, riscos e como evitar, próximos passos e o que fica para você decidir. Sem nomes: Marcos, Rafael, Beatriz, Jarvis e Gemini.
+- Cada um tem uma voz diferente (gratuita). Troque em **🧠 Cérebro → 🤝 Reuniões e linha direta → 🎙 Voz de cada um**. Lá também: "responder sempre em áudio", marcar reunião pelo painel e as **atas**.
+- Sem nome no começo (com vírgula ou dois-pontos depois do nome), tudo segue com o Reginaldo, como antes. Só o dono usa; a família não chama a equipe nem reunião.
+
 ## Jarvis 1.85: 📺 vários canais, 🧠 Beatriz (comportamento), equipe especialista, Canva no layout e 🎥 Grok
 
 - **📺 Canais**: no 🎬 Estúdio, **⚙ Canais** cria canais com nicho, público, tom, idioma, formato padrão, regras próprias e o nome do kit de marca no Canva. Cada canal tem a sua **🎨 Identidade**. O seletor 📺 no topo filtra as produções; a produção nova escolhe o canal. A equipe é a mesma, mas segue o jeito do canal da produção. As produções antigas ficam no "Canal principal" (futebol).

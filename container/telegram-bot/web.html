@@ -207,8 +207,8 @@ textarea{flex:1;resize:none;padding:10px;height:46px;max-height:140px}
 #mpes .nota a{color:var(--c2);word-break:break-all}#mpes .nota .tg{display:inline-block;font:11px var(--mono);border:1px solid var(--ln);border-radius:10px;padding:0 7px;margin-right:4px}
 #mpes .pend{border:1px solid rgba(251,191,36,.45);border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:13px;white-space:pre-wrap}
 .mvF small{grid-column:1/-1;color:var(--m);font-size:12px}.mvF.ok{border-color:rgba(52,211,153,.5)}.mvF.ok small{color:#86efac}
-#mxt .caixa,#mfer .caixa{width:min(860px,100%);background:#06111b;border:1px solid var(--ln2);border-radius:12px;padding:18px 22px;position:relative;display:flex;flex-direction:column;gap:10px}
-#mxt h2,#mfer h2{font:500 15px var(--mono);letter-spacing:.2em;color:var(--c2);margin:0}#mxt .fechar,#mfer .fechar{position:absolute;right:12px;top:10px}
+#mre .caixa,#mxt .caixa,#mfer .caixa{width:min(860px,100%);background:#06111b;border:1px solid var(--ln2);border-radius:12px;padding:18px 22px;position:relative;display:flex;flex-direction:column;gap:10px}
+#mre h2,#mxt h2,#mfer h2{font:500 15px var(--mono);letter-spacing:.2em;color:var(--c2);margin:0}#mre .fechar,#mxt .fechar,#mfer .fechar{position:absolute;right:12px;top:10px}
 #mfer .cat{border:1px solid var(--ln);border-radius:10px;padding:10px 12px}#mfer .cat h3{margin:0 0 6px;font-size:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 #mfer .fr{display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px dashed var(--ln);font-size:13px;flex-wrap:wrap}
 #mfer .fr .n{flex:1;min-width:220px}#mfer .fr button{padding:2px 8px;font-size:12px}#mfer .fr small{display:block;color:var(--m)}
@@ -234,8 +234,8 @@ input.oculto{-webkit-text-security:disc}button.pedeCod{align-self:flex-start;pad
 .galGpt img,.galGpt video{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;background:#000;cursor:pointer}
 .galGpt .acoes{display:flex;gap:4px;flex-wrap:wrap}.galGpt .acoes button{padding:2px 6px;font-size:11.5px}
 #mig .post{border:1px solid var(--ln);border-radius:8px;padding:6px 10px;font-size:12.5px;margin-bottom:5px}#mig .post a{color:var(--c2)}
-#mfer,#mxt,#magt,#mgpt,#mig,#mest,#msrv,#mpes,#mvoz,#chaves,#gestao,#kb,#guia,#cerebro,#filmes{position:fixed;inset:0;background:rgba(2,6,10,.72);display:none;align-items:flex-start;justify-content:center;z-index:20;overflow:auto;padding:30px 12px}
-#mfer.aberto,#mxt.aberto,#magt.aberto,#mgpt.aberto,#mig.aberto,#mest.aberto,#msrv.aberto,#mpes.aberto,#mvoz.aberto,#chaves.aberto,#gestao.aberto,#kb.aberto,#guia.aberto,#cerebro.aberto,#filmes.aberto{display:flex}
+#mfer,#mxt,#mre,#magt,#mgpt,#mig,#mest,#msrv,#mpes,#mvoz,#chaves,#gestao,#kb,#guia,#cerebro,#filmes{position:fixed;inset:0;background:rgba(2,6,10,.72);display:none;align-items:flex-start;justify-content:center;z-index:20;overflow:auto;padding:30px 12px}
+#mfer.aberto,#mxt.aberto,#mre.aberto,#magt.aberto,#mgpt.aberto,#mig.aberto,#mest.aberto,#msrv.aberto,#mpes.aberto,#mvoz.aberto,#chaves.aberto,#gestao.aberto,#kb.aberto,#guia.aberto,#cerebro.aberto,#filmes.aberto{display:flex}
 #kb .caixa{width:min(980px,100%);background:#06111b;border:1px solid var(--ln2);border-radius:12px;padding:18px;position:relative}
 #kb .caixa>h2,#kb .caixa>h3{font:500 15px var(--mono);letter-spacing:.2em;color:var(--c2);margin:0 0 12px}#kb .caixa>h3{font-size:11px;color:var(--c);margin:14px 0 6px}
 #kb .lin{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#kb input[type=text]{flex:1;min-width:160px;padding:8px 10px;font:inherit;color:var(--t);background:#081420;border:1px solid var(--ln);border-radius:6px}
@@ -630,6 +630,26 @@ main{grid-template-columns:260px minmax(0,1fr) 290px}
   <div class="waDica" id="fmStatus"></div>
   <div id="fmVideos" class="lin"></div>
 </div></div>
+<div id="mre"><div class="caixa">
+  <button class="fechar" id="mrFechar" title="Fechar">✕</button>
+  <h2>🤝 REUNIÕES E 📞 LINHA DIRETA</h2>
+  <p class="waDica">No seu WhatsApp (o do Reginaldo), por <b>texto ou áudio</b>, comece chamando alguém:<br>
+  • <b>“Beatriz, …”</b> (ou qualquer um da equipe do YouTube) → vai direto para a pessoa e a resposta volta assinada, com a voz dela se você mandou áudio.<br>
+  • <b>“Equipe do YouTube, como está o projeto?”</b> → panorama na hora (etapa, quem está com a demanda, o que espera você).<br>
+  • <b>“Gemini, …”</b>, “DeepSeek, …”, “Hermes, …”, “Lama, …” → resposta daquela IA.<br>
+  • <b>“Reunião com Beatriz, Rafael, Jarvis e Gemini: pauta”</b> → cada um dá a ideia, depois debatem (riscos, o que melhorar) e o Reginaldo fecha um norte: decisão, por quê, riscos e próximos passos.<br>
+  Sem nome no começo, tudo segue com o Reginaldo, como sempre. Só você usa (a família não).</p>
+  <div style="display:flex;gap:14px;flex-wrap:wrap"><label><input type="checkbox" id="mrAtivo"> Linha direta e reuniões ligadas</label><label><input type="checkbox" id="mrVoz"> Responder sempre em áudio (mesmo quando escrevo)</label></div>
+  <details><summary style="cursor:pointer" class="waDica">🎙 Voz de cada um</summary><div id="mrVozes" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:6px;margin-top:6px"></div></details>
+  <button id="mrSalvar" style="align-self:flex-start">💾 Salvar</button>
+  <div style="border:1px solid var(--ln);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px">
+    <b style="font-size:13px">Marcar uma reunião daqui</b>
+    <div id="mrQuem" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+    <textarea id="mrPauta" rows="3" placeholder="Pauta: ex.: qual deve ser o próximo canal e como lançar em 30 dias"></textarea>
+    <label><input type="checkbox" id="mrWa" checked> mandar o resultado no meu WhatsApp</label>
+    <div><button class="prim" id="mrIniciar">🤝 Começar a reunião</button> <span class="waDica" id="mrMsg"></span></div></div>
+  <b style="font-size:13px">Atas</b><div id="mrAtas" style="display:flex;flex-direction:column;gap:6px"></div>
+</div></div>
 <div id="mxt"><div class="caixa">
   <button class="fechar" id="mxFechar" title="Fechar">✕</button>
   <h2>📡 XTREAM UI</h2>
@@ -879,6 +899,7 @@ main{grid-template-columns:260px minmax(0,1fr) 290px}
   <a href="/youtube" style="align-self:flex-start"><button type="button">🎬 Estúdio YouTube (equipe com nome, etapas e aprovação)</button></a>
   <button id="btnFer" style="align-self:flex-start">🧰 Ferramentas (qual usar em cada trabalho, estado e erros)</button>
   <button id="btnXt" style="align-self:flex-start">📡 Xtream UI (vigiar canais e conferir reclamações)</button>
+  <button id="btnRe" style="align-self:flex-start">🤝 Reuniões e linha direta (falar com a equipe pelo WhatsApp, por voz)</button>
   <button id="btnAgt" style="align-self:flex-start">🧩 Agentes e prompts (o papel de cada um: Jarvis, Juliana, Reginaldo, ChatGPT)</button>
   <button id="btnGpt" style="align-self:flex-start">🎨 ChatGPT, diretor de arte (imagem e vídeo; chave e gateway)</button>
   <button id="btnIg" style="align-self:flex-start">📸 Instagram (conectar, jogos automáticos, publicações)</button>
@@ -2353,6 +2374,28 @@ desenharAgentes();estado();poll();requestAnimationFrame(frame);setInterval(()=>{
     $("mxRes").textContent=r.ok?`Resultado: ${r.tipo}\n\nO robô responderia:\n${r.cliente}`+(r.dono?`\n\nVocê seria avisado:\n${r.dono}`:""):"⚠ "+(r.erro||"falhou")};
   $("btnXt").onclick=()=>{$("cerebro").classList.remove("aberto");$("mxt").classList.add("aberto");carregar()};
   $("mxFechar").onclick=()=>$("mxt").classList.remove("aberto");
+})();
+
+(()=>{let R={};const $=id=>document.getElementById(id);
+  const post=async(u,b)=>(await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b||{})})).json().catch(()=>({ok:false,erro:"sem conexão"}));
+  let marcados=null,tmr=null;
+  function desenhar(){const c=R.config||{};$("mrAtivo").checked=c.ativo!==false;$("mrVoz").checked=!!c.sempre_voz;
+    const ps=(R.participantes||[]);if(!marcados)marcados=new Set(["producao","estrategista","comportamento","jarvis","gemini"]);
+    if(!$("mrVozes").dataset.ok){$("mrVozes").innerHTML=ps.map(p=>`<label style="margin:0">${esc(p.emoji)} ${esc(p.nome)}<select data-v="${esc(p.id)}">${(R.vozes||[]).map(v=>`<option ${v===p.voz?"selected":""}>${v}</option>`).join("")}</select></label>`).join("");$("mrVozes").dataset.ok=1}
+    $("mrQuem").innerHTML=ps.filter(p=>p.tipo!=="moderador").map(p=>`<label style="margin:0;display:inline-flex;gap:4px;align-items:center;border:1px solid var(--ln);border-radius:20px;padding:3px 9px"><input type="checkbox" data-q="${esc(p.id)}" ${marcados.has(p.id)?"checked":""}>${esc(p.emoji)} ${esc(p.nome)}</label>`).join("");
+    $("mrQuem").querySelectorAll("[data-q]").forEach(x=>x.onchange=()=>{x.checked?marcados.add(x.dataset.q):marcados.delete(x.dataset.q)});
+    const st=R.estado||{};$("mrMsg").textContent=st.rodando?`⏳ reunião em andamento (${st.falas} falas)…`:(st.erro?"⚠ "+st.erro:"");
+    $("mrAtas").innerHTML=(R.atas||[]).map((a,i)=>`<details class="waDica" style="border:1px solid var(--ln);border-radius:8px;padding:6px 9px"><summary style="cursor:pointer"><b>${esc(a.pauta.slice(0,90))}</b> · ${esc(a.quando)} · ${esc(a.participantes.join(", "))}</summary>
+      ${[1,2].map(r=>`<div style="margin-top:6px"><b>${r===1?"💡 Ideias":"⚖️ Debate"}</b>${a.falas.filter(f=>f.rodada===r).map(f=>`<div style="margin:4px 0"><b>${esc(f.emoji)} ${esc(f.nome)}:</b> ${esc(f.texto)}</div>`).join("")}</div>`).join("")}
+      <div style="margin-top:6px;white-space:pre-wrap"><b>🧭 Norte (Reginaldo)</b>\n${esc(a.sintese)}</div></details>`).join("")||"nenhuma reunião ainda"}
+  async function carregar(){try{R=await (await fetch("/api/reunioes")).json()}catch(e){return}desenhar();
+    clearTimeout(tmr);if((R.estado||{}).rodando&&$("mre").classList.contains("aberto"))tmr=setTimeout(carregar,4000)}
+  $("mrSalvar").onclick=async()=>{const vozes={};$("mrVozes").querySelectorAll("[data-v]").forEach(s=>vozes[s.dataset.v]=s.value);
+    const r=await post("/api/reunioes",{acao:"salvar",ativo:$("mrAtivo").checked,sempre_voz:$("mrVoz").checked,vozes});$("mrMsg").textContent=r.ok?"✔ salvo":"⚠ "+r.erro};
+  $("mrIniciar").onclick=async()=>{const r=await post("/api/reunioes",{acao:"iniciar",pauta:$("mrPauta").value,quem:[...marcados],whatsapp:$("mrWa").checked});
+    if(!r.ok){$("mrMsg").textContent="⚠ "+r.erro;return}$("mrMsg").textContent="⏳ reunião começou…";setTimeout(carregar,1500)};
+  $("btnRe").onclick=()=>{$("cerebro").classList.remove("aberto");$("mre").classList.add("aberto");carregar()};
+  $("mrFechar").onclick=()=>$("mre").classList.remove("aberto");
 })();
 </script>
 </body>

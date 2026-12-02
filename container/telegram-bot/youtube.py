@@ -1134,7 +1134,7 @@ def situacao():
             "um_por_vez": max(0, int(_cuidado["um_por_vez_ate"] - agora))}
 
 
-def enfileirar(mid, texto, prod="", etapa="", origem="painel", de="", anexos=None, responder_a=""):
+def enfileirar(mid, texto, prod="", etapa="", origem="painel", de="", anexos=None, responder_a="", ao_terminar=None):
     m = membro(mid)
     if not m:
         raise Erro(f"não há ninguém chamado “{mid}” na equipe")
@@ -1153,7 +1153,7 @@ def enfileirar(mid, texto, prod="", etapa="", origem="painel", de="", anexos=Non
         if len(_fila) >= 30:
             raise Erro("a fila da equipe está cheia; espere terminarem")
         _fila.append({"agente": m["id"], "texto": texto, "prod": prod, "etapa": etapa, "origem": origem, "de": de,
-                      "responder_a": responder_a,
+                      "responder_a": responder_a, "ao_terminar": ao_terminar,
                       "anotado": m["id"] != "estrategista" or bool(anexos) or bool(prod)})
         _fila_cv.notify_all()
     _iniciar_trabalhador()
@@ -1309,6 +1309,11 @@ def _executar_job(job):
 
 
 def _depois(job, m, final):
+    if job.get("ao_terminar"):  # 📞 linha direta: a resposta volta para quem chamou (WhatsApp do dono)
+        try:
+            job["ao_terminar"](final)
+        except Exception as e:  # noqa: BLE001
+            print("estúdio → linha direta:", e, flush=True)
     if job.get("responder_a") == "reginaldo":  # foi o Reginaldo que pediu: a resposta volta para ele seguir a demanda
         try:
             import reginaldo
