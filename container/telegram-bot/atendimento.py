@@ -738,6 +738,10 @@ def _acoes_painel(e, chat, resposta, nome=""):
                     f"conferir o seu login *{login}* e ele te responde em instantes.")
         login = info.get("login") or login
         e.setdefault("logins", {})[chat] = login
+        if info.get("status") in ("inactive", "disabled", "banned", "blocked"):
+            _chamar_dono(e, chat, nome, f"login {login} está {info['status']} no painel")
+            return (f"Conferi o seu acesso *{login}*: ele está *inativo* no sistema. 🙏 Já chamei o atendente para "
+                    "verificar com você.")
         if info.get("exp") and info["exp"] > time.time():
             dias = info.get("dias") or 0
             falta = f"faltam {int(dias)} dias" if dias >= 1 else "vence hoje"

@@ -111,6 +111,12 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.90.1: consulta de login no formato do painel
+
+- "Endereço da API" aceita só o domínio (`https://dominio/`): o Jarvis completa para `https://dominio/api.php` e chama `?action=check_validity&username=…&token=…`, como na documentação do painel. Colou o endereço com `?action=…` junto? Ele limpa.
+- 404 do servidor agora explica: "o endereço da API não existe (…)", em vez do HTML do nginx.
+- Login com status **inactive** no painel: o robô diz que está inativo e chama você (antes podia dizer "ativo" pela data).
+
 ## Jarvis 1.90: 🛡 atendimento do WhatsApp blindado
 
 - **Login nunca mais "não encontrado" por engano**: só diz que não existe quando o PAINEL responde isso. Falha técnica (painel fora, bloqueio da Cloudflare, chave) → o cliente ouve que o atendente vai conferir, você é chamado e avisado no Telegram com o erro real. O login é tentado como veio e limpo (sem *negrito*, espaço, ponto, "login:", maiúsculas). Vale também para o diagnóstico do Xtream.

@@ -49,6 +49,7 @@ def salvar_config(novos):
             c[k] = v
     if not re.match(r"^https?://", c["url"]):
         raise ValueError("o endereço da API precisa começar com https://")
+    c["url"] = url_api(c["url"])
     os.makedirs(os.path.dirname(CONFIG), exist_ok=True)
     tmp = CONFIG + ".tmp"
     with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
@@ -88,21 +89,39 @@ def _limpar(texto):
     return str(texto).replace(t, "XXXX") if t else str(texto)
 
 
+def url_api(url):
+    """Aceita o domínio (https://dominio/) ou o endereço completo; a API fica em /api.php. Tira ?action=… colado junto."""
+    import urllib.parse as up
+    u = str(url or "").strip()
+    p = up.urlparse(u)
+    caminho = p.path or "/"
+    if caminho.endswith("/"):
+        caminho += "api.php"
+    q = "&".join(x for x in (p.query or "").split("&") if x and not re.match(r"(action|username|token)=", x))
+    return up.urlunparse((p.scheme, p.netloc, caminho, "", q, ""))
+
+
 def _chamar(acao, **params):
     if not configurado():
         raise ErroPainel("API do painel não configurada (./painel-configurar.sh)")
     if not acao:
         raise ErroPainel("ação vazia")  # a API cria teste quando a action falta: nunca chamar sem action
     c = config()
-    q = {"action": acao, "token": c["token"]}
+    q = {"action": acao}
     q.update({k: v for k, v in params.items() if v not in (None, "")})
-    req = urllib.request.Request(c["url"] + ("&" if "?" in c["url"] else "?") + urllib.parse.urlencode(q),
+    q["token"] = c["token"]  # mesma ordem da documentação: action, username, token
+    base = url_api(c["url"])
+    req = urllib.request.Request(base + ("&" if "?" in base else "?") + urllib.parse.urlencode(q),
                                  headers={"User-Agent": UA, "Accept": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
             bruto = r.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as e:
-        raise ErroPainel(_limpar(f"HTTP {e.code}: {e.read().decode('utf-8', 'replace')[:200]}")) from None
+        corpo = e.read().decode('utf-8', 'replace')
+        if e.code == 404 and "<html" in corpo.lower():
+            raise ErroPainel(_limpar(f"HTTP 404: o endereço da API não existe ({base}). Confira em WhatsApp → "
+                                     "Configurar atendimento → Endereço da API (ex.: https://dominio/api.php)")) from None
+        raise ErroPainel(_limpar(f"HTTP {e.code}: {' '.join(corpo.split())[:200]}")) from None
     except Exception as e:  # noqa: BLE001
         raise ErroPainel(_limpar(f"{type(e).__name__}: {e}")) from None
     try:
@@ -169,6 +188,7 @@ def _consultar_um(login):
     if not status and exp:
         status = "active" if exp > time.time() else "expired"
     dias = round((exp - time.time()) / 86400, 1) if exp else None
+    login = str(_achar(j, "username") or login)
     return {"login": login, "status": status or "?", "exp": exp,
             "vencimento": _achar(j, "exp_date_formatted", "vencimento_formatado")
             or (time.strftime("%d/%m/%Y %H:%M", time.localtime(exp)) if exp else "?"),
