@@ -279,7 +279,9 @@ def buscar(termo, n=8):
                                                        + str(e.get("equipment") or "") for w in pal)
         if pontos and all(w in nome or w in str(e.get("equipment")) for w in pal[:2]):
             pontos += {"barbell": 2, "dumbbell": 1.5, "machine": 1, "cable": 1, "body only": 1}.get(e.get("equipment"), 0)
-            pontos += 2 if nome.startswith(" ".join(pal)) or nome.endswith(" ".join(pal)) else 0
+            pontos += 3 if " ".join(pal) in nome else 0  # a frase inteira, na ordem
+            palavras_nome = re.findall(r"[a-z0-9]+", nome)
+            pontos -= 0.8 * len([w for w in palavras_nome if w not in pal and w not in ("medium", "grip")])
             res.append((pontos, -len(nome), e))
     res.sort(key=lambda x: (x[0], x[1]), reverse=True)
     return [x[2] for x in res[:n]]
@@ -505,6 +507,12 @@ def conversar(pessoa, texto, voz=False, nome_exibicao="", origem="whatsapp", _te
         if _tentativa == 0:  # instabilidade curta: tenta de novo em 30 s
             time.sleep(30)
             return conversar(slug, texto, voz, nome_exibicao, origem, _tentativa=1)
+        reserva = modo_reserva(slug, texto, voz)  # outras IAs do painel (sem ferramentas do Claude)
+        if reserva:
+            limpo_r, imgs_r = separar_imagens(reserva, slug)
+            base_r = os.path.realpath(pasta(slug))
+            _anotar(slug, "coach", limpo_r, origem, [os.path.relpath(c, base_r) for c, _ in imgs_r])
+            return reserva
         return AVISO_GATEWAY
     limpo, imgs = separar_imagens(final, slug)
     base = os.path.realpath(pasta(slug))
@@ -845,4 +853,58 @@ def diario_texto(pessoa, dias=7):
         out.append(f"\n## {d[8:10]}/{d[5:7]} · {t['kcal']} kcal · P {t['prot']} g · C {t['carb']} g · G {t['gord']} g")
         out += [f"- {x['hora']} {x['refeicao']}: {x['descricao']} ({x['kcal']} kcal)" for x in itens]
     return "\n".join(out)
+
+
+# ------------------------------------------------------------------ 🔁 modo reserva (gateway do Claude fora)
+PEDE_IMAGEM = re.compile(r"\b(imagem|imagens|foto|fotos|figura|como (se )?faz|execu[cç][aã]o|mostr)", re.I)
+
+
+def modo_reserva(slug, texto, voz=False):
+    """Quando o Claude não responde: o Coach responde por outra IA do painel (Gemini, DeepSeek, OpenRouter, ChatGPT…),
+    com as mesmas regras e o perfil (sem nome e sem tratamento.md), e as fotos de exercício vêm da base aberta.
+    Foto/vídeo enviado (postura, prato, aparelho) espera o Claude voltar: as outras IAs daqui não veem imagem."""
+    if re.search(r"\[(FOTO|VÍDEO) ENVIAD", texto):
+        return ""
+    try:
+        import ajudantes
+    except Exception:  # noqa: BLE001
+        return ""
+    ctx = []
+    base = os.path.join(pasta(slug), "coach-data")
+    for nome in ("perfil.md", "programa.md", "nutricao.md", "exercicios.md"):
+        try:
+            with open(os.path.join(base, nome), encoding="utf-8") as f:
+                t = re.sub(r"(?m)^- Nome:.*$", "- Nome: (omitido)", f.read())[:3000]
+            ctx.append(f"### {nome}\n{t}")
+        except OSError:
+            pass
+    try:
+        with open(os.path.join(base, "treinos.md"), encoding="utf-8") as f:
+            ctx.append("### treinos.md (final)\n" + f.read()[-2500:])
+    except OSError:
+        pass
+    hist = "\n".join(f"{'Pessoa' if x['p'] == 'dono' else 'Coach'}: {x['x'][:500]}" for x in historico(slug, 8)[:-1])
+    regras = PROMPT.split("IMAGENS DE EXERCÍCIO")[0].replace("{nome}", "a pessoa")
+    pedido = (regras + "\n\nMODO RESERVA: você NÃO tem ferramentas nem acesso a arquivos agora (o sistema principal "
+              "está fora do ar). Responda só com o que está abaixo; não diga que gravou nada. Se a pessoa pediu "
+              "imagem/demonstração de exercício, explique a execução e escreva na ÚLTIMA linha exatamente: "
+              "EXERCICIO_EN: <nome do exercício em inglês, ex.: barbell bench press>. Tratamento médico, dose ou "
+              "remédio: diga que responde quando o sistema principal voltar.\n\nConversa recente:\n" + hist
+              + "\n\nPedido agora: " + texto)
+    r = ajudantes.perguntar(pedido, "\n\n".join(ctx), ia="auto", maximo=2500)
+    if not r.get("ok"):
+        print("coach: modo reserva sem IA:", str(r.get("texto"))[:200], flush=True)
+        return ""
+    resp = r["texto"].strip()
+    m = re.search(r"(?m)^\s*EXERCICIO_EN:\s*(.+)$", resp)
+    resp = re.sub(r"(?m)^\s*EXERCICIO_EN:.*$", "", resp).strip()
+    if m or PEDE_IMAGEM.search(texto):
+        try:
+            achados = buscar(m.group(1) if m else texto, 3)
+            if achados:
+                for i, cam in enumerate(imagens(achados[0]["id"], os.path.join(pasta(slug), "imagens"))[:2]):
+                    resp += f"\n[[IMAGEM: {cam} | {achados[0]['name']} — {'início' if i == 0 else 'fim'} do movimento]]"
+        except Exception as x:  # noqa: BLE001
+            print("coach: imagem no modo reserva:", x, flush=True)
+    return resp + f"\n\n_(respondido pela reserva — {r.get('ia', 'outra IA')} — enquanto o Claude está fora)_"
 

@@ -212,6 +212,8 @@ def falar_hermes(texto, destino):
 
 
 # ------------------------------------------------------------------ claude
+GATEWAY_FORA = re.compile(r"malformed response|Bad Gateway|cloudflare|StreamNoEvents|text/html|\b(502|503|504|520|521|522|523|524)\b|"
+                          r"ECONNREFUSED|ENOTFOUND|Connection error|fetch failed", re.I)
 MCP_ULTIMO = {}  # projeto → {quando, servidores{nome: status}, ferramentas, canva[]} da última execução
 
 
@@ -253,7 +255,7 @@ class Execucao:
         return False
 
     def rodar(self, estado, texto, responder_audio, ao_evento, compactar=False, cwd=None, usar_sessao=True, projeto=None,
-              sistema=None, extra=None, custo_no_projeto=False, orquestrador=True, _retentativa=False):
+              sistema=None, extra=None, custo_no_projeto=False, orquestrador=True, _retentativa=False, _reserva=False):
         """Executa (bloqueante). ao_evento(dict) recebe:
         {"tipo": "agente_inicio"|"agente_fim"|"resposta"|"erro"|"info", ...}
         compactar=True: resume a conversa, encerra a sessão e guarda o resumo como contexto."""
@@ -354,6 +356,15 @@ class Execucao:
                 env_exec = {**os.environ, "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1", "JARVIS_EXECUCAO": "1",
                             "JARVIS_PROJETO": projeto or ""}
                 env_exec.setdefault("MCP_TIMEOUT", "60000")  # Canva/servidores remotos: mais tempo para conectar
+                if _reserva:  # 🔁 gateway principal fora: esta execução vai pela RESERVA (Anthropic direto ou outro gateway)
+                    env_exec.pop("ANTHROPIC_AUTH_TOKEN", None)
+                    env_exec["ANTHROPIC_API_KEY"] = os.environ.get("CLAUDE_RESERVA_KEY", "")
+                    if os.environ.get("CLAUDE_RESERVA_URL"):
+                        env_exec["ANTHROPIC_BASE_URL"] = os.environ["CLAUDE_RESERVA_URL"].rstrip("/").removesuffix("/v1/messages").removesuffix("/v1")
+                    else:
+                        env_exec.pop("ANTHROPIC_BASE_URL", None)
+                        for k_m in ("ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL"):
+                            env_exec.pop(k_m, None)  # nomes de modelo do gateway não valem na Anthropic
                 for k_vazia in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):  # "" = desligada no painel: não manda
                     if k_vazia in env_exec and not env_exec[k_vazia]:
                         env_exec.pop(k_vazia)
@@ -447,6 +458,13 @@ class Execucao:
                                                "ferramentas (ler/gravar arquivos). Veja 🧠 Cérebro › 🌐 Gateway › "
                                                "Diagnóstico, ou mande de novo em uma frase curta."})
             return
+        bruto_r = (resultado or {}).get("result") or erro or ""
+        if not _reserva and os.environ.get("CLAUDE_RESERVA_KEY") and GATEWAY_FORA.search(str(bruto_r)[:800]) and \
+                (resultado is None or resultado.get("is_error") or str(bruto_r).lstrip().startswith("API Error")):
+            print(f"execução {projeto}: gateway principal fora; repetindo pela reserva do Claude", flush=True)
+            ao_evento({"tipo": "info", "texto": "🔁 O gateway principal do Claude está fora; usando a reserva."})
+            return self.rodar(estado, texto, responder_audio, ao_evento, compactar, cwd, usar_sessao, projeto, sistema,
+                              extra, custo_no_projeto, orquestrador, _retentativa, _reserva=True)
         if resultado is None:
             msg = "Interrompido (parar ou tempo limite)." if code in (-9, -15) else \
                 "Erro ao executar o Claude: " + (erro or "sem detalhes")[-3000:]

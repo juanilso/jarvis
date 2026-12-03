@@ -111,6 +111,17 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.99.6 — reserva quando o gateway do Claude cai
+
+- **Claude · RESERVA** (🧠 Cérebro › 🔑 Chaves): chave direta da Anthropic (endereço vazio) ou de outro gateway
+  (endereço). Se o gateway principal devolver página de erro (502/Cloudflare/sem resposta), a MESMA tarefa é refeita
+  na hora pela reserva — vale para todos os agentes (Jarvis, Estúdio, Juliana, Reginaldo, Coach), com a mesma sessão.
+- **Coach em modo reserva** (mesmo sem a chave acima): depois de tentar o Claude, responde por outra IA do painel
+  (Gemini, DeepSeek, OpenRouter, ChatGPT… — a 1ª disponível), com as mesmas regras e o seu perfil (sem nome e sem o
+  tratamento), e manda as fotos do exercício pela base aberta. A resposta avisa que veio da reserva. Foto/vídeo
+  enviado (postura, prato, aparelho) e assuntos do tratamento esperam o Claude voltar.
+- Busca de exercício mais precisa (prefere o nome exato: “barbell bench press”, “barbell squat”).
+
 ## Jarvis 1.99.5 — Coach não mostra mais o erro cru do gateway
 
 - Quando o gateway do Claude cai (página “502 Bad Gateway” da Cloudflare/Shard Cloud), o Coach tenta de novo em 30 s;

@@ -34,6 +34,10 @@ CATALOGO = {
     "ELEVENLABS_API_KEY_2": ("ElevenLabs · conta 2 (reserva da voz; a principal fica em 🎙 Voz)", "IAs", "elevenlabs.io → Profile → API keys (na outra conta)"),
     "ELEVENLABS_API_KEY_3": ("ElevenLabs · conta 3 (reserva da voz)", "IAs", "elevenlabs.io → API keys (em outra conta)"),
     "ELEVENLABS_API_KEY_4": ("ElevenLabs · conta 4 (reserva da voz)", "IAs", "elevenlabs.io → API keys (em outra conta)"),
+    "CLAUDE_RESERVA_KEY": ("Claude · RESERVA (entra sozinha quando o gateway principal cai): chave direta da Anthropic "
+                           "ou de outro gateway", "IAs", "console.anthropic.com → API keys (ou o painel do outro gateway)"),
+    "CLAUDE_RESERVA_URL": ("Claude · RESERVA · endereço (vazio = Anthropic direto; ou https://outro-gateway/v1)", "IAs",
+                           "deixe vazio para a API oficial da Anthropic"),
     "OPENAI_API_KEY": ("ChatGPT / gateway OpenAI (imagem, vídeo e texto)", "IAs", "platform.openai.com/api-keys ou o painel do seu gateway"),
     "DEEPSEEK_API_KEY": ("DeepSeek", "IAs", "platform.deepseek.com/api_keys"),
     "OLLAMA_API_KEY": ("Ollama Cloud", "IAs", "ollama.com/settings/keys"),
