@@ -100,7 +100,8 @@ RUN install -m 755 /opt/jarvis-bots/jarvis-busca /usr/local/bin/jarvis-busca \
  && install -m 755 /opt/jarvis-bots/jarvis-instagram /usr/local/bin/jarvis-instagram \
  && install -m 755 /opt/jarvis-bots/jarvis-youtube /usr/local/bin/jarvis-youtube \
  && install -m 755 /opt/jarvis-bots/jarvis-imagem /usr/local/bin/jarvis-imagem \
- && install -m 755 /opt/jarvis-bots/jarvis-xtream /usr/local/bin/jarvis-xtream
+ && install -m 755 /opt/jarvis-bots/jarvis-xtream /usr/local/bin/jarvis-xtream \
+ && install -m 755 /opt/jarvis-bots/jarvis-coach /usr/local/bin/jarvis-coach
 RUN chmod +x /usr/local/bin/primeiro-uso /usr/local/bin/jarvis-extras \
  && echo 'alias jarvis-auto="claude --dangerously-skip-permissions"' >> /home/dev/.bashrc \
  && echo '[ -f ~/.jarvis-ok ] || echo ">> Primeira vez? Rode: primeiro-uso"' >> /home/dev/.bashrc

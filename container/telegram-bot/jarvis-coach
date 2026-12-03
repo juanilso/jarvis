@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+"""Ferramentas do 🏋️ Coach (rodam na pasta da pessoa).
+
+  jarvis-coach buscar "bench press"        exercícios da base aberta (id, nome, equipamento, músculos, passos)
+  jarvis-coach imagens <id>                baixa as fotos do exercício para imagens/ e mostra os caminhos
+                                           (na resposta: [[IMAGEM: caminho | legenda]])
+Base: Free Exercise DB (yuhonas, domínio público) — nomes e passos em inglês; explique em português.
+"""
+import os
+import sys
+
+sys.path.insert(0, os.environ.get("JARVIS_BOTS", "/opt/jarvis-bots"))
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import coach  # noqa: E402
+
+
+def main(a):
+    if len(a) >= 2 and a[0] == "buscar":
+        res = coach.buscar(" ".join(a[1:]))
+        if not res:
+            print("nada encontrado: tente o nome em inglês (ex.: squat, deadlift, lat pulldown, leg press)")
+            return 1
+        for e in res:
+            print(f"- id: {e['id']} · {e['name']} · equipamento: {e.get('equipment') or '-'} · músculos: "
+                  f"{', '.join(e.get('primaryMuscles') or [])} · {len(e.get('images') or [])} foto(s)")
+            for i, passo in enumerate((e.get("instructions") or [])[:6], 1):
+                print(f"    {i}. {passo}")
+        return 0
+    if len(a) == 2 and a[0] == "imagens":
+        for c in coach.imagens(a[1], os.path.join(os.getcwd(), "imagens")):
+            print(c)
+        return 0
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except Exception as x:  # noqa: BLE001
+        print("erro:", x)
+        sys.exit(1)

@@ -72,7 +72,7 @@ form textarea{min-height:70px;resize:vertical}.linha{display:flex;gap:8px;margin
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const ORDEM=["comando","atendimento","conteudo","youtube","crescimento","consultoria","automacao","dev"];
+const ORDEM=["comando","atendimento","conteudo","youtube","crescimento","saude","consultoria","automacao","dev"];
 let W=640;const SLOT_W=70,SLOT_H=62,COLS=4,GAP=16;
 let D=null,layout=null,sel=null,antes={},folhas=[],pessoas={},ESCALA=2,H=400;
 const cv=$("cv"),cx=cv.getContext("2d");
@@ -196,6 +196,8 @@ function loop(t){mover(Math.min(100,t-ult));ult=t;desenhar(t);requestAnimationFr
 function detalhes(id){
   sel=id;const m=(D.mesas||[]).find(x=>x.id===id);if(!m){$("det").innerHTML='<h2>Detalhes</h2><div class="vazio">Clique em uma mesa.</div>';return}
   const s=situ(id),edit=m.tipo!=="fixa";
+  if(id==="coach"){coAbrir(m);return}
+  coP=null;
   if(m.tipo==="equipe"){$("det").innerHTML=`<h2>Detalhes</h2><div class="nm"><i style="background:${esc(m.cor)}"></i>${esc(m.emoji||"")} ${esc(m.nome)}</div>
      <div class="fn">${esc(m.funcao)} · equipe do 🎬 Estúdio YouTube</div><div class="st"><span class="tag ${esc(s.estado)}">${esc(s.estado)}</span> ${esc(s.texto)}</div>
      <div class="ec"><div class="ecMsgs" id="ecMsgs"><div class="vazio">carregando a conversa…</div></div><div class="vazio" id="ecDig"></div>
@@ -243,6 +245,46 @@ const vzUlt={};  // última resposta já vista por membro (só fala as NOVAS)
 function vzNovas(m,ms){const ag=ms.filter(x=>x.p!=="dono");const max=ag.length?ag[ag.length-1].t:0;
   if(!(m in vzUlt)){vzUlt[m]=max;return}const novas=ag.filter(x=>x.t>vzUlt[m]);vzUlt[m]=Math.max(vzUlt[m],max);
   if(novas.length&&vzLigada())vzTocar(m,novas[novas.length-1].t)}
+// 🏋️ Coach: perfis, treinos, dieta, fotos e conversa (texto, 🎙️ e 🔊)
+let coP=null,coAba="conversa",coN=-1,coD=null;
+const CO_ABAS=[["conversa","💬 Conversa"],["perfil.md","🧍 Perfil"],["programa.md","📅 Programa"],["treinos.md","🏋️ Treinos"],["nutricao.md","🥗 Dieta"],["exercicios.md","✅ Exercícios"],["midia","📷 Fotos e vídeos"]];
+async function coAbrir(m){
+  let r;try{r=await (await fetch("/api/coach/perfis")).json()}catch(e){r={perfis:[]}}
+  const ps=r.perfis||[];if(!coP)coP=(ps[0]||{}).id||"dono";
+  $("det").innerHTML=`<h2>Detalhes</h2><div class="nm"><i style="background:${esc(m.cor)}"></i>🏋️ ${esc(m.nome)}</div><div class="vazio">${esc(m.funcao)}</div>
+   <div class="vazio" style="margin:6px 0">No WhatsApp/Telegram: “Coach, …” ou “falar com o Coach”. Foto/vídeo com legenda “Coach, …” = correção de postura ou aparelho.</div>
+   <div class="linha"><label>Perfil <select id="coSel">${ps.map(x=>`<option value="${esc(x.id)}"${x.id===coP?" selected":""}>${esc(x.nome)}${x.ocupado?" ✍️":""}</option>`).join("")||'<option value="dono">dono</option>'}<option value="__novo">➕ nova pessoa…</option></select></label></div>
+   <div class="linha" id="coAbas" style="flex-wrap:wrap;gap:4px;margin:6px 0">${CO_ABAS.map(([k,n])=>`<button class="btn${k===coAba?" pri":""}" data-a="${k}" style="padding:3px 8px;font-size:12px">${n}</button>`).join("")}</div>
+   <div id="coCorpo"></div>
+   <div class="ec" id="coChat"><div class="vazio" id="coDig"></div><textarea id="coTxt" placeholder="Fale com o Coach (perfil selecionado)…"></textarea>
+    <div class="linha"><button class="btn pri" id="coEnv">Enviar</button><button class="btn" id="coMic" title="Falar (toque de novo para parar)">🎙️</button>
+    <label class="vazio"><input type="checkbox" id="coVoz"${vzLigada()?" checked":""}> 🔊 ouvir a resposta</label></div><div class="msg" id="coMsg"></div></div>`;
+  $("coSel").onchange=()=>{let v=$("coSel").value;if(v==="__novo"){v=(prompt("Nome da pessoa (ex.: Maria):")||"").trim();if(!v){$("coSel").value=coP;return}}coP=v;coN=-1;coAbrir(m)};
+  $("coAbas").querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{coAba=b.dataset.a;coN=-1;coAbrir(m)});
+  $("coVoz").onchange=()=>vzLigar($("coVoz").checked);
+  const mandar=async t=>{t=(t||"").trim();if(!t)return;vzLiberar();$("coEnv").disabled=true;$("coMsg").textContent="";
+    const r2=await post("/api/coach/falar",{pessoa:coP,texto:t});$("coEnv").disabled=false;
+    if(!r2.ok){$("coMsg").textContent="⚠ "+r2.erro;return}if(r2.pessoa&&r2.pessoa!==coP)coP=r2.pessoa;$("coTxt").value="";coAba="conversa";coN=-1;coCarregar()};
+  $("coEnv").onclick=()=>mandar($("coTxt").value);
+  $("coTxt").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&innerWidth>700){e.preventDefault();mandar($("coTxt").value)}};
+  $("coMic").onclick=()=>vzGravar($("coMic"),mandar);
+  coCarregar()}
+function coMd(t){return esc(t||"(vazio — o Coach preenche na primeira conversa)").replace(/^#+ (.*)$/gm,"<b>$1</b>").replace(/\*\*(.+?)\*\*/g,"<b>$1</b>")}
+async function coCarregar(){const p=coP;if(!p||!$("coCorpo"))return;
+  let d;try{d=await (await fetch("/api/coach/dados?p="+encodeURIComponent(p))).json()}catch(e){return}
+  if(p!==coP||!$("coCorpo"))return;coD=d;const ms=d.conversa||[];
+  const vzId="coach:"+p;vzNovas(vzId,ms.map(x=>({...x,p:x.p==="coach"?"agente":"dono"})));
+  if($("coDig"))$("coDig").textContent=d.ocupado?"✍️ o Coach está respondendo…":"";
+  const sig=coAba+":"+ms.length+":"+(d.midia||[]).length;if(sig===coN)return;coN=sig;
+  const f=x=>"/api/coach/arquivo?p="+encodeURIComponent(p)+"&f="+encodeURIComponent(x);
+  if(coAba==="conversa"){
+    $("coCorpo").innerHTML=`<div class="ecMsgs" id="coMsgs">${ms.length?ms.map(x=>`<div class="bal ${x.p==="dono"?"dono":"ag"}">${esc(x.x)}${(x.imgs||[]).map(i=>`<br><img src="${f(i)}" style="max-width:100%;border-radius:6px;margin-top:4px">`).join("")}${x.p==="coach"?` <button class="vzP" data-t="${x.t}" title="ouvir">🔊</button>`:""}<small>${esc(x.o||"")} · ${new Date(x.t*1000).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}</small></div>`).join(""):'<div class="vazio">Comece a conversa: “vamos começar”.</div>'}</div>`;
+    $("coMsgs").querySelectorAll(".vzP").forEach(b=>b.onclick=()=>{vzAudio.src="/api/coach/voz?p="+encodeURIComponent(p)+"&t="+b.dataset.t;vzAudio.play().catch(()=>{})});
+    $("coMsgs").scrollTop=1e9}
+  else if(coAba==="midia"){const md=d.midia||[];
+    $("coCorpo").innerHTML=md.length?`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px">${md.map(x=>x.endsWith(".mp4")?`<video src="${f(x)}" controls style="width:100%;border-radius:6px"></video>`:`<a href="${f(x)}" target="_blank"><img src="${f(x)}" style="width:100%;border-radius:6px"></a>`).join("")}</div>`:'<div class="vazio">Nenhuma foto ou vídeo ainda.</div>'}
+  else $("coCorpo").innerHTML=`<div class="bal" style="max-width:100%;max-height:360px;overflow:auto">${coMd((d.arquivos||{})[coAba])}</div>`}
+setInterval(()=>{if(coP&&$("coCorpo"))coCarregar()},4000);
 let ecM=null,ecN=-1;
 function ecAbrir(mid){ecM=mid;ecN=-1;ecCarregar();
   $("ecVoz").onchange=()=>vzLigar($("ecVoz").checked);
@@ -291,7 +333,7 @@ async function atualizar(relayout){
   $("ativos").innerHTML=trab.length?trab.map(m=>`<div data-id="${esc(m.id)}"><b style="color:${esc(m.cor)}">${esc(m.nome)}</b> · ${esc(situ(m.id).texto)}</div>`).join("")
     :'<div class="vazio">Ninguém trabalhando agora.</div>';
   $("ativos").querySelectorAll("[data-id]").forEach(e=>e.onclick=()=>detalhes(e.dataset.id));
-  if(sel&&!$("fm")&&!$("ecTxt"))detalhes(sel);
+  if(sel&&!$("fm")&&!$("ecTxt")&&!$("coTxt"))detalhes(sel);
   else if(sel){const st=document.querySelector("#det .st");const s=situ(sel);if(st)st.innerHTML=`<span class="tag ${esc(s.estado)}">${esc(s.estado)}</span> ${esc(s.texto)}`}
   const rs=D.rotinas||[];
   $("rotinas").innerHTML=rs.length?rs.map(r=>{const st=r.ok===true?"✅":r.ok===false?"❌":"⏳";

@@ -111,6 +111,22 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.98 — 🏋️ Coach na Empresa, imagens de exercício, postura e aparelhos
+
+- **🏢 Empresa → sala 🏋️ Saúde → Coach:** escolha o perfil (você, sua esposa… ou “➕ nova pessoa”) e veja as abas
+  Conversa, Perfil, Programa, Treinos, Dieta, Exercícios e Fotos/vídeos. Dá para conversar ali (texto, 🎙️ voz e
+  🔊 resposta com a voz do Coach). O histórico inclui o que foi falado pelo WhatsApp/Telegram.
+- **Imagens de exercício:** o Coach usa a Free Exercise DB (base aberta, domínio público, ~870 exercícios com fotos da
+  posição inicial e final) pelo `jarvis-coach buscar/imagens` e MANDA as fotos no WhatsApp/Telegram quando ensina
+  um exercício.
+- **Correção de postura:** mande foto ou vídeo com a legenda “Coach, …” (ou dentro de “falar com o Coach”). Vídeo vira
+  6 quadros em sequência; ele aponta o que está bom, até 3 correções e como filmar melhor se o ângulo não ajudar.
+- **Aparelho da academia:** mande a foto do aparelho: ele identifica, explica regulagem, execução, erros comuns e carga
+  inicial, e manda a imagem da execução.
+- **Outras IAs:** o Coach pode pedir segunda opinião a todas as IAs do painel (`jarvis-ajudante --conselho`), sem
+  mandar nome ou dados que identifiquem a pessoa; e entra nas 🤝 reuniões (“Reunião com Coach, Gemini e DeepSeek: …”).
+- Fotos e vídeos ficam só na pasta da pessoa (<KB>/coach/<pessoa>/midia); o que não virar conversa some em 1 dia.
+
 ## Jarvis 1.97.1 — 🔀 conversa fixa com um agente no WhatsApp
 
 - “falar com a Larissa”, “falar com o Coach”, “modo Coach”, “conversar com a Beatriz”, “falar com o Gemini” → tudo

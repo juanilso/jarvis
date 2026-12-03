@@ -124,6 +124,7 @@ def participantes_conhecidos():
             if m.get("ativo", True):
                 out.append((m["id"], m["nome"], m.get("emoji", "🙂"), "estudio", (_n(m["nome"]), _n(m["nome"]).split()[0])))
     out.append(("jarvis", "Jarvis", "🤖", "jarvis", ("jarvis", "equipe de desenvolvimento", "desenvolvimento")))
+    out.append(("coach", "Coach", "🏋️", "coach", ("coach", "personal", "treinador", "treinadora", "nutri", "nutricionista")))
     for cid, (nome, emo, apel) in CONSULTORES.items():
         out.append((cid, nome, emo, "consultor", tuple(_n(a) for a in apel)))
     return out
@@ -187,6 +188,10 @@ def rotear(texto, entregar):
         return True
     if p[3] == "consultor":
         threading.Thread(target=_consultor_whatsapp, args=(p, pedido, entregar), daemon=True).start()
+        return True
+    if p[3] == "coach":  # normalmente o atendimento já mandou antes; aqui é a reserva
+        import coach
+        coach.em_segundo_plano("dono", pedido, False, entregar, "o dono")
         return True
     return False
 
@@ -313,6 +318,19 @@ def _falar(p, pauta, rodada, anteriores, ctx):
         papel = (m.get("prompt") or yt.papel_padrao(pid))[:1800]
         sistema = (f"Você é {m['nome']}, {m['cargo']} da equipe de YouTube do dono. Seu papel:\n{papel}\n\n"
                    + FALA.format(limite=limite) + "\n\n" + ctx)
+        return _claude(sistema, pedido)
+    if tipo == "coach":
+        perfil = ""
+        try:
+            import coach
+            d = coach.dados("dono")["arquivos"]
+            perfil = (d.get("perfil.md", "")[:1500] + "\n" + d.get("programa.md", "")[:800] + "\n"
+                      + d.get("nutricao.md", "")[:800]).strip()
+        except Exception:  # noqa: BLE001
+            pass
+        sistema = ("Você é o Coach: personal trainer e nutricionista baseado em evidências da família do dono (treino por "
+                   "RPE, sobrecarga progressiva, metas de proteína/calorias, comida brasileira; não é médico). "
+                   + FALA.format(limite=limite) + ("\n\nPerfil do dono:\n" + perfil if perfil else ""))
         return _claude(sistema, pedido)
     if tipo == "jarvis":
         sistema = ("Você é o Jarvis, líder da equipe de desenvolvimento do dono: código, sites, sistemas, automações, "

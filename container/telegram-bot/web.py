@@ -1302,6 +1302,25 @@ class Handler(BaseHTTPRequestHandler):
             if not c:
                 return self._json({"erro": "não encontrado"}, 404)
             return self._arquivo(c)
+        if url.path.startswith("/api/coach/"):  # 🏋️ Coach: perfis, dados, conversa, arquivos, voz
+            import coach
+            q = urllib.parse.parse_qs(url.query)
+            pessoa = q.get("p", ["dono"])[0]
+            try:
+                if url.path == "/api/coach/perfis":
+                    return self._json({"perfis": coach.perfis()})
+                if url.path == "/api/coach/dados":
+                    return self._json({**coach.dados(pessoa), "conversa": coach.historico(pessoa, 80),
+                                       "ocupado": coach.ocupado(pessoa)})
+                if url.path == "/api/coach/arquivo":
+                    cam = coach.arquivo(pessoa, q.get("f", [""])[0])
+                    tipo = "video/mp4" if cam.endswith(".mp4") else "image/png" if cam.endswith(".png") else "image/jpeg"
+                    return self._arquivo(cam, tipo)
+                if url.path == "/api/coach/voz":
+                    return self._arquivo(coach.voz_mensagem(pessoa, q.get("t", [""])[0]), "audio/mpeg")
+            except (ValueError, OSError) as e:
+                return self._json({"erro": str(e)}, 404)
+            return self._json({"erro": "não encontrado"}, 404)
         if url.path == "/api/youtube/voz":  # resposta do membro falada com a voz dele
             import youtube as yt
             q = urllib.parse.parse_qs(url.query)
@@ -1563,6 +1582,17 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 return self._json({"ok": False, "erro": str(e)}, 400)
             return self._json({"ok": True, "segundos": seg})
+        if url.path == "/api/coach/falar":
+            import coach
+            try:
+                d_c = json.loads(self._corpo() or b"{}")
+            except ValueError:
+                d_c = {}
+            try:
+                slug = coach.painel_falar(str(d_c.get("pessoa") or "dono"), str(d_c.get("texto") or "")[:4000])
+            except ValueError as e:
+                return self._json({"ok": False, "erro": str(e)}, 400)
+            return self._json({"ok": True, "pessoa": slug})
         if url.path == "/api/youtube/ouvir":  # sua fala para um membro (Estúdio/Empresa): só transcreve
             tipo_ct = self.headers.get("Content-Type") or ""
             sufixo = ".mp4" if "mp4" in tipo_ct else ".wav" if "wav" in tipo_ct else ".ogg" if "ogg" in tipo_ct else ".webm"

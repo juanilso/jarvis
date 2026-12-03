@@ -111,7 +111,8 @@ def para_juliana(chat_id, texto, voz):
 def para_coach(chat_id, pedido, voz):
     import coach
     import reuniao
-    final = coach.conversar("dono", pedido, voz, "o dono")
+    final = coach.conversar("dono", pedido, voz, "o dono", origem="telegram")
+    final, imgs = coach.separar_imagens(final, "dono")
     falado, _, detalhes = final.partition("\n---")
     if voz and falado.strip() and not final.startswith("⚠"):
         try:
@@ -124,6 +125,11 @@ def para_coach(chat_id, pedido, voz):
         except Exception as e:  # noqa: BLE001
             print("coach: erro no áudio:", e, flush=True)
     enviar(chat_id, "🏋️ Coach:\n\n" + final.replace("\n---", "\n\n📋", 1))
+    for cam, leg in imgs:
+        try:
+            tg_upload("sendPhoto", "photo", cam, chat_id=chat_id, caption=leg[:1000])
+        except Exception as e:  # noqa: BLE001
+            print("coach: foto não enviada:", e, flush=True)
 
 
 def falar(chat_id, texto, hermes=False):
@@ -465,7 +471,39 @@ def receber_anexo(chat_id, msg):
         grupos[grupo].append(msg)
 
 
+def _anexos_coach(chat_id, msgs):
+    """Foto/vídeo com legenda “Coach, …”: vai para o 🏋️ Coach (postura, aparelho, execução)."""
+    import coach
+    legenda = next(((m.get("caption") or "").strip() for m in msgs if (m.get("caption") or "").strip()), "")
+    pedido = coach.chamado(legenda)
+    if not pedido:
+        return False
+    partes = []
+    for m in msgs:
+        if m.get("photo"):
+            arq, ext, tipo = m["photo"][-1], ".jpg", "image/jpeg"
+        elif m.get("video") or m.get("video_note"):
+            arq, ext, tipo = m.get("video") or m.get("video_note"), ".mp4", "video/mp4"
+        else:
+            continue
+        if (arq.get("file_size") or 0) > 20 * 1024 * 1024:
+            enviar(chat_id, "Vídeo maior que 20 MB: o Telegram não deixa o bot baixar. Mande um trecho menor.")
+            continue
+        with tempfile.TemporaryDirectory() as tmp:
+            cam = os.path.join(tmp, "a" + ext)
+            baixar_arquivo(arq["file_id"], cam)
+            with open(cam, "rb") as f:
+                partes.append(coach.guardar_midia(f.read(), ext, tipo))
+    if not partes:
+        return False
+    enviar(chat_id, "🏋️ Recebi, o Coach está olhando…")
+    threading.Thread(target=para_coach, args=(chat_id, "\n".join(partes) + "\n" + pedido, False), daemon=True).start()
+    return True
+
+
 def processar_anexos(chat_id, msgs):
+    if _anexos_coach(chat_id, msgs):
+        return
     est = estado.ler()
     if not est["projeto"]:
         enviar(chat_id, "Escolha um projeto antes de mandar arquivos: /projetos e depois /projeto <nome>")

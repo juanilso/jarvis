@@ -1179,7 +1179,7 @@ def _foco(chat, texto, voz, pessoa="dono", nome_p="", dono=True, padrao="Reginal
     if atual["id"] == "coach":
         import coach
         coach.em_segundo_plano(atual.get("pessoa") or pessoa, pedido, voz, _entregar_falas(chat, voz),
-                               atual.get("nome_p") or nome_p)
+                               atual.get("nome_p") or nome_p, enviar_imagem=lambda c_, l_: enviar_imagem(chat, c_, l_))
         return {"responder": False, "motivo": "foco: coach"}
     import reuniao
     if reuniao.rotear(f"{atual['nome']}, {pedido}", _entregar_falas(chat, voz)):
@@ -1207,7 +1207,8 @@ def _para_reginaldo(chat, texto, voz):
         if pedido_c:
             if pessoa == "dono":
                 nome_p = C.carregar()["dono"].get("nome") or nome_p or "o dono"
-            coach.em_segundo_plano(pessoa, pedido_c, voz, _entregar_falas(chat, voz), nome_p)
+            coach.em_segundo_plano(pessoa, pedido_c, voz, _entregar_falas(chat, voz), nome_p,
+                                   enviar_imagem=lambda c_, l_: enviar_imagem(chat, c_, l_))
             return {"responder": False, "motivo": "coach"}
     except Exception as e:  # noqa: BLE001
         print("atendimento: coach falhou, segue com o Reginaldo:", e, flush=True)
@@ -1272,7 +1273,8 @@ def _dono_para_juliana(chat, texto, de_mim, dados, agente="juliana"):
         import coach
         pedido_c = coach.chamado(texto)
         if pedido_c:
-            coach.em_segundo_plano("dono", pedido_c, voz, _entregar_falas(chat, voz), C.dono().get("nome") or "o dono")
+            coach.em_segundo_plano("dono", pedido_c, voz, _entregar_falas(chat, voz), C.dono().get("nome") or "o dono",
+                                   enviar_imagem=lambda c_, l_: enviar_imagem(chat, c_, l_))
             return {"responder": False, "motivo": "coach"}
     except Exception as e:  # noqa: BLE001
         print("atendimento: coach falhou:", e, flush=True)
@@ -1896,7 +1898,7 @@ def motivo_n8n_jarvis(desde):
             "(rode ./n8n-token-sincronizar.sh). Para o diagnóstico mostrar o erro sozinho: ./n8n-api-configurar.sh")
 
 
-def ler_midia(dados, chat, guardar=None):
+def ler_midia(dados, chat, guardar=None, para_coach=False):
     """Áudio → o que o cliente falou; imagem/vídeo → o que aparece. Devolve o texto para o histórico, ou None.
     guardar: pasta onde a imagem fica salva (só para o Reginaldo, que precisa VER a foto para pesquisar)."""
     import tempfile
@@ -1913,6 +1915,9 @@ def ler_midia(dados, chat, guardar=None):
     nome_arq = str(m.get("filename") or "")
     ext = {"audio/ogg": ".ogg", "audio/mpeg": ".mp3", "audio/mp4": ".m4a", "image/jpeg": ".jpg", "image/png": ".png",
            "image/webp": ".webp", "video/mp4": ".mp4"}.get(tipo, os.path.splitext(nome_arq)[1] or ".bin")
+    if para_coach and (tipo.startswith("image/") or tipo.startswith("video/")):  # 🏋️ postura, aparelho, execução
+        import coach
+        return coach.guardar_midia(conteudo, ext, tipo)
     with tempfile.NamedTemporaryFile(suffix=ext) as f:  # apagado logo depois: a mídia do cliente não fica guardada
         f.write(conteudo)
         f.flush()
@@ -1974,7 +1979,10 @@ def atender(dados):
             try:
                 para_reg = p_reg or (e_dono(chat, telefone) and _agente_do_dono() == "reginaldo")
                 import pessoal
-                lido = ler_midia(dados, chat, guardar=pessoal.ANEXOS if para_reg else None)
+                import coach
+                para_c = (((e_m.get("foco") or {}).get(chat) or {}).get("id") == "coach"
+                          or bool(coach.chamado(texto))) and (p_reg or e_dono(chat, telefone))
+                lido = ler_midia(dados, chat, guardar=pessoal.ANEXOS if para_reg else None, para_coach=para_c)
             except Exception as e:  # noqa: BLE001
                 lido = None
                 print("atendimento: não consegui ler a mídia:", type(e).__name__, str(e)[:150], flush=True)

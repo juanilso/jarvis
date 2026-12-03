@@ -24,6 +24,7 @@ FIXAS = {
     "instagram": ("Instagram", "Publica banner, Reels e artes no seu perfil", "#e1306c", "crescimento"),
     "n8n": ("Rotinas", "Agenda e dispara as rotinas do n8n", "#34d399", "automacao"),
     "servidores": ("Servidores", "Vigia servidores e sites; investiga e corrige com seu ok", "#fb923c", "automacao"),
+    "coach": ("Coach", "Personal trainer e nutricionista da família (treino, dieta, postura)", "#22c55e", "saude"),
     "hermes": ("Hermes", "Consultor: pesquisa e segunda opinião", "#ffc45a", "consultoria"),
     "deepseek": ("DeepSeek", "Consultor (IA)", "#9db8ff", "consultoria"),
     "ollama": ("Ollama", "Consultor (IA aberta)", "#bef264", "consultoria"),
@@ -46,7 +47,7 @@ VAGAS = {
     "email": ("E-mail", "Lê e responde e-mails", "#60a5fa", "atendimento"),
 }
 SETORES = {"comando": "Sala de comando", "atendimento": "Atendimento", "conteudo": "Conteúdo",
-           "youtube": "🎬 Estúdio YouTube",
+           "youtube": "🎬 Estúdio YouTube", "saude": "🏋️ Saúde",
            "crescimento": "Crescimento", "automacao": "Automação", "consultoria": "Consultoria", "dev": "Desenvolvimento"}
 
 
@@ -165,6 +166,14 @@ def situacao(ctx):
     rod = ctx.get("rodando") or []
     st["jarvis"] = ({"estado": "trabalhando", "texto": " · ".join(f"📁 {r['projeto']} {_tempo(r.get('segundos', 0))}" for r in rod[:3])}
                     if rod else {"estado": "livre", "texto": "esperando seus pedidos"})
+    try:
+        import coach as coach_mod
+        pf = coach_mod.perfis()
+        ocup = [x["nome"] for x in pf if x["ocupado"]]
+        st["coach"] = ({"estado": "trabalhando", "texto": "atendendo " + ", ".join(ocup)} if ocup else
+                       {"estado": "livre", "texto": f"{len(pf)} perfil(is) · chame “Coach, …” no WhatsApp/Telegram"})
+    except Exception:  # noqa: BLE001
+        st["coach"] = {"estado": "livre", "texto": "chame “Coach, …” no WhatsApp/Telegram"}
     at = ctx.get("atendimento") or {}
     try:
         import atendente
