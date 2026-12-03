@@ -4,6 +4,9 @@
   jarvis-coach buscar "bench press"        exercícios da base aberta (id, nome, equipamento, músculos, passos)
   jarvis-coach imagens <id>                baixa as fotos do exercício para imagens/ e mostra os caminhos
                                            (na resposta: [[IMAGEM: caminho | legenda]])
+  jarvis-coach lembrete add --hora 08:00 [--dias seg,qui | --cada 7 --inicio AAAA-MM-DD | --data AAAA-MM-DD] "texto"
+  jarvis-coach lembrete listar  ·  jarvis-coach lembrete remover ID
+                                           (lembretes do que o MÉDICO prescreveu; vão no WhatsApp da pessoa)
 Base: Free Exercise DB (yuhonas, domínio público) — nomes e passos em inglês; explique em português.
 """
 import os
@@ -30,6 +33,31 @@ def main(a):
         for c in coach.imagens(a[1], os.path.join(os.getcwd(), "imagens")):
             print(c)
         return 0
+    if a and a[0] == "lembrete":
+        pessoa = os.path.basename(os.getcwd())  # roda na pasta da pessoa (<KB>/coach/<pessoa>)
+        if len(a) >= 2 and a[1] == "listar":
+            for it in coach.lembretes(pessoa):
+                quando = it.get("data") or (f"a cada {it['cada']} dias desde {it['inicio']}" if it.get("cada") else
+                                            ",".join(k for k, v in coach.DIAS.items() if v in it.get("dias", []) and k != "sáb"))
+                print(f"- {it['id']} · {it['hora']} · {quando} · {it['texto']}")
+            return 0
+        if len(a) == 3 and a[1] == "remover":
+            coach.lembrete_remover(pessoa, a[2])
+            print("removido")
+            return 0
+        if len(a) >= 3 and a[1] == "add":
+            import argparse
+            ap = argparse.ArgumentParser(prog="jarvis-coach lembrete add")
+            ap.add_argument("--hora", required=True)
+            ap.add_argument("--dias")
+            ap.add_argument("--cada", type=int)
+            ap.add_argument("--inicio")
+            ap.add_argument("--data")
+            ap.add_argument("texto", nargs="+")
+            x = ap.parse_args(a[2:])
+            it = coach.lembrete_add(pessoa, " ".join(x.texto), x.hora, x.dias, x.cada, x.inicio, x.data)
+            print("lembrete criado:", it)
+            return 0
     print(__doc__)
     return 2
 

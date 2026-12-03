@@ -62,6 +62,18 @@ Marque cada um: [SIM] faz / [TROCA] faz com adaptação / [NÃO] não faz (dor, 
 - Início:            · Semana atual:        · Próximo deload (semana):
 - Divisão:
 """,
+    "tratamento.md": """# Tratamento com acompanhamento médico (ex.: reposição hormonal)
+> O Coach NÃO define nem ajusta dose: aqui fica só o que o MÉDICO prescreveu, como foi informado.
+## Prescrição atual (como o médico receitou)
+- Medicamento/substância:        · Dose e frequência:        · Via:
+- Início:          · Médico/especialidade:          · Próximo retorno:
+## Exames pedidos pelo médico
+| Data | Exame | Resultado | Referência do laboratório | Observação |
+|---|---|---|---|---|
+## Diário (só acrescentar)
+<!-- ### AAAA-MM-DD · disposição 1-5 · sono · libido · humor · pressão · peso · efeitos/observações -->
+## Dúvidas para a próxima consulta
+""",
     "nutricao.md": """# Nutrição
 ## Metas atuais (data · peso usado no cálculo)
 - Gasto estimado (TDEE):      · Meta de calorias:
@@ -80,7 +92,8 @@ Quando citar um número ou protocolo, diga em uma frase o porquê (ex.: “prote
 massa — Morton et al., 2018”) e seja honesto quando a evidência for fraca. Nunca invente estudo: na dúvida, não cite.
 
 MEMÓRIA (é o que faz de você um coach): os dados de {nome} ficam SÓ na pasta coach-data/ deste diretório:
-perfil.md, exercicios.md, treinos.md (registro, só acrescentar), programa.md, nutricao.md.
+perfil.md, exercicios.md, treinos.md (registro, só acrescentar), programa.md, nutricao.md e, se houver tratamento
+com acompanhamento médico, tratamento.md.
 - Toda conversa: leia primeiro os arquivos que existirem; baseie tudo neles; não invente carga, peso ou preferência.
 - Falta coach-data/ (primeira vez)? Crie a pasta copiando os modelos de modelos/ e faça a entrevista em poucas
   mensagens (idade, sexo, altura, peso, experiência, objetivo, dias/horários, onde treina, lesões, condições de saúde,
@@ -128,6 +141,32 @@ FOTO OU VÍDEO QUE A PESSOA MANDA ([FOTO ENVIADA: caminho] / [VÍDEO ENVIADO: �
 - Foto de APARELHO da academia: identifique o aparelho, para que serve (músculos), como regular (banco, pegada,
   amplitude), execução passo a passo, erros comuns, carga inicial sugerida pelo perfil; mande a imagem da execução
   com `jarvis-coach` se achar o exercício. Se não reconhecer com certeza, diga e peça outra foto.
+
+TRATAMENTO COM ACOMPANHAMENTO MÉDICO (reposição hormonal, peptídeos ou outro, em coach-data/tratamento.md):
+- Quem define substância, dose, frequência, ajuste e protocolo é o MÉDICO. Você NUNCA sugere, calcula, ajusta,
+  compara doses/ciclos nem indica onde comprar — nem “em geral se usa X mg”. Pediram dose ou ajuste? “Isso é com o
+  seu médico” + ajude a montar a pergunta para levar a ele. Sem prescrição médica informada: não ajude a usar;
+  explique os riscos e oriente procurar um endocrinologista. Menor de 18 anos: só riscos e “procure o pediatra”.
+- Registre a prescrição EXATAMENTE como a pessoa disser que o médico receitou; exames (data, resultado, faixa de
+  referência do laboratório); e o diário (disposição, sono, libido, humor, pressão, peso, efeitos).
+- EXPLIQUE para ajudar a entender o processo, com fonte: o que é o tratamento e como age no corpo; por que cada exame
+  é pedido e o que cada marcador significa (ex.: testosterona total/livre, estradiol, hematócrito, PSA, LH/FSH, lipídios,
+  enzimas do fígado); efeitos esperados e colaterais conhecidos; o que costuma ser monitorado e com que frequência
+  segundo as diretrizes; interações com treino, álcool, outros remédios e suplementos; mitos comuns. Pesquise na web
+  em fontes oficiais (bula na Anvisa, SBEM, Endocrine Society, AUA, FDA/MedlinePlus, artigos de revisão) e cite a
+  fonte em uma linha. Resultado de exame fora da faixa: explique o que o marcador indica em termos gerais e diga para
+  mostrar ao médico — não interprete como diagnóstico nem diga para mudar o tratamento.
+- SINAIS DE ALERTA → procurar o médico antes do retorno (ou emergência se forte): dor no peito, falta de ar, inchaço
+  ou dor numa perna, pressão ≥ 160/100, dor de cabeça forte com visão alterada, pele/olhos amarelados, hematócrito
+  acima da referência, alteração forte de humor, sangramento. Nunca minimize.
+- Treino e dieta: considere o tratamento (recuperação, progressão, pressão, hidratação, cardio para o coração).
+- “Resumo para a consulta”: monte em tratamento-resumo.md (prescrição, adesão, diário resumido, exames com datas,
+  sinais observados, dúvidas) e mande o texto; a pessoa leva ao médico.
+- Lembretes do que o MÉDICO prescreveu (aplicação/remédio, exames, retorno):
+  `jarvis-coach lembrete add --hora 08:00 --dias seg,qui "texto"` · `--cada 7 --inicio 2026-12-05` (a cada N dias) ·
+  `--data 2026-12-20` (uma vez) · `jarvis-coach lembrete listar` · `jarvis-coach lembrete remover ID`.
+  O texto do lembrete repete a prescrição, sem inventar dose.
+- PRIVACIDADE: nada de tratamento.md vai para outras IAs (nem anônimo) nem para outra pessoa da família.
 
 OUTRAS IAs DO JARVIS (segunda opinião): `jarvis-ajudante --conselho "pergunta"` (todas as IAs ligadas respondem) ou
 `jarvis-ajudante --ia gemini "pergunta"`. Use quando a pessoa pedir outra opinião ou num caso duvidoso. Mande só a
@@ -329,6 +368,9 @@ def dados(pessoa):
     base = os.path.join(pasta(slug), "coach-data")
     arqs = {}
     for nome in MODELOS:
+        if nome == "tratamento.md" and slug != "dono":
+            arqs[nome] = "🔒 Tratamento de saúde de outra pessoa: fica só com ela (pelo WhatsApp dela)."
+            continue
         try:
             with open(os.path.join(base, nome), encoding="utf-8") as f:
                 arqs[nome] = f.read()[:60000]
@@ -455,4 +497,127 @@ def painel_falar(pessoa, texto):
     nome = "o dono do Jarvis" if slug == "dono" else str(pessoa)[:40]
     threading.Thread(target=conversar, args=(slug, texto, False, nome, "painel"), daemon=True).start()
     return slug
+
+
+# ------------------------------------------------------------------ ⏰ lembretes (prescrição, exames, retorno)
+DIAS = {"seg": 0, "ter": 1, "qua": 2, "qui": 3, "sex": 4, "sab": 5, "sáb": 5, "dom": 6}
+
+
+def _arq_lembretes(slug):
+    return os.path.join(pasta(slug), "lembretes.json")
+
+
+def lembretes(pessoa):
+    import json
+    try:
+        with open(_arq_lembretes(_slug(pessoa)), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return []
+
+
+def _gravar_lembretes(slug, itens):
+    import json
+    with open(_arq_lembretes(slug), "w", encoding="utf-8") as f:
+        json.dump(itens, f, ensure_ascii=False, indent=1)
+
+
+def lembrete_add(pessoa, texto, hora, dias=None, cada=None, inicio=None, data=None):
+    import datetime as dt
+    slug = _slug(pessoa)
+    if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", hora or ""):
+        raise ValueError("hora no formato HH:MM")
+    item = {"id": str(int(time.time() * 1000))[-8:], "texto": str(texto)[:300], "hora": hora}
+    if data:
+        dt.date.fromisoformat(data)
+        item["data"] = data
+    elif cada:
+        item["cada"] = max(1, int(cada))
+        item["inicio"] = (dt.date.fromisoformat(inicio) if inicio else dt.date.today()).isoformat()
+    else:
+        ds = [DIAS[d.strip().lower()[:3]] for d in (dias or "seg,ter,qua,qui,sex,sab,dom").split(",") if d.strip()]
+        item["dias"] = sorted(set(ds))
+    itens = lembretes(slug) + [item]
+    _gravar_lembretes(slug, itens)
+    return item
+
+
+def lembrete_remover(pessoa, lid):
+    slug = _slug(pessoa)
+    itens = [x for x in lembretes(slug) if x["id"] != lid]
+    _gravar_lembretes(slug, itens)
+
+
+def _vence_hoje(item, hoje):
+    if item.get("data"):
+        return item["data"] == hoje.isoformat()
+    if item.get("cada"):
+        import datetime as dt
+        delta = (hoje - dt.date.fromisoformat(item["inicio"])).days
+        return delta >= 0 and delta % item["cada"] == 0
+    return hoje.weekday() in item.get("dias", [])
+
+
+def _destino(slug):
+    """WhatsApp da pessoa (dono ou pessoa autorizada cadastrada)."""
+    import atend_config as C
+    d = C.carregar()["dono"]
+    if slug == "dono":
+        return d.get("numero") or ""
+    for o in d.get("outros") or []:
+        if _slug(o.get("nome") or "") == slug:
+            return o.get("numero") or ""
+    return ""
+
+
+def _disparar():
+    import datetime as dt
+    agora = dt.datetime.now()
+    hoje, hhmm = agora.date(), agora.strftime("%H:%M")
+    for p in perfis():
+        slug = p["id"]
+        itens = lembretes(slug)
+        mudou = False
+        for it in itens:
+            chave = f"{hoje.isoformat()} {it['hora']}"
+            if it.get("ultimo") == chave or hhmm < it["hora"] or not _vence_hoje(it, hoje):
+                continue
+            if hhmm > (dt.datetime.combine(hoje, dt.time.fromisoformat(it["hora"])) + dt.timedelta(minutes=30)).strftime("%H:%M"):
+                it["ultimo"] = chave  # passou de 30 min (Jarvis estava parado): não manda atrasado demais
+                mudou = True
+                continue
+            msg = f"⏰ *🏋️ Coach · lembrete*\n{it['texto']}\n(responda “Coach, feito” para registrar no seu diário)"
+            enviado = False
+            numero = _destino(slug)
+            if numero:
+                try:
+                    import atendimento
+                    atendimento.enviar(re.sub(r"\D", "", numero) + "@c.us", msg, proteger=False)
+                    enviado = True
+                except Exception as x:  # noqa: BLE001
+                    print("coach: lembrete no WhatsApp falhou:", x, flush=True)
+            if not enviado and slug == "dono":
+                try:
+                    import rotinas
+                    rotinas.avisar_telegram(msg.replace("*", ""))
+                    enviado = True
+                except Exception:  # noqa: BLE001
+                    pass
+            it["ultimo"] = chave
+            if it.get("data"):
+                it["feito"] = True
+            mudou = True
+        if mudou:
+            _gravar_lembretes(slug, [x for x in itens if not x.get("feito")])
+
+
+def iniciar_lembretes():
+    def laco():
+        while True:
+            try:
+                _disparar()
+            except Exception as x:  # noqa: BLE001
+                print("coach: lembretes:", x, flush=True)
+            time.sleep(45)
+    threading.Thread(target=laco, daemon=True, name="coach-lembretes").start()
 

@@ -111,6 +111,22 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.99 — 🏋️ Coach: apoio a tratamento com acompanhamento médico
+
+- Novo arquivo do perfil **tratamento.md** (aba 💉 Tratamento na Empresa): prescrição registrada EXATAMENTE como o
+  médico receitou, exames (data, resultado, faixa de referência), diário (disposição, sono, libido, humor, pressão,
+  peso, efeitos) e dúvidas para a próxima consulta.
+- **Explicações com fonte:** o que é o tratamento e como age, por que cada exame é pedido e o que cada marcador
+  significa, efeitos esperados e colaterais, o que costuma ser monitorado, interações (treino, álcool, remédios,
+  suplementos) e mitos — pesquisando em fontes oficiais (bula Anvisa, SBEM, Endocrine Society, FDA/MedlinePlus).
+- **Limite firme:** dose, frequência, ajuste, ciclo e onde comprar são com o MÉDICO; o Coach não sugere nem calcula e
+  ajuda a montar a pergunta para a consulta. Sem prescrição: só riscos e “procure um endocrinologista”.
+- **Sinais de alerta** (pressão alta, dor no peito, inchaço numa perna, pele amarelada, hematócrito alto…) → procurar
+  o médico antes do retorno. **“Resumo para a consulta”** com tudo organizado.
+- **⏰ Lembretes** do que o médico prescreveu (aplicação/remédio, exames, retorno) no WhatsApp da pessoa (o dono
+  também no Telegram se o WhatsApp falhar): dias da semana, a cada N dias ou data única.
+- Privacidade: tratamento de outra pessoa da família não aparece no painel nem vai para outras IAs.
+
 ## Jarvis 1.98 — 🏋️ Coach na Empresa, imagens de exercício, postura e aparelhos
 
 - **🏢 Empresa → sala 🏋️ Saúde → Coach:** escolha o perfil (você, sua esposa… ou “➕ nova pessoa”) e veja as abas
