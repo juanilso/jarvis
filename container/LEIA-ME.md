@@ -111,6 +111,17 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.99.4 — 🍽️ Coach: calorias do prato pela foto (tabela TACO) e diário alimentar
+
+- Mande a foto do prato com “Coach, quantas calorias?” (ou dentro de “falar com o Coach”): ele identifica cada
+  alimento e o preparo, estima os gramas pelo tamanho do prato/talheres e calcula pela **TACO** (Tabela Brasileira de
+  Composição de Alimentos, NEPA/UNICAMP — 597 alimentos brasileiros, já dentro do Jarvis). Resposta em faixa (±20%),
+  item por item com os gramas supostos; corrija (“o arroz era mais”) e ele recalcula.
+- Diário alimentar: confirmou, ele registra (refeição, kcal, proteína, carboidrato, gordura) e soma o dia contra a
+  sua meta. Aba 🍽️ Diário alimentar no painel. Comandos do agente: `jarvis-coach alimento / prato / comi / diario`.
+- Menor de 18 anos ou sinais de transtorno alimentar: sem contar calorias; só o equilíbrio do prato.
+- Fonte: TACO 4ª ed. (reprodução permitida citando a fonte), conversão de github.com/isaquetdiniz/taco-api (MIT).
+
 ## Jarvis 1.99.3 — 🔀 menu de quem falar no número do Reginaldo
 
 - Mande **“menu”** (ou “opções”, “com quem posso falar?”): lista numerada — 1 Reginaldo, 2 Coach, 3 Equipe do

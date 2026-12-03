@@ -247,7 +247,7 @@ function vzNovas(m,ms){const ag=ms.filter(x=>x.p!=="dono");const max=ag.length?a
   if(novas.length&&vzLigada())vzTocar(m,novas[novas.length-1].t)}
 // 🏋️ Coach: perfis, treinos, dieta, fotos e conversa (texto, 🎙️ e 🔊)
 let coP=null,coAba="conversa",coN=-1,coD=null;
-const CO_ABAS=[["conversa","💬 Conversa"],["perfil.md","🧍 Perfil"],["programa.md","📅 Programa"],["treinos.md","🏋️ Treinos"],["nutricao.md","🥗 Dieta"],["tratamento.md","💉 Tratamento"],["pesquisas","📚 Pesquisas"],["exercicios.md","✅ Exercícios"],["midia","📷 Fotos e vídeos"]];
+const CO_ABAS=[["conversa","💬 Conversa"],["perfil.md","🧍 Perfil"],["programa.md","📅 Programa"],["treinos.md","🏋️ Treinos"],["nutricao.md","🥗 Dieta"],["diario","🍽️ Diário alimentar"],["tratamento.md","💉 Tratamento"],["pesquisas","📚 Pesquisas"],["exercicios.md","✅ Exercícios"],["midia","📷 Fotos e vídeos"]];
 async function coAbrir(m){
   let r;try{r=await (await fetch("/api/coach/perfis")).json()}catch(e){r={perfis:[]}}
   const ps=r.perfis||[];if(!coP)coP=(ps[0]||{}).id||"dono";

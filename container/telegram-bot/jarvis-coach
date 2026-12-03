@@ -9,6 +9,10 @@
                                            (lembretes do que o MÉDICO prescreveu; vão no WhatsApp da pessoa)
   jarvis-coach estudos "termos em inglês" [--n 8] [--todos] [--desde 2015]   PubMed (revisões/ensaios/diretrizes)
   jarvis-coach ensaios "termos em inglês" [--n 8] [--ativos]                ClinicalTrials.gov
+  jarvis-coach alimento "arroz cozido"     TACO (Tabela Brasileira de Composição de Alimentos): id e valores por 100 g
+  jarvis-coach prato ID:GRAMAS ID:GRAMAS…  calcula kcal, proteína, carboidrato, gordura, fibra e sódio do prato
+  jarvis-coach comi --refeicao almoço --kcal N [--prot N --carb N --gord N] "descrição"   registra no diário alimentar
+  jarvis-coach diario [--dias 7]           diário alimentar com o total de cada dia
 Base: Free Exercise DB (yuhonas, domínio público) — nomes e passos em inglês; explique em português.
 """
 import os
@@ -57,6 +61,43 @@ def main(a):
                       f"{r['condicoes']}\nintervenções: {r['intervencoes']}\n{r['link']}")
         if not res:
             print("nada encontrado: tente outros termos em inglês" + ("" if x.todos or a[0] == "ensaios" else " ou --todos"))
+        return 0
+    pessoa_cwd = os.path.basename(os.getcwd())
+    if len(a) >= 2 and a[0] == "alimento":
+        res = coach.alimento_buscar(" ".join(a[1:]))
+        if not res:
+            print("não achei na TACO: tente outra palavra (ex.: 'frango peito grelhado', 'feijão carioca cozido')")
+            return 1
+        for x in res:
+            print(f"- id {x['id']} · {x['nome']} · por 100 g: {x['kcal']:.0f} kcal · P {x['prot']} g · C {x['carb']} g · "
+                  f"G {x['gord']} g · fibra {x['fibra']} g")
+        return 0
+    if len(a) >= 2 and a[0] == "prato":
+        itens = [tuple(t.split(":", 1)) for t in a[1:]]
+        linhas, tot = coach.calcular_prato(itens)
+        for x in linhas:
+            print(f"- {x['nome']} · {x['g']:.0f} g → {x['kcal']:.0f} kcal · P {x['prot']} · C {x['carb']} · G {x['gord']}")
+        print(f"TOTAL: {tot['kcal']:.0f} kcal (faixa ±20%: {tot['kcal'] * .8:.0f}–{tot['kcal'] * 1.2:.0f}) · proteína "
+              f"{tot['prot']} g · carboidrato {tot['carb']} g · gordura {tot['gord']} g · fibra {tot['fibra']} g · sódio "
+              f"{tot['sodio']:.0f} mg\nFonte: TACO/NEPA-UNICAMP")
+        return 0
+    if len(a) >= 2 and a[0] == "comi":
+        import argparse
+        ap = argparse.ArgumentParser(prog="jarvis-coach comi")
+        ap.add_argument("--refeicao", default="refeição")
+        ap.add_argument("--kcal", type=float, required=True)
+        ap.add_argument("--prot", type=float, default=0)
+        ap.add_argument("--carb", type=float, default=0)
+        ap.add_argument("--gord", type=float, default=0)
+        ap.add_argument("--data")
+        ap.add_argument("descricao", nargs="+")
+        x = ap.parse_args(a[1:])
+        print("registrado:", coach.diario_add(pessoa_cwd, x.refeicao, " ".join(x.descricao), x.kcal, x.prot, x.carb,
+                                              x.gord, x.data))
+        return 0
+    if a and a[0] == "diario":
+        dias = int(a[a.index("--dias") + 1]) if "--dias" in a else 7
+        print(coach.diario_texto(pessoa_cwd, dias) or "diário alimentar vazio")
         return 0
     if a and a[0] == "lembrete":
         pessoa = os.path.basename(os.getcwd())  # roda na pasta da pessoa (<KB>/coach/<pessoa>)

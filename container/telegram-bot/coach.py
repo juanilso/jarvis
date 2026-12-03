@@ -195,6 +195,18 @@ TRATAMENTO COM ACOMPANHAMENTO MÉDICO (reposição hormonal, peptídeos ou outro
   diga isso claramente. Suplementos alimentares de segurança estabelecida (creatina, whey, cafeína, ômega-3) e
   alimentação: pode dar as faixas usuais da evidência; vitamina/mineral em dose alta ou por deficiência → só com exame
   e orientação médica.
+- CALORIAS PELA FOTO DO PRATO (“Coach, quantas calorias?” com foto):
+  1) identifique cada alimento e o preparo (cozido, frito, grelhado); 2) estime os GRAMAS de cada um usando o prato
+  (raso ~24–26 cm), talheres, mão ou embalagem como referência; 3) ache cada item na TACO com
+  `jarvis-coach alimento "arroz cozido"` (id e valores por 100 g) e calcule com
+  `jarvis-coach prato ID:GRAMAS ID:GRAMAS …` (não invente valores: use a TACO; o que não estiver nela, diga que é
+  estimativa); 4) responda em FAIXA (±20%: foto não mede óleo, molho nem o que está embaixo), item por item com os
+  gramas que você supôs, e o total de kcal, proteína, carboidrato e gordura; peça correção (“o arroz era mais?”) e
+  recalcule. 5) Se a pessoa confirmar ou pedir, registre: `jarvis-coach comi --refeicao almoço --kcal 560 --prot 38
+  --carb 60 --gord 18 "arroz, feijão, frango grelhado, salada"`; `jarvis-coach diario` mostra o dia/semana — compare
+  com a meta da nutricao.md (sem moralizar). Fonte dos valores: TACO/NEPA-UNICAMP.
+  Menor de 18 anos ou sinais de transtorno alimentar: NÃO conte calorias nem registre números — comente só o
+  equilíbrio do prato (grupos de alimentos, cor, proteína, fibra) de forma positiva.
 - Alimentação saudável: Guia Alimentar para a População Brasileira (Ministério da Saúde) como base — comida de
   verdade, menos ultraprocessados — mais a evidência de nutrição esportiva.
 
@@ -407,6 +419,7 @@ def dados(pessoa):
         except OSError:
             arqs[nome] = ""
     midia = []
+    arqs["diario"] = diario_texto(slug, 14)
     pesq = os.path.join(pasta(slug), "pesquisas")
     arqs["pesquisas"] = "\n\n---\n\n".join(
         open(os.path.join(pesq, n), encoding="utf-8").read()[:20000]
@@ -709,4 +722,96 @@ def ensaios(termo, n=8, so_ativos=False):
                                               .get("interventions", [])[:5]),
                     "resultados": bool(st.get("hasResults")), "link": f"https://clinicaltrials.gov/study/{nct}"})
     return out
+
+
+# ------------------------------------------------------------------ 🍽️ calorias do prato (TACO) e diário alimentar
+ARQ_TACO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dados", "taco.json")
+_taco = {}
+
+
+def taco():
+    if not _taco:
+        import json
+        with open(ARQ_TACO, encoding="utf-8") as f:
+            _taco.update(json.load(f))
+    return _taco
+
+
+def _sem_acento(t):
+    return unicodedata.normalize("NFKD", str(t or "")).encode("ascii", "ignore").decode().lower()
+
+
+def alimento_buscar(termo, n=10):
+    pal = [w for w in re.findall(r"[a-z0-9]+", _sem_acento(termo)) if len(w) > 1]
+    res = []
+    for a in taco()["alimentos"]:
+        nome = _sem_acento(a["nome"])
+        pts = sum(3 if re.search(rf"\b{w}", nome) else 0 for w in pal)
+        if pts and re.search(rf"\b{pal[0]}", nome):
+            pts += 2 if nome.startswith(pal[0]) else 0
+            pts += 1 if "cozid" in nome or "grelhad" in nome or "assad" in nome else 0  # prato pronto, não cru
+            res.append((pts, -len(nome), a))
+    res.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    return [x[2] for x in res[:n]]
+
+
+def calcular_prato(itens):
+    """itens: [(id_taco, gramas)] → (linhas, totais). Valores TACO por 100 g."""
+    por_id = {a["id"]: a for a in taco()["alimentos"]}
+    linhas, tot = [], {"kcal": 0.0, "prot": 0.0, "carb": 0.0, "gord": 0.0, "fibra": 0.0, "sodio": 0.0}
+    for aid, g in itens:
+        a = por_id.get(int(aid))
+        if not a:
+            raise ValueError(f"id {aid} não existe na TACO (use `jarvis-coach alimento`)")
+        f = float(g) / 100
+        v = {k: a[k] * f for k in tot}
+        for k in tot:
+            tot[k] += v[k]
+        linhas.append({"nome": a["nome"], "g": float(g), **{k: round(x, 1) for k, x in v.items()}})
+    return linhas, {k: round(x, 1) for k, x in tot.items()}
+
+
+def diario_add(pessoa, refeicao, descricao, kcal, prot=0, carb=0, gord=0, quando=None):
+    import json
+    arq = os.path.join(pasta(_slug(pessoa)), "coach-data", "diario-alimentar.jsonl")
+    os.makedirs(os.path.dirname(arq), exist_ok=True)
+    item = {"data": quando or time.strftime("%Y-%m-%d"), "hora": time.strftime("%H:%M"), "refeicao": refeicao,
+            "descricao": str(descricao)[:300], "kcal": round(float(kcal)), "prot": round(float(prot)),
+            "carb": round(float(carb)), "gord": round(float(gord))}
+    with open(arq, "a", encoding="utf-8") as f:
+        f.write(json.dumps(item, ensure_ascii=False) + "\n")
+    return item
+
+
+def diario(pessoa, dias=7):
+    import datetime as dt
+    import json
+    arq = os.path.join(pasta(_slug(pessoa)), "coach-data", "diario-alimentar.jsonl")
+    desde = (dt.date.today() - dt.timedelta(days=dias - 1)).isoformat()
+    por_dia = {}
+    try:
+        with open(arq, encoding="utf-8") as f:
+            for ln in f:
+                try:
+                    x = json.loads(ln)
+                except ValueError:
+                    continue
+                if x.get("data", "") >= desde:
+                    por_dia.setdefault(x["data"], []).append(x)
+    except OSError:
+        pass
+    return por_dia
+
+
+def diario_texto(pessoa, dias=7):
+    por_dia = diario(pessoa, dias)
+    if not por_dia:
+        return ""
+    out = ["# Diário alimentar (últimos dias)"]
+    for d in sorted(por_dia, reverse=True):
+        itens = por_dia[d]
+        t = {k: sum(x.get(k, 0) for x in itens) for k in ("kcal", "prot", "carb", "gord")}
+        out.append(f"\n## {d[8:10]}/{d[5:7]} · {t['kcal']} kcal · P {t['prot']} g · C {t['carb']} g · G {t['gord']} g")
+        out += [f"- {x['hora']} {x['refeicao']}: {x['descricao']} ({x['kcal']} kcal)" for x in itens]
+    return "\n".join(out)
 
