@@ -1115,6 +1115,22 @@ def _entregar_falas(chat, voz):
 def _para_reginaldo(chat, texto, voz):
     import reginaldo
     texto = re.sub(r"\[ÁUDIO[^:]*:\s*(.*?)\]\s*$", r"\1", texto, flags=re.S) if voz else texto
+    try:  # 🏋️ "Coach, …" / "Personal, …": dono e família (cada um com o próprio perfil)
+        import coach
+        corpo, pessoa, nome_p = texto, "dono", ""
+        mde = re.match(r"^\[De: (.+?) \((o dono|pessoa autorizada pelo dono|no grupo da família)\)\]\s*(.*)$", texto, re.S)
+        if mde:
+            corpo, nome_p = mde.group(3), mde.group(1).strip()
+            pessoa = "dono" if mde.group(2) == "o dono" else nome_p
+        corpo = re.sub(r"\[ÁUDIO[^:]*:\s*(.*?)\]\s*$", r"\1", corpo, flags=re.S)
+        pedido_c = coach.chamado(corpo)
+        if pedido_c:
+            if pessoa == "dono":
+                nome_p = C.carregar()["dono"].get("nome") or nome_p or "o dono"
+            coach.em_segundo_plano(pessoa, pedido_c, voz, _entregar_falas(chat, voz), nome_p)
+            return {"responder": False, "motivo": "coach"}
+    except Exception as e:  # noqa: BLE001
+        print("atendimento: coach falhou, segue com o Reginaldo:", e, flush=True)
     if not texto.lstrip().startswith("[De:"):  # 📞 só o dono chama alguém pelo nome ou marca reunião
         try:
             import reuniao
@@ -1166,6 +1182,14 @@ def _dono_para_juliana(chat, texto, de_mim, dados, agente="juliana"):
         texto = (m.group(1) if m else texto).strip()
     if agente == "reginaldo":
         return _para_reginaldo(chat, texto, voz)
+    try:  # 🏋️ "Coach, …" também quando quem te responde aqui é a Juliana
+        import coach
+        pedido_c = coach.chamado(texto)
+        if pedido_c:
+            coach.em_segundo_plano("dono", pedido_c, voz, _entregar_falas(chat, voz), C.dono().get("nome") or "o dono")
+            return {"responder": False, "motivo": "coach"}
+    except Exception as e:  # noqa: BLE001
+        print("atendimento: coach falhou:", e, flush=True)
     import atendente
     if atendente.ocupado(LINHA):
         enviar(chat, f"{JULIANA}\nSó um instante, ainda estou terminando a sua mensagem anterior. 🙏", proteger=False)

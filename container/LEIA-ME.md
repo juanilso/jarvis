@@ -111,6 +111,20 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.97 — 🏋️ Coach: personal trainer e nutricionista da família
+
+- Chame pelo nome no WhatsApp do Reginaldo ou no Telegram, por texto ou áudio: “Coach, …”, “Personal, …”,
+  “Treinador(a), …” ou “Nutri, …”. Ex.: “Coach, treinei supino 80 kg 3x8 RPE 8”, “Personal, monta meu treino de 4 dias”,
+  “Nutri, quanto devo comer para perder gordura?”. Áudio volta em áudio (voz gratuita do Coach).
+- Você e as pessoas autorizadas (🔑 WhatsApp → outras pessoas / grupo da família) — cada uma com o PRÓPRIO perfil:
+  perfil, exercícios que faz, registro de treinos (só acrescenta), programa e nutrição em <KB>/coach/<pessoa>/.
+  Um não vê os dados do outro. Na primeira conversa ele faz a entrevista.
+- Método: treino por RPE com sobrecarga progressiva e deload; metas por Mifflin-St Jeor, proteína 1,6–2,2 g/kg,
+  comida brasileira; só suplementos com evidência. Inspirado no projeto aberto npapatheodorou/personal-trainer-skill
+  (revisado: só texto, sem scripts nem rede) — o texto e os modelos do Jarvis são próprios, em português.
+- Segurança: não é médico (condições de saúde → médico/nutricionista); menor de 18 anos sem déficit/contagem de
+  calorias; sinais de transtorno alimentar → sem números, acolhe e orienta ajuda profissional.
+
 ## Jarvis 1.96.1 — por que o Canva “está indisponível” para um agente
 
 - Cada execução de agente agora registra o que REALMENTE recebeu de conectores (status de cada conta do Canva:

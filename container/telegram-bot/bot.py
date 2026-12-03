@@ -108,6 +108,24 @@ def para_juliana(chat_id, texto, voz):
                      lambda t, audio="": responder_juliana(chat_id, t, audio)), kwargs={"voz": voz}, daemon=True).start()
 
 
+def para_coach(chat_id, pedido, voz):
+    import coach
+    import reuniao
+    final = coach.conversar("dono", pedido, voz, "o dono")
+    falado, _, detalhes = final.partition("\n---")
+    if voz and falado.strip() and not final.startswith("⚠"):
+        try:
+            ogg = reuniao.gerador_voz("coach")(falado.strip())
+            with tempfile.TemporaryDirectory() as tmp:
+                caminho = os.path.join(tmp, "coach.ogg")
+                with open(caminho, "wb") as f:
+                    f.write(ogg[0] if isinstance(ogg, tuple) else ogg)
+                tg_upload("sendVoice", "voice", caminho, chat_id=chat_id)
+        except Exception as e:  # noqa: BLE001
+            print("coach: erro no áudio:", e, flush=True)
+    enviar(chat_id, "🏋️ Coach:\n\n" + final.replace("\n---", "\n\n📋", 1))
+
+
 def falar(chat_id, texto, hermes=False):
     with tempfile.TemporaryDirectory() as tmp:
         mp3, ogg = os.path.join(tmp, "r.mp3"), os.path.join(tmp, "resposta.ogg")
@@ -382,6 +400,11 @@ def iniciar_pedido(chat_id, texto, veio_de_audio):
         return
     if p:  # era um comando: devolve o anexo para a espera
         _anexo_sem_legenda(chat_id, p["caminhos"])
+    import coach
+    pedido_c = coach.chamado(texto)
+    if pedido_c:  # 🏋️ "Coach, …": o seu personal (perfil "dono")
+        threading.Thread(target=para_coach, args=(chat_id, pedido_c, veio_de_audio), daemon=True).start()
+        return
     import pessoal
     r_conf = pessoal.confirmacao(texto)  # "ok 123456": confirma no cofre (enviar e-mail etc.) sem passar pela IA
     if r_conf:

@@ -33,7 +33,7 @@ VOZES = {
     "arte": "en-US-BrianMultilingualNeural", "designer": "en-US-AvaMultilingualNeural",
     "locucao": "fr-FR-VivienneMultilingualNeural", "editor": "de-DE-FlorianMultilingualNeural",
     "revisora": "en-US-EmmaMultilingualNeural", "publicacao": "fr-FR-RemyMultilingualNeural",
-    "jarvis": "pt-BR-AntonioNeural", "reginaldo": "pt-BR-AntonioNeural",
+    "jarvis": "pt-BR-AntonioNeural", "reginaldo": "pt-BR-AntonioNeural", "coach": "en-US-AndrewMultilingualNeural",
     "hermes": "pt-BR-ThalitaMultilingualNeural", "gemini": "de-DE-SeraphinaMultilingualNeural",
     "deepseek": "it-IT-GiuseppeMultilingualNeural", "ollama": "ko-KR-HyunsuMultilingualNeural",
     "grok": "en-US-BrianMultilingualNeural", "chatgpt": "en-US-AvaMultilingualNeural",
