@@ -715,6 +715,8 @@ class Handler(BaseHTTPRequestHandler):
             if acao == "promover":
                 return self._json({"ok": True, "copiados": yt.promover_layout(pid),
                                    "marca": yt.marca(yt.producao(pid).get("canal"))})
+            if acao == "testar_canva":
+                return self._json({"ok": True, "texto": yt.testar_canva()})
             if acao == "estudio_config":
                 return self._json({"ok": True, "config": yt.salvar_config_estudio(dados)})
             if acao == "clipes_config":

@@ -212,6 +212,9 @@ def falar_hermes(texto, destino):
 
 
 # ------------------------------------------------------------------ claude
+MCP_ULTIMO = {}  # projeto → {quando, servidores{nome: status}, ferramentas, canva[]} da última execução
+
+
 AVISO_LACO = ("\n\n[Aviso do Jarvis: na tentativa anterior você repetiu a mesma frase sem avançar. Use as ferramentas "
               "DE VERDADE (chame a ferramenta, não só anuncie). Se uma ferramenta falhar, não repita: explique o erro em "
               "uma frase e siga ou pare.]")
@@ -350,6 +353,7 @@ class Execucao:
                     pass
                 env_exec = {**os.environ, "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1", "JARVIS_EXECUCAO": "1",
                             "JARVIS_PROJETO": projeto or ""}
+                env_exec.setdefault("MCP_TIMEOUT", "60000")  # Canva/servidores remotos: mais tempo para conectar
                 for k_vazia in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):  # "" = desligada no painel: não manda
                     if k_vazia in env_exec and not env_exec[k_vazia]:
                         env_exec.pop(k_vazia)
@@ -365,6 +369,20 @@ class Execucao:
                     continue
                 if not isinstance(ev, dict):
                     continue
+                if ev.get("type") == "system" and ev.get("subtype") == "init":
+                    try:  # o que esta execução REALMENTE recebeu de MCP (Canva etc.): status por servidor
+                        servs = {str(x.get("name")): str(x.get("status")) for x in (ev.get("mcp_servers") or [])
+                                 if isinstance(x, dict)}
+                        ferr = [t for t in (ev.get("tools") or []) if isinstance(t, str) and t.startswith("mcp__")]
+                        MCP_ULTIMO[projeto or "?"] = {"quando": time.strftime("%Y-%m-%d %H:%M:%S"), "servidores": servs,
+                                                      "ferramentas": len(ferr),
+                                                      "canva": sorted({t.split("__")[1] for t in ferr if "canva" in t.lower()})}
+                        ao_evento({"tipo": "mcp", "servidores": servs, "canva": MCP_ULTIMO[projeto or "?"]["canva"]})
+                        ruins = {k: v for k, v in servs.items() if "canva" in k.lower() and v != "connected"}
+                        if ruins:
+                            print(f"execução {projeto}: Canva não conectado nesta execução: {ruins}", flush=True)
+                    except Exception:  # noqa: BLE001
+                        pass
                 msg = ev.get("message") if isinstance(ev.get("message"), dict) else {}
                 conteudo = msg.get("content") or []
                 if not isinstance(conteudo, list):  # comando "/" expandido chega como texto puro

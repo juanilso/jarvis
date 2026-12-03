@@ -1769,14 +1769,65 @@ def _rodar(job):
                 _marcar_uso(job, e["ferramenta"], e.get("entrada"))
             except Exception:  # noqa: BLE001
                 pass
+        elif e.get("tipo") == "mcp":
+            job["_mcp"] = e
     sessao = f"yt-{m['id']}" + (f"-{prod}" if prod else "")  # cada produção com a sua sessão: dá para rodar juntas
     core.Execucao().rodar(core.Estado(sessao), texto, False, ev, cwd=cwd, projeto=f"yt-{m['id']}",
                           sistema=sistema, orquestrador=False)
     final = "\n\n".join(resposta).strip() or ("⚠ " + "; ".join(erros) if erros else "(sem resposta)")
     if job.get("_usadas"):
         final += "\n\n🧰 Usei: " + ", ".join(job["_usadas"])
+    if re.search(r"canva", final, re.I) and re.search(r"indispon|não (está|esta|consigo|tenho)|sem acesso|fora do ar|"
+                                                     r"não aparece|not available|unavailable", final, re.I):
+        final += "\n\n" + diagnostico_canva_execucao(job.get("_mcp"))
     anotar(m["id"], "agente", final, job["origem"], prod, etapa)
     return final
+
+
+def diagnostico_canva_execucao(mcp):
+    """O que o sistema REALMENTE deu ao agente nesta execução (não o que ele achou)."""
+    if not mcp:
+        return "🔎 Canva nesta execução: não consegui ler o status dos conectores."
+    servs = {k: v for k, v in (mcp.get("servidores") or {}).items() if "canva" in k.lower()}
+    if not servs:
+        return ("🔎 Canva nesta execução (dado do sistema): NENHUM conector do Canva foi carregado para o agente. "
+                "Veja 🧠 Cérebro › 🔑 Chaves e conexões › Canva.")
+    traduz = {"connected": "✅ conectado", "needs-auth": "🔐 precisa entrar na conta de novo", "failed": "❌ falhou ao conectar",
+              "pending": "⏳ ainda conectando"}
+    linhas = [f"{k}: {traduz.get(v, v)}" for k, v in servs.items()]
+    dica = ""
+    ok = [k for k, v in servs.items() if v == "connected"]
+    if ok:
+        dica = (f" O Canva ESTAVA disponível pela conta {', '.join(ok)}: o agente não achou ou não tentou essas "
+                f"ferramentas. Peça de novo dizendo: “use o Canva pela conta {ok[0]} (ferramentas mcp__{ok[0]}__…)”."
+                + (" A outra conta precisa entrar de novo em 🔑 Chaves e conexões." if len(ok) < len(servs) else ""))
+    elif any(v == "needs-auth" for v in servs.values()):
+        dica = " Entre de novo na conta em 🔑 Chaves e conexões › Canva › Entrar."
+    return "🔎 Canva nesta execução (dado do sistema): " + "; ".join(linhas) + "." + dica
+
+
+def testar_canva():
+    """Roda uma execução mínima, igual à dos agentes do Estúdio, só para ver o que ela recebe de Canva."""
+    import jarvis_core as core
+    pasta = os.path.join(DIR, ".teste-canva")
+    os.makedirs(pasta, exist_ok=True)
+    ev_mcp, resp = {}, []
+
+    def ev(e):
+        if e.get("tipo") == "mcp":
+            ev_mcp.update(e)
+        elif e.get("tipo") == "resposta":
+            resp.append(e.get("texto", ""))
+    est = core.Estado("yt-teste-canva")
+    d = est.ler()
+    d["sessoes"].pop("yt-teste-canva", None)
+    est.salvar(d)
+    core.Execucao().rodar(est, "Responda só: OK", False, ev, cwd=pasta, projeto="yt-teste-canva",
+                          sistema="Teste rápido de conexões. Responda só OK.", orquestrador=False)
+    txt = diagnostico_canva_execucao(ev_mcp or None)
+    if ev_mcp.get("canva"):
+        txt += "\nFerramentas do Canva entregues ao agente: " + ", ".join(ev_mcp["canva"])
+    return txt
 
 
 def _aviso_mudou(pid, mid):

@@ -111,6 +111,17 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.96.1 — por que o Canva “está indisponível” para um agente
+
+- Cada execução de agente agora registra o que REALMENTE recebeu de conectores (status de cada conta do Canva:
+  conectado, precisa entrar, falhou, conectando) — dado do sistema, não a opinião do agente.
+- Quando um agente do Estúdio diz que o Canva está indisponível, a resposta ganha “🔎 Canva nesta execução: …” com o
+  status real de cada conta e o que fazer (entrar de novo, ou usar a outra conta que estava conectada).
+- Botão “🎨 testar Canva dos agentes” no topo do Estúdio: roda uma execução mínima, igual à dos agentes, e mostra
+  quais contas do Canva chegam até eles.
+- Os agentes recebem a lista das contas do Canva conectadas (canva, canva-2…) e a regra de tentar a outra antes de
+  desistir. Mais tempo para os conectores remotos conectarem no início (MCP_TIMEOUT 60 s).
+
 ## Jarvis 1.96 — rodízio do Gemini por USO (texto, imagem, vídeo)
 
 - **O erro:** no Gemini gratuito cada modelo tem a sua cota (texto é uma, imagem/Nano Banana outra, vídeo outra — e

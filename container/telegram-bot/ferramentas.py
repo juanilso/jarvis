@@ -443,6 +443,10 @@ def regra():
                       "dono, não gasta as contas gratuitas do Gemini); exporte em PNG para a pasta da entrega. Só se o "
                       "Canva não servir (ex.: precisa de fundo transparente ou edição a partir de uma referência), use "
                       "`jarvis-imagem` (abaixo).")
+        contas_cv = canva_contas()
+        if contas_cv:
+            linhas.append("- Contas do Canva conectadas: " + ", ".join(f"{c} (ferramentas mcp__{c}__…)" for c in contas_cv)
+                          + ". Se uma der erro, use a outra conta antes de desistir.")
         linhas.append("- As ferramentas do Canva podem estar “adiadas” na sua lista: procure-as pela busca de ferramentas "
                       "(ex.: ToolSearch com \"canva\") antes de concluir que não tem Canva. Não tem mesmo? Diga ao dono, "
                       "em vez de trocar por HTML em silêncio.")
