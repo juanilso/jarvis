@@ -16,7 +16,7 @@ TIMEOUT = int(os.environ.get("JARVIS_TIMEOUT_MIN", "120")) * 60
 WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "small")
 TTS_VOICE = os.environ.get("TTS_VOICE", "pt-BR-AntonioNeural")
 # voz do Hermes: timbre diferente do Jarvis (veja as opções com: edge-tts --list-voices | grep pt-BR)
-HERMES_VOICE = os.environ.get("HERMES_VOICE", "pt-BR-ThalitaMultilingualNeural")
+HERMES_VOICE = os.environ.get("HERMES_VOICE", "pt-BR-FranciscaNeural|-10Hz|+2%")
 HERMES_VOICE_TOM = os.environ.get("HERMES_VOICE_TOM", "")  # ex.: -6Hz (mais grave) ou +4Hz
 CONFIG_DIR = os.path.expanduser(os.environ.get("CLAUDE_CONFIG_DIR", "~/.claude"))
 
@@ -191,11 +191,16 @@ def gerar_mp3(texto, destino, voz=None, tom=""):
     texto = limpar_para_fala(texto)
     if not texto:
         return False
+    voz, _, extra = (voz or "").partition("|")  # "voz|tom|velocidade" (ex.: pt-BR-AntonioNeural|+8Hz|+6%)
+    tom_v, _, vel = extra.partition("|")
+    tom = tom or tom_v
     vozes = [voz or TTS_VOICE] + (["pt-BR-FranciscaNeural"] if voz and voz != "pt-BR-FranciscaNeural" else [])
     for i, v in enumerate(vozes):  # se a voz escolhida não existir, usa uma reserva com timbre diferente do Jarvis
         cmd = ["edge-tts", "--voice", v, "--text", texto, "--write-media", destino]
-        if tom:
+        if tom and tom not in ("+0Hz", "0Hz"):
             cmd.insert(1, f"--pitch={tom}")
+        if vel and vel not in ("+0%", "0%"):
+            cmd.insert(1, f"--rate={vel}")
         try:
             subprocess.run(cmd, check=True, capture_output=True, timeout=120)
             return True

@@ -26,19 +26,19 @@ DIR = os.path.join(pessoal.DIR, "reunioes")
 ARQ_CFG = os.path.join(DIR, "config.json")
 PADRAO = {"ativo": True, "sempre_voz": False, "vozes": {}}
 
-# vozes gratuitas (edge-tts) bem diferentes entre si; dá para trocar no painel
+# vozes gratuitas (edge-tts), TODAS em português do Brasil. As vozes “Multilingual” de outros países detectam o
+# idioma sozinhas e às vezes falavam em inglês/francês/alemão — por isso cada pessoa agora é uma voz pt-BR com tom e
+# velocidade próprios (formato "voz|tom|velocidade"). Dá para trocar no painel.
+A, F = "pt-BR-AntonioNeural", "pt-BR-FranciscaNeural"
 VOZES = {
-    "estrategista": "pt-BR-AntonioNeural", "producao": "en-US-AndrewMultilingualNeural",
-    "comportamento": "pt-BR-ThalitaMultilingualNeural", "roteirista": "pt-BR-FranciscaNeural",
-    "arte": "en-US-BrianMultilingualNeural", "designer": "en-US-AvaMultilingualNeural",
-    "locucao": "fr-FR-VivienneMultilingualNeural", "editor": "de-DE-FlorianMultilingualNeural",
-    "revisora": "en-US-EmmaMultilingualNeural", "publicacao": "fr-FR-RemyMultilingualNeural",
-    "jarvis": "pt-BR-AntonioNeural", "reginaldo": "pt-BR-AntonioNeural", "coach": "en-US-AndrewMultilingualNeural",
-    "hermes": "pt-BR-ThalitaMultilingualNeural", "gemini": "de-DE-SeraphinaMultilingualNeural",
-    "deepseek": "it-IT-GiuseppeMultilingualNeural", "ollama": "ko-KR-HyunsuMultilingualNeural",
-    "grok": "en-US-BrianMultilingualNeural", "chatgpt": "en-US-AvaMultilingualNeural",
-    "mistral": "fr-FR-RemyMultilingualNeural", "groq": "en-US-AndrewMultilingualNeural",
-    "openrouter": "en-US-EmmaMultilingualNeural", "nvidia": "de-DE-FlorianMultilingualNeural",
+    "jarvis": A, "reginaldo": A + "|-4Hz|+0%",
+    "estrategista": A + "|+0Hz|-4%", "producao": A + "|-10Hz|+0%", "arte": A + "|+8Hz|+6%",
+    "editor": A + "|-16Hz|-6%", "publicacao": A + "|+14Hz|+4%", "coach": A + "|+4Hz|+10%",
+    "comportamento": F + "|-4Hz|-4%", "roteirista": F, "designer": F + "|+10Hz|+6%", "locucao": F + "|-8Hz|-6%",
+    "revisora": F + "|+6Hz|-2%",
+    "hermes": F + "|-10Hz|+2%", "gemini": F + "|+16Hz|+4%", "chatgpt": F + "|+22Hz|+8%",
+    "openrouter": F + "|-14Hz|+0%", "deepseek": A + "|-20Hz|-4%", "ollama": A + "|+20Hz|+0%",
+    "grok": A + "|-6Hz|+12%", "mistral": A + "|+10Hz|-8%", "groq": A + "|-12Hz|+8%", "nvidia": A + "|+2Hz|-10%",
 }
 RESERVA_M, RESERVA_F = "pt-BR-AntonioNeural", "pt-BR-FranciscaNeural"
 FEMININAS = ("comportamento", "roteirista", "designer", "locucao", "revisora", "hermes", "gemini", "chatgpt",
@@ -91,7 +91,10 @@ def salvar_config(novo):
 
 
 def voz_de(pid):
-    return config()["vozes"].get(pid) or VOZES.get(pid) or (RESERVA_F if pid in FEMININAS else RESERVA_M)
+    escolhida = config()["vozes"].get(pid) or ""
+    if escolhida and not escolhida.startswith("pt-BR-"):  # voz de outro país (escolhida antes): pode trocar de idioma
+        escolhida = ""
+    return escolhida or VOZES.get(pid) or (RESERVA_F if pid in FEMININAS else RESERVA_M)
 
 
 def gerador_voz(pid):

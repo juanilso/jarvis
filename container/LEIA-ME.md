@@ -111,6 +111,15 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.99.8 — vozes sempre em português
+
+- Causa: para cada pessoa ter uma voz diferente, várias usavam vozes “Multilingual” de outros países (EUA, França,
+  Alemanha, Itália, Coreia). Essas vozes detectam o idioma sozinhas e, com nome de exercício em inglês ou frase curta,
+  às vezes falavam em outra língua ou com sotaque.
+- Agora todas as vozes gratuitas são de português do Brasil (Antonio e Francisca), e cada pessoa tem o seu tom e a sua
+  velocidade (ex.: Coach um pouco mais agudo e rápido, Hermes mais grave). Voz estrangeira escolhida antes no painel é
+  ignorada. A ElevenLabs já ia fixada em português.
+
 ## Jarvis 1.99.7 — 2ª fonte de imagens de exercício (wger)
 
 - Além da Free Exercise DB (domínio público, ~870 exercícios com foto do início e do fim do movimento), o Coach
