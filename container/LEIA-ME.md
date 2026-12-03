@@ -111,6 +111,14 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.99.2 — 🏋️ Coach explica a farmacocinética do tratamento em curso
+
+- “Coach, por que leva semanas para estabilizar?”, “por que o exame é antes da aplicação?”, “qual a diferença do gel
+  para o injetável?”: meia-vida, absorção/eliminação, pico e vale, estado de equilíbrio, curvas de cada forma,
+  horário da coleta e variação entre pessoas — em linguagem simples, com analogias e esboço da curva em texto,
+  relacionado à prescrição do seu médico e com fonte. Sem números de dose ou de concentração alvo; nunca para mudar
+  dose/intervalo (isso vira pergunta para o médico).
+
 ## Jarvis 1.99.1 — 🏋️ Coach: material de pesquisa baseado em estudos
 
 - “Coach, pesquise estudos sobre …” (treino, reposição hormonal, suplementos, alimentação saudável): ele busca no

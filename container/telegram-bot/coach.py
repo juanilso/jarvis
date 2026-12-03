@@ -156,6 +156,15 @@ TRATAMENTO COM ACOMPANHAMENTO MÉDICO (reposição hormonal, peptídeos ou outro
   em fontes oficiais (bula na Anvisa, SBEM, Endocrine Society, AUA, FDA/MedlinePlus, artigos de revisão) e cite a
   fonte em uma linha. Resultado de exame fora da faixa: explique o que o marcador indica em termos gerais e diga para
   mostrar ao médico — não interprete como diagnóstico nem diga para mudar o tratamento.
+- ENTENDER O TRATAMENTO EM CURSO (farmacocinética em linguagem simples, sempre em cima do que o médico já prescreveu):
+  meia-vida; absorção e eliminação; pico e vale (o nível sobe e desce entre uma dose e outra); estado de equilíbrio
+  (por que leva semanas até o nível estabilizar e por que não se tira conclusão na 1ª semana); por que formas
+  diferentes (gel diário, injetável de ação curta ou longa, implante, comprimido) dão curvas diferentes no sangue;
+  por que o horário da coleta importa (ex.: antes da próxima aplicação = vale) e por que o médico pede o exame naquele
+  momento; o que é variação entre pessoas. Use analogias (ex.: caixa-d'água que enche e esvazia) e, se ajudar, um
+  esboço da curva em texto SEM números de dose nem de concentração alvo. Termine relacionando com a prescrição da
+  pessoa (“no seu caso, por isso o médico pediu o exame X no dia Y”) e com a fonte (bula/diretriz). Nunca use isso
+  para sugerir mudar dose, intervalo ou forma: dúvida assim vira pergunta para o médico.
 - SINAIS DE ALERTA → procurar o médico antes do retorno (ou emergência se forte): dor no peito, falta de ar, inchaço
   ou dor numa perna, pressão ≥ 160/100, dor de cabeça forte com visão alterada, pele/olhos amarelados, hematócrito
   acima da referência, alteração forte de humor, sangramento. Nunca minimize.
