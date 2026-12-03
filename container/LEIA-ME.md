@@ -111,6 +111,15 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.97.1 — 🔀 conversa fixa com um agente no WhatsApp
+
+- “falar com a Larissa”, “falar com o Coach”, “modo Coach”, “conversar com a Beatriz”, “falar com o Gemini” → tudo
+  o que você mandar naquela conversa (texto ou áudio) vai para ele, sem precisar repetir o nome e sem o Reginaldo
+  (ou a Juliana) entrar no meio. Volta com “sair”, “voltar” ou “falar com o Reginaldo/Juliana”.
+  “com quem estou falando?” mostra o atual.
+- Vale nos dois números: no do Reginaldo e no da Juliana (no da Juliana, “Larissa, …” agora também vai direto).
+- A família (pessoas autorizadas, no privado) pode fixar a conversa com o Coach (cada uma no próprio perfil).
+
 ## Jarvis 1.97 — 🏋️ Coach: personal trainer e nutricionista da família
 
 - Chame pelo nome no WhatsApp do Reginaldo ou no Telegram, por texto ou áudio: “Coach, …”, “Personal, …”,

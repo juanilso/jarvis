@@ -14,6 +14,7 @@ import random
 import re
 import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -1112,6 +1113,81 @@ def _entregar_falas(chat, voz):
     return entregar
 
 
+# ------------------------------------------------------------------ 🔀 conversa fixa com um agente
+# "falar com a Larissa" / "modo Coach" → tudo o que você mandar nesta conversa vai para ela até "sair"/"voltar"
+# (ou "falar com o Reginaldo/Juliana"). "com quem estou falando?" mostra o atual. Vale nos dois números.
+_F_INICIO = re.compile(r"^(?:quero |vamos |bora |agora )?(?:falar|conversar|ficar|papo|bater papo) com (?:o |a )?(.+?)[.!]*$"
+                       r"|^(?:modo|chama|chamar|me passa (?:pra|para|pro)|passa (?:pra|para|pro)|troca(?:r)? (?:pra|para|pro)) "
+                       r"(?:o |a )?(.+?)[.!]*$")
+_F_FIM = re.compile(r"^(?:sair|voltar|encerrar|terminar|chega|fim)(?: (?:da|do|de) (?:conversa|modo|foco).*)?[.!]*$"
+                    r"|^(?:falar|voltar|conversar|volta) (?:com|para|pro|pra) (?:o |a )?(?:reginaldo|juliana)[.!]*$")
+_F_STATUS = re.compile(r"^com quem (?:eu )?(?:estou|to|ta|esta) falando\??$")
+
+
+def _n_foco(t):
+    t = unicodedata.normalize("NFKD", str(t or "")).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"\s+", " ", re.sub(r"[^\w\s!?.]", " ", t)).strip()
+
+
+def _alvo_foco(nome_n, dono):
+    import coach
+    nome_n = re.sub(r"^(?:o|a) ", "", nome_n).strip()
+    if coach.NOMES.match(nome_n):
+        return {"id": "coach", "nome": "Coach", "rotulo": "🏋️ Coach"}
+    if not dono:
+        return None  # a família só fixa a conversa com o Coach
+    import reuniao
+    p = reuniao._achar(nome_n)
+    if p and p[3] in ("estudio", "consultor"):
+        return {"id": p[0], "nome": p[1], "rotulo": f"{p[2]} {p[1]}"}
+    return None
+
+
+def _foco(chat, texto, voz, pessoa="dono", nome_p="", dono=True, padrao="Reginaldo"):
+    """Conversa fixa: devolve o resultado (já tratou) ou None (segue o caminho normal)."""
+    t_n = _n_foco(re.sub(r"^\[ÁUDIO[^:]*:\s*(.*)\]\s*$", r"\1", texto, flags=re.S))
+    with _lock:
+        e = _ler_estado()
+        atual = (e.get("foco") or {}).get(chat)
+    if _F_STATUS.match(t_n):
+        enviar(chat, f"🔀 Você está falando com *{atual['rotulo']}* (diga “sair” para voltar ao {padrao})." if atual
+               else f"🔀 Você está falando com o {padrao}. Para fixar outra pessoa: “falar com Coach”, “falar com a Larissa”…",
+               proteger=False)
+        return {"responder": False, "motivo": "foco: status"}
+    if atual and _F_FIM.match(t_n):
+        with _lock:
+            e = _ler_estado()
+            e.setdefault("foco", {}).pop(chat, None)
+            _salvar_estado(e)
+        enviar(chat, f"🔀 Pronto, saiu da conversa com {atual['rotulo']}. Agora é com o {padrao} de novo.", proteger=False)
+        return {"responder": False, "motivo": "foco: fim"}
+    m = _F_INICIO.match(t_n)
+    if m:
+        alvo = _alvo_foco((m.group(1) or m.group(2) or "").strip(), dono)
+        if alvo:
+            with _lock:
+                e = _ler_estado()
+                e.setdefault("foco", {})[chat] = {**alvo, "desde": time.time(), "pessoa": pessoa, "nome_p": nome_p}
+                _salvar_estado(e)
+            enviar(chat, f"🔀 Agora você está falando com *{alvo['rotulo']}*. Tudo o que mandar aqui (texto ou áudio) vai "
+                         f"para {'ele' if alvo['id'] in ('coach',) else 'essa pessoa'} até você dizer “sair” "
+                         f"(ou “falar com o {padrao}”).", proteger=False)
+            return {"responder": False, "motivo": "foco: início"}
+    if not atual:
+        return None
+    pedido = re.sub(r"^\[ÁUDIO[^:]*:\s*(.*)\]\s*$", r"\1", texto, flags=re.S).strip()
+    if atual["id"] == "coach":
+        import coach
+        coach.em_segundo_plano(atual.get("pessoa") or pessoa, pedido, voz, _entregar_falas(chat, voz),
+                               atual.get("nome_p") or nome_p)
+        return {"responder": False, "motivo": "foco: coach"}
+    import reuniao
+    if reuniao.rotear(f"{atual['nome']}, {pedido}", _entregar_falas(chat, voz)):
+        return {"responder": False, "motivo": f"foco: {atual['id']}"}
+    enviar(chat, f"⚠ Não consegui passar para {atual['rotulo']} agora. Diga “sair” para voltar ao {padrao}.", proteger=False)
+    return {"responder": False, "motivo": "foco: falhou"}
+
+
 def _para_reginaldo(chat, texto, voz):
     import reginaldo
     texto = re.sub(r"\[ÁUDIO[^:]*:\s*(.*?)\]\s*$", r"\1", texto, flags=re.S) if voz else texto
@@ -1123,6 +1199,10 @@ def _para_reginaldo(chat, texto, voz):
             corpo, nome_p = mde.group(3), mde.group(1).strip()
             pessoa = "dono" if mde.group(2) == "o dono" else nome_p
         corpo = re.sub(r"\[ÁUDIO[^:]*:\s*(.*?)\]\s*$", r"\1", corpo, flags=re.S)
+        if not (mde and mde.group(2) == "no grupo da família"):  # 🔀 conversa fixa (no privado)
+            r_f = _foco(chat, corpo, voz, pessoa, nome_p, dono=pessoa == "dono", padrao="Reginaldo")
+            if r_f:
+                return r_f
         pedido_c = coach.chamado(corpo)
         if pedido_c:
             if pessoa == "dono":
@@ -1182,7 +1262,13 @@ def _dono_para_juliana(chat, texto, de_mim, dados, agente="juliana"):
         texto = (m.group(1) if m else texto).strip()
     if agente == "reginaldo":
         return _para_reginaldo(chat, texto, voz)
-    try:  # 🏋️ "Coach, …" também quando quem te responde aqui é a Juliana
+    try:  # 🔀 conversa fixa e 🏋️ "Coach, …" também quando quem te responde aqui é a Juliana
+        r_f = _foco(chat, texto, voz, "dono", C.dono().get("nome") or "o dono", dono=True, padrao="Juliana")
+        if r_f:
+            return r_f
+        import reuniao
+        if reuniao.rotear(texto, _entregar_falas(chat, voz)):  # "Larissa, …" também funciona por aqui
+            return {"responder": False, "motivo": "linha direta"}
         import coach
         pedido_c = coach.chamado(texto)
         if pedido_c:
