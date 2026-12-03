@@ -207,7 +207,23 @@ def diagnostico_gateway(modelo=""):
                                                " (Bearer)" if k_bearer else " (x-api-key)" if k_api else " (sem chave!)"),
          "mensagem": chamar(url, corpo),
          "modelos": chamar(base + ("/models" if base.endswith("/v1") else "/v1/models"))}
-    for parte in ("mensagem", "modelos"):  # a chave nunca volta, nem se o fornecedor ecoar
+    # uso de ferramentas: é o que os agentes fazem o tempo todo (ler/gravar arquivo). Gateway que não repassa
+    # tool_use faz o agente repetir "Vou ler o arquivo:" sem nunca ler.
+    modelo_f = os.environ.get("ANTHROPIC_DEFAULT_SONNET_MODEL") or modelo
+    corpo_f = json.dumps({"model": modelo_f, "max_tokens": 200, "tool_choice": {"type": "any"},
+                          "tools": [{"name": "ler_arquivo", "description": "Lê um arquivo do projeto.",
+                                     "input_schema": {"type": "object", "properties": {"caminho": {"type": "string"}},
+                                                      "required": ["caminho"]}}],
+                          "messages": [{"role": "user", "content": "Leia o arquivo storyboard.json usando a ferramenta."}]
+                          }).encode()
+    r["ferramentas"] = chamar(url, corpo_f)
+    r["ferramentas"]["modelo"] = modelo_f
+    try:
+        blocos = json.loads(r["ferramentas"].get("corpo") or "{}").get("content") or []
+        r["ferramentas"]["chamou"] = any(isinstance(b, dict) and b.get("type") == "tool_use" for b in blocos)
+    except ValueError:
+        r["ferramentas"]["chamou"] = None
+    for parte in ("mensagem", "modelos", "ferramentas"):  # a chave nunca volta, nem se o fornecedor ecoar
         for kk in (k_api, k_bearer):
             if kk and len(kk) > 6:
                 r[parte]["corpo"] = r[parte].get("corpo", "").replace(kk, "***")
@@ -228,6 +244,17 @@ def texto_diagnostico(r):
         if parte["titulo_html"]:
             linhas.append(f"<title>: {parte['titulo_html']}")
         linhas.append("Corpo (início, como veio):\n" + parte["corpo"][:1500])
+    f = r.get("ferramentas") or {}
+    if f:
+        veredito = ("✅ o gateway repassa chamadas de ferramenta (tool_use)" if f.get("chamou") else
+                    "❌ o gateway NÃO devolveu tool_use: os agentes não conseguem ler/gravar arquivos e entram em "
+                    "repetição (“Vou ler o arquivo:”). Mostre isto ao fornecedor." if f.get("chamou") is False else
+                    "❓ resposta não é JSON")
+        linhas.append(f"\n== Uso de ferramentas (modelo {f.get('modelo')}) → {veredito}")
+        if f.get("erro"):
+            linhas.append(f"ERRO DE CONEXÃO: {f['erro']}")
+        else:
+            linhas.append(f"HTTP {f.get('status')} em {f.get('ms')} ms\nCorpo (início):\n" + (f.get("corpo") or "")[:800])
     return "\n".join(linhas)
 
 

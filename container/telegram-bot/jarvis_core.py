@@ -212,6 +212,23 @@ def falar_hermes(texto, destino):
 
 
 # ------------------------------------------------------------------ claude
+AVISO_LACO = ("\n\n[Aviso do Jarvis: na tentativa anterior você repetiu a mesma frase sem avançar. Use as ferramentas "
+              "DE VERDADE (chame a ferramenta, não só anuncie). Se uma ferramenta falhar, não repita: explique o erro em "
+              "uma frase e siga ou pare.]")
+
+
+def _em_laco(texto):
+    """Devolve a frase repetida (3x ou mais) no texto final, ou ""."""
+    cont = {}
+    for par in re.split(r"\n\s*\n", texto or ""):
+        k = re.sub(r"\W+", "", par.lower())[:200]
+        if len(k) >= 8:
+            cont[k] = cont.get(k, 0) + 1
+            if cont[k] >= 3:
+                return par.strip()[:120]
+    return ""
+
+
 class Execucao:
     """Um pedido ao Claude rodando em segundo plano, com eventos para a interface."""
 
@@ -233,7 +250,7 @@ class Execucao:
         return False
 
     def rodar(self, estado, texto, responder_audio, ao_evento, compactar=False, cwd=None, usar_sessao=True, projeto=None,
-              sistema=None, extra=None, custo_no_projeto=False, orquestrador=True):
+              sistema=None, extra=None, custo_no_projeto=False, orquestrador=True, _retentativa=False):
         """Executa (bloqueante). ao_evento(dict) recebe:
         {"tipo": "agente_inicio"|"agente_fim"|"resposta"|"erro"|"info", ...}
         compactar=True: resume a conversa, encerra a sessão e guarda o resumo como contexto."""
@@ -319,6 +336,7 @@ class Execucao:
         if extra:
             cmd += list(extra)
         agentes, resultado, code, erro = {}, None, None, ""
+        repet, laco = {}, []  # trava de repetição: a mesma frase 3x = modelo em laço (ex.: "Vou ler o arquivo:" sem ler)
         t0 = time.time()
         try:
             ao_evento({"tipo": "inicio", "projeto": projeto})
@@ -368,6 +386,14 @@ class Execucao:
                                        "texto": descrever_ferramenta(c.get("name", ""), c.get("input") or {}),
                                        "ferramenta": c.get("name", ""), "entrada": c.get("input") or {}})
                         elif c.get("type") == "text" and (c.get("text") or "").strip():
+                            for par in re.split(r"\n\s*\n", c["text"]):
+                                k_par = re.sub(r"\W+", "", par.lower())[:200]
+                                if len(k_par) >= 8:
+                                    repet[k_par] = repet.get(k_par, 0) + 1
+                                    if repet[k_par] >= 3 and not laco:
+                                        laco.append(par.strip()[:120])
+                                        print(f"execução: laço detectado em {projeto}: {par.strip()[:120]!r}", flush=True)
+                                        self.proc.terminate()
                             t = " ".join(c["text"].split())
                             ao_evento({"tipo": "pensando", "agente": quem, "emoji": EMOJI.get(quem, "🧠"),
                                        "texto": t[:220] + ("…" if len(t) > 220 else "")})
@@ -387,6 +413,22 @@ class Execucao:
             with self._lock:
                 self.proc = self.inicio = self.pedido = self.projeto = None
 
+        if laco or (resultado and _em_laco(resultado.get("result") or "")):
+            frase = laco[0] if laco else _em_laco(resultado.get("result") or "")
+            if not _retentativa and not compactar:
+                # a sessão retomada costuma ser a causa (histórico com chamadas de ferramenta quebradas): sessão nova
+                est2 = estado.ler()
+                est2["sessoes"].pop(projeto, None)
+                estado.salvar(est2)
+                ao_evento({"tipo": "info", "texto": f"🔁 O agente começou a repetir “{frase}” sem avançar. Parei e "
+                                                    "recomecei a tarefa numa sessão nova (uma vez)."})
+                return self.rodar(estado, texto + AVISO_LACO, responder_audio, ao_evento, compactar, cwd, usar_sessao,
+                                  projeto, sistema, extra, custo_no_projeto, orquestrador, _retentativa=True)
+            ao_evento({"tipo": "erro", "texto": f"⚠ O agente entrou em repetição de novo (“{frase}”) e eu parei para não "
+                                               "gastar tokens. Isso costuma ser o modelo/gateway sem conseguir usar as "
+                                               "ferramentas (ler/gravar arquivos). Veja 🧠 Cérebro › 🌐 Gateway › "
+                                               "Diagnóstico, ou mande de novo em uma frase curta."})
+            return
         if resultado is None:
             msg = "Interrompido (parar ou tempo limite)." if code in (-9, -15) else \
                 "Erro ao executar o Claude: " + (erro or "sem detalhes")[-3000:]

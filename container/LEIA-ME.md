@@ -111,6 +111,16 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.93.3 — trava de repetição para TODOS os agentes
+
+- O laço “Vou ler o storyboard.json:” (Bruno) é o mesmo da Juliana: o modelo anuncia que vai usar a ferramenta, não
+  usa (ou a chamada não volta) e repete. A trava agora fica no núcleo e vale para todos (Estúdio, Juliana, Reginaldo,
+  Estrategista, Jarvis): a mesma frase 3 vezes → a execução é parada na hora (sem gastar mais tokens).
+- 1ª vez: o Jarvis descarta a sessão retomada (histórico quebrado costuma ser a causa) e recomeça a tarefa uma vez,
+  com o aviso para usar as ferramentas de verdade. Se repetir de novo: para e te avisa.
+- 🌐 Gateway › Diagnóstico agora testa também o USO DE FERRAMENTAS (tool_use). ❌ ali = o gateway não repassa as
+  chamadas de ferramenta, e os agentes não conseguem ler/gravar arquivos: mostre o relatório ao fornecedor.
+
 ## Jarvis 1.93.2 — Juliana não trava mais em repetição nem muda o robô sem o seu ok
 
 - **O que aconteceu:** a Juliana editou o procedimentos.md direto (o robô lê ao vivo) e depois tentou “propor” a
