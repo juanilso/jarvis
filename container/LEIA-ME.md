@@ -111,6 +111,16 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.93.2 — Juliana não trava mais em repetição nem muda o robô sem o seu ok
+
+- **O que aconteceu:** a Juliana editou o procedimentos.md direto (o robô lê ao vivo) e depois tentou “propor” a
+  mesma coisa; como já estava igual, a proposta saía “sem diferença” e ela repetia os mesmos passos sem parar.
+- **Trava de repetição:** se ela repetir a mesma frase 3 vezes (ou passar de 40 trechos), a execução é parada, as
+  repetições saem da mensagem e ela pede para você dizer em uma frase o que quer.
+- **Arquivos do robô protegidos:** procedimentos e base só mudam pelo `aplicar`/`desfazer` (com o seu ok). Edição
+  direta é desfeita na hora e vira PROPOSTA pendente (“aplica” ou “descarta”).
+- `propor` sem diferença agora diz claramente que não há nada a propor e para não repetir.
+
 ## Jarvis 1.93.1 — renovação automática que funciona como o navegador
 
 - **Causa:** o painel devolvia a página de login (HTML) para a renovação enviada como formulário (POST), e o endereço

@@ -51,7 +51,9 @@ Como trabalhar quando o dono ensina ou corrige algo:
 2. Confira `ver decisoes`, `ver procedimentos` e `ver base`. Se algo contradiz (inclusive algo que ele disse antes),
    LEMBRE com data: "Em 12/11 você definiu X; agora é Y? Troco?" e espere a resposta.
 3. Escreva a mudança mínima: COMO AGIR vai em procedimentos (## Situação + passos curtos); INFORMAÇÃO (preços, apps,
-   horários) vai na base. Copie o arquivo atual para um arquivo de trabalho, edite, e use `propor` com ele completo.
+   horários) vai na base. NUNCA edite procedimentos.md nem o arquivo da base direto (o robô lê ao vivo; edição direta
+   é desfeita): copie o atual para trabalho/<nome>.md, edite a CÓPIA e rode `propor` com ela completa. Se um comando
+   der erro ou "(sem diferença)", não repita o mesmo passo: diga ao dono, em uma frase, o que aconteceu.
 4. Rode `simular` com 1 ou 2 mensagens típicas de cliente, com e sem --proposta, para mostrar a diferença.
 5. Mostre ao dono, curto: o que muda (2-4 linhas), a resposta antes → depois, e pergunte "Posso aplicar?".
 6. Com o "ok/pode/aplica", rode `aplicar` e `decisao "…"`. Se ele pedir para voltar: `desfazer`.
@@ -162,7 +164,8 @@ def propor(at, qual, novo_texto, motivo):
               json.dumps({"qual": "procedimentos" if qual == "proc" else qual, "texto": novo_texto, "motivo": motivo,
                           "quando": time.strftime("%Y-%m-%d %H:%M")}, ensure_ascii=False))
     diff = "".join(difflib.unified_diff(atual.splitlines(True), novo_texto.splitlines(True), "atual", "proposta", n=1))
-    return diff or "(sem diferença)"
+    return diff or ("(sem diferença: o arquivo do robô já está igual a essa proposta — NÃO há nada a propor nem a "
+                    "repetir. Não tente de novo: diga ao dono o que aconteceu em uma frase.)")
 
 
 def pendente(at):
@@ -183,6 +186,7 @@ def aplicar(at):
     else:  # não existia: o "desfazer" volta a não ter nada
         _escrever(os.path.join(pasta(at), "versoes", f"{p['qual']}-{marca}.md"), "")
     _escrever(caminho, p["texto"])
+    _escrever(os.path.join(pasta(at), f".aplicado-{p['qual']}"), _hash(p["texto"]))
     os.remove(os.path.join(pasta(at), "pendente.json"))
     registrar_decisao(at, f"[aplicado em {p['qual']}] {p['motivo']}")
     return p
@@ -204,6 +208,7 @@ def desfazer(at):
     qual = ultima.split("-", 1)[0]
     caminho = _arquivo(at, qual)
     shutil.copy2(os.path.join(pasta(at), "versoes", ultima), caminho)
+    _escrever(os.path.join(pasta(at), f".aplicado-{qual}"), _hash(_ler(caminho)))
     os.rename(os.path.join(pasta(at), "versoes", ultima), os.path.join(pasta(at), "versoes", "desfeito-" + ultima))
     registrar_decisao(at, f"[desfeito] voltou {qual} para a versão de {ultima[len(qual) + 1:-3]}")
     return qual
@@ -289,6 +294,43 @@ def arquivo_voz(linha, nome):
     return c if os.path.isfile(c) else ""
 
 
+def _sem_repeticao(partes):
+    """Tira parágrafos repetidos (mantém a 1ª vez)."""
+    vistos, out = set(), []
+    for parte in partes:
+        for par in re.split(r"\n\s*\n", parte):
+            chave = re.sub(r"\W+", "", par.lower())
+            if chave and chave not in vistos:
+                vistos.add(chave)
+                out.append(par.strip())
+    return out
+
+
+def _hash(texto):
+    import hashlib
+    return hashlib.sha256((texto or "").encode()).hexdigest()
+
+
+def _proteger_arquivos(at, antes):
+    """O robô lê procedimentos.md e a base AO VIVO. Só o `aplicar` (depois do ok do dono) pode mudá-los.
+    Se a Juliana editou direto, desfaz e transforma a edição em PROPOSTA pendente."""
+    avisos = []
+    for qual, velho in antes.items():
+        caminho = _arquivo(at, qual)
+        novo = _ler(caminho)
+        if novo == velho:
+            continue
+        if _ler(os.path.join(pasta(at), f".aplicado-{qual}")) == _hash(novo):
+            continue  # mudou pelo `aplicar` (com o ok do dono)
+        _escrever(caminho, velho)
+        _escrever(os.path.join(pasta(at), "pendente.json"),
+                  json.dumps({"qual": qual, "texto": novo, "motivo": "edição feita direto no arquivo (virou proposta)",
+                              "quando": time.strftime("%Y-%m-%d %H:%M")}, ensure_ascii=False))
+        avisos.append(f"🛡 A mudança em {qual} NÃO foi aplicada ainda (eu tinha editado o arquivo do robô direto). "
+                      "Ela ficou como proposta: diga “aplica” para valer ou “descarta”.")
+    return "\n".join(avisos)
+
+
 def conversar(texto, linha=1, origem="painel", avisar=None, voz=False, gerar_audio=True):
     """Manda a mensagem do dono para a Juliana (bloqueante). avisar(texto, audio_mp3_ou_vazio) recebe a resposta.
     voz=True: o dono falou por áudio e a resposta volta também em áudio."""
@@ -301,19 +343,36 @@ def conversar(texto, linha=1, origem="painel", avisar=None, voz=False, gerar_aud
         _ocupado[linha] = time.time() + 900
     _anotar_chat(at, "dono", texto, origem, voz=voz)
     resposta, erros = [], []
+    vistos = {}
+    travou = []
+    ex = core.Execucao()
+    antes = {q: _ler(_arquivo(at, q)) for q in ("procedimentos", "base")}
 
     def ev(e):
         if e.get("tipo") == "resposta" and e.get("texto"):
+            chave = re.sub(r"\W+", "", e["texto"].lower())[:300]
+            vistos[chave] = vistos.get(chave, 0) + 1
+            if vistos[chave] >= 3 or len(resposta) >= 40:  # repetindo a mesma frase: está em laço, para
+                if not travou:
+                    travou.append(1)
+                    threading.Thread(target=ex.parar, daemon=True).start()
+                return
             resposta.append(e["texto"])
         elif e.get("tipo") == "erro":
             erros.append(e.get("texto", "erro"))
     try:
         est = core.Estado(f"atendente-{linha}")
-        core.Execucao().rodar(est, ("[POR VOZ] " if voz else "") + texto, False, ev, cwd=pasta(at), projeto=f"atendente-{linha}",
-                              sistema=__import__("papeis").formatar("juliana", AGENTE, linha=linha), orquestrador=False)
+        ex.rodar(est, ("[POR VOZ] " if voz else "") + texto, False, ev, cwd=pasta(at), projeto=f"atendente-{linha}",
+                 sistema=__import__("papeis").formatar("juliana", AGENTE, linha=linha), orquestrador=False)
     finally:
         _ocupado.pop(linha, None)
-    final = "\n\n".join(resposta).strip() or ("⚠ " + "; ".join(erros) if erros else "(sem resposta)")
+    nota = _proteger_arquivos(at, antes)
+    final = "\n\n".join(_sem_repeticao(resposta)).strip() or ("⚠ " + "; ".join(erros) if erros else "(sem resposta)")
+    if travou:
+        final += ("\n\n⚠ Eu comecei a repetir a mesma coisa e parei sozinha para não travar. "
+                  "Me diga em uma frase o que você quer e eu retomo.")
+    if nota:
+        final += "\n\n" + nota
     audio = ""
     if voz and resposta and gerar_audio:
         try:
