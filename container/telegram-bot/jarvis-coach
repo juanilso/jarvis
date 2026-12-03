@@ -7,6 +7,8 @@
   jarvis-coach lembrete add --hora 08:00 [--dias seg,qui | --cada 7 --inicio AAAA-MM-DD | --data AAAA-MM-DD] "texto"
   jarvis-coach lembrete listar  ·  jarvis-coach lembrete remover ID
                                            (lembretes do que o MÉDICO prescreveu; vão no WhatsApp da pessoa)
+  jarvis-coach estudos "termos em inglês" [--n 8] [--todos] [--desde 2015]   PubMed (revisões/ensaios/diretrizes)
+  jarvis-coach ensaios "termos em inglês" [--n 8] [--ativos]                ClinicalTrials.gov
 Base: Free Exercise DB (yuhonas, domínio público) — nomes e passos em inglês; explique em português.
 """
 import os
@@ -32,6 +34,29 @@ def main(a):
     if len(a) == 2 and a[0] == "imagens":
         for c in coach.imagens(a[1], os.path.join(os.getcwd(), "imagens")):
             print(c)
+        return 0
+    if a and a[0] in ("estudos", "ensaios"):
+        import argparse
+        ap = argparse.ArgumentParser(prog="jarvis-coach " + a[0])
+        ap.add_argument("termo", nargs="+")
+        ap.add_argument("--n", type=int, default=8)
+        ap.add_argument("--todos", action="store_true")
+        ap.add_argument("--desde")
+        ap.add_argument("--ativos", action="store_true")
+        x = ap.parse_args(a[1:])
+        termo = " ".join(x.termo)
+        if a[0] == "estudos":
+            res = coach.pubmed(termo, min(x.n, 20), not x.todos, x.desde)
+            for r in res:
+                print(f"\n## {r['titulo']}\n{r['ano']} · {r['revista']} · {r['tipo']} · {r['link']}\n{r['resumo']}")
+        else:
+            res = coach.ensaios(termo, min(x.n, 20), x.ativos)
+            for r in res:
+                print(f"\n## {r['titulo']}\n{r['nct']} · {r['situacao']} · fase {r['fase']} · {r['participantes']} "
+                      f"participantes · resultados publicados: {'sim' if r['resultados'] else 'não'}\ncondições: "
+                      f"{r['condicoes']}\nintervenções: {r['intervencoes']}\n{r['link']}")
+        if not res:
+            print("nada encontrado: tente outros termos em inglês" + ("" if x.todos or a[0] == "ensaios" else " ou --todos"))
         return 0
     if a and a[0] == "lembrete":
         pessoa = os.path.basename(os.getcwd())  # roda na pasta da pessoa (<KB>/coach/<pessoa>)

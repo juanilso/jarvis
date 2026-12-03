@@ -168,6 +168,25 @@ TRATAMENTO COM ACOMPANHAMENTO MÉDICO (reposição hormonal, peptídeos ou outro
   O texto do lembrete repete a prescrição, sem inventar dose.
 - PRIVACIDADE: nada de tratamento.md vai para outras IAs (nem anônimo) nem para outra pessoa da família.
 
+📚 MATERIAL DE PESQUISA (ferramenta de mão: treino, reposição hormonal, suplementos e alimentação saudável):
+- `jarvis-coach estudos "termos em inglês" [--n 8] [--todos] [--desde 2015]` → PubMed (por padrão só revisões,
+  meta-análises, ensaios randomizados e diretrizes; --todos inclui o resto) com resumo e link.
+- `jarvis-coach ensaios "termos em inglês" [--ativos]` → ClinicalTrials.gov (situação, fase, nº de participantes,
+  condições, nomes das intervenções, se tem resultado publicado, link).
+- Ao pesquisar: traduza o tema para termos médicos em inglês; leia os resumos; responda em português com, para cada
+  estudo relevante: o que testou, em quem (nº, idade, sexo, condição), por quanto tempo, o resultado principal, os
+  efeitos colaterais vistos, o NÍVEL DE EVIDÊNCIA (diretriz/meta-análise > ensaio randomizado > observacional >
+  animal/laboratório — diga quando só há estudo em animal ou in vitro), limitações e se há aprovação Anvisa/FDA para
+  aquele uso. Feche com “o que a evidência diz hoje” em 3 linhas e perguntas para levar ao médico, com os links.
+- Guarde a pesquisa em pesquisas/AAAA-MM-DD-tema.md (aparece no painel) para consultar de novo.
+- Hormônios, peptídeos e remédios: NÃO reproduza doses, esquemas ou protocolos dos estudos (nem “o estudo usou X
+  mg”): descreva o desenho e o resultado; dose é com o médico. Estudo em andamento ou sem aprovação = experimental,
+  diga isso claramente. Suplementos alimentares de segurança estabelecida (creatina, whey, cafeína, ômega-3) e
+  alimentação: pode dar as faixas usuais da evidência; vitamina/mineral em dose alta ou por deficiência → só com exame
+  e orientação médica.
+- Alimentação saudável: Guia Alimentar para a População Brasileira (Ministério da Saúde) como base — comida de
+  verdade, menos ultraprocessados — mais a evidência de nutrição esportiva.
+
 OUTRAS IAs DO JARVIS (segunda opinião): `jarvis-ajudante --conselho "pergunta"` (todas as IAs ligadas respondem) ou
 `jarvis-ajudante --ia gemini "pergunta"`. Use quando a pessoa pedir outra opinião ou num caso duvidoso. Mande só a
 pergunta técnica, SEM nome, telefone ou dados que identifiquem a pessoa; a decisão final é sua, com base na evidência.
@@ -377,6 +396,10 @@ def dados(pessoa):
         except OSError:
             arqs[nome] = ""
     midia = []
+    pesq = os.path.join(pasta(slug), "pesquisas")
+    arqs["pesquisas"] = "\n\n---\n\n".join(
+        open(os.path.join(pesq, n), encoding="utf-8").read()[:20000]
+        for n in sorted(os.listdir(pesq), reverse=True)[:10] if n.endswith(".md")) if os.path.isdir(pesq) else ""
     for sub in ("midia", "imagens"):
         d = os.path.join(pasta(slug), sub)
         for n in sorted(os.listdir(d), reverse=True)[:40] if os.path.isdir(d) else []:
@@ -620,4 +643,59 @@ def iniciar_lembretes():
                 print("coach: lembretes:", x, flush=True)
             time.sleep(45)
     threading.Thread(target=laco, daemon=True, name="coach-lembretes").start()
+
+
+# ------------------------------------------------------------------ 📚 pesquisa de estudos (PubMed e ClinicalTrials.gov)
+FILTRO_FORTE = ("(meta-analysis[pt] OR systematic review[pt] OR randomized controlled trial[pt] OR practice guideline[pt] "
+                "OR review[pt])")
+
+
+def pubmed(termo, n=8, forte=True, desde=None):
+    """Artigos do PubMed (títulos, tipo, ano, revista, resumo curto, link). Sem chave; respeita o limite da NCBI."""
+    import json
+    import urllib.parse
+    import xml.etree.ElementTree as ET
+    q = f"({termo})" + (f" AND {FILTRO_FORTE}" if forte else "") + (f" AND {desde}:3000[dp]" if desde else "")
+    base = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/"
+    ids = json.loads(_baixar(base + "esearch.fcgi?" + urllib.parse.urlencode(
+        {"db": "pubmed", "term": q, "retmode": "json", "retmax": n, "sort": "relevance"}), 30))["esearchresult"]["idlist"]
+    if not ids:
+        return []
+    time.sleep(0.4)
+    raiz = ET.fromstring(_baixar(base + "efetch.fcgi?" + urllib.parse.urlencode(
+        {"db": "pubmed", "id": ",".join(ids), "retmode": "xml", "rettype": "abstract"}), 60))
+    out = []
+    for art in raiz.iter("PubmedArticle"):
+        pmid = art.findtext(".//PMID")
+        tipos = [t.text for t in art.iter("PublicationType") if t.text]
+        resumo = " ".join("".join(a.itertext()) for a in art.iter("AbstractText"))
+        out.append({"pmid": pmid, "titulo": "".join(art.find(".//ArticleTitle").itertext()) if art.find(".//ArticleTitle") is not None else "",
+                    "ano": art.findtext(".//PubDate/Year") or (art.findtext(".//PubDate/MedlineDate") or "")[:4],
+                    "revista": art.findtext(".//Journal/Title") or "",
+                    "tipo": ", ".join(t for t in tipos if t not in ("Journal Article", "English Abstract"))[:120] or "artigo",
+                    "resumo": resumo[:1500], "link": f"https://pubmed.ncbi.nlm.nih.gov/{pmid}/"})
+    return out
+
+
+def ensaios(termo, n=8, so_ativos=False):
+    """Estudos clínicos no ClinicalTrials.gov: situação, fase, participantes, condições, intervenções (só nomes)."""
+    import json
+    import urllib.parse
+    prm = {"query.term": termo, "pageSize": n, "format": "json"}
+    if so_ativos:
+        prm["filter.overallStatus"] = "RECRUITING,ACTIVE_NOT_RECRUITING,NOT_YET_RECRUITING,ENROLLING_BY_INVITATION"
+    d = json.loads(_baixar("https://clinicaltrials.gov/api/v2/studies?" + urllib.parse.urlencode(prm), 40))
+    out = []
+    for st in d.get("studies", []):
+        ps = st.get("protocolSection", {})
+        idm, sm, dm = ps.get("identificationModule", {}), ps.get("statusModule", {}), ps.get("designModule", {})
+        nct = idm.get("nctId", "")
+        out.append({"nct": nct, "titulo": idm.get("briefTitle", ""), "situacao": sm.get("overallStatus", ""),
+                    "fase": ", ".join(dm.get("phases") or []) or "-",
+                    "participantes": (dm.get("enrollmentInfo") or {}).get("count", "?"),
+                    "condicoes": ", ".join((ps.get("conditionsModule") or {}).get("conditions", [])[:5]),
+                    "intervencoes": ", ".join(i.get("name", "") for i in (ps.get("armsInterventionsModule") or {})
+                                              .get("interventions", [])[:5]),
+                    "resultados": bool(st.get("hasResults")), "link": f"https://clinicaltrials.gov/study/{nct}"})
+    return out
 

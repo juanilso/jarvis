@@ -111,6 +111,18 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.99.1 — 🏋️ Coach: material de pesquisa baseado em estudos
+
+- “Coach, pesquise estudos sobre …” (treino, reposição hormonal, suplementos, alimentação saudável): ele busca no
+  **PubMed** (por padrão só diretrizes, revisões sistemáticas, meta-análises e ensaios randomizados) e no
+  **ClinicalTrials.gov** (estudos concluídos e em andamento: situação, fase, participantes, se tem resultado).
+- Para cada estudo: o que testou, em quem, por quanto tempo, resultado, efeitos colaterais, NÍVEL DE EVIDÊNCIA
+  (avisa quando é só animal/laboratório), limitações e aprovação Anvisa/FDA; fecha com “o que a evidência diz hoje” e
+  perguntas para o médico, com links. Fica guardado em 📚 Pesquisas (aba no painel).
+- Hormônios, peptídeos e remédios: sem doses nem protocolos dos estudos (dose é com o médico); experimental é dito
+  como experimental. Suplementos de segurança estabelecida e alimentação: faixas usuais da evidência.
+- Alimentação saudável com base no Guia Alimentar para a População Brasileira.
+
 ## Jarvis 1.99 — 🏋️ Coach: apoio a tratamento com acompanhamento médico
 
 - Novo arquivo do perfil **tratamento.md** (aba 💉 Tratamento na Empresa): prescrição registrada EXATAMENTE como o
