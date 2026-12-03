@@ -111,6 +111,19 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.94 — Estúdio: um visual oficial para todos e plano antes de gastar
+
+- **📌 Visual vigente (fonte única):** o Jarvis calcula, sem gastar tokens, qual é a entrega visual MAIS NOVA entre
+  Layout, Storyboard e Artes e põe no contexto de todo agente (com arquivos, quem e quando). Modelo HTML antigo,
+  substituído por uma entrega mais nova em PNG (Canva), aparece como ANTIGO: não usar.
+- **Aviso automático de mudança:** cada agente retoma a própria conversa e lembrava do modelo antigo. Agora, se o
+  visual mudou desde a última vez dele naquela produção, a mensagem dele começa com “⚠ MUDANÇA DESDE A SUA ÚLTIMA
+  VEZ: … esqueça o modelo antigo”. Você não precisa mais avisar o próximo.
+- Mudou o visual numa conversa? A regra manda entregar na etapa do visual, que é o que vira o vigente.
+- **📋 Plano antes de gastar** (botão no topo do Estúdio, ligado por padrão): ao começar/ajustar uma etapa, o agente
+  primeiro registra o plano — arquivos de base, ferramenta, o que vai mudar — e PARA. Você vê na etapa (e no
+  aviso) e toca ✅ Seguir com o plano ou ✏️ Corrigir. Só depois ele gera.
+
 ## Jarvis 1.93.4 — ajuste que não muda nada não é mais “entregue”
 
 - **Mesma imagem de volta:** a reutilização de imagens da 1.92 devolvia a MESMA imagem quando o agente pedia de novo

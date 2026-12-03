@@ -44,7 +44,7 @@ def config_estudio():
     except (TypeError, ValueError):
         n = 3
     av = c.get("avisos") if c.get("avisos") in ("whatsapp", "telegram", "ambos") else "whatsapp"
-    return {"paralelos": max(1, min(6, n)), "avisos": av}
+    return {"paralelos": max(1, min(6, n)), "avisos": av, "plano_ok": c.get("plano_ok", True) is not False}
 
 
 def salvar_config_estudio(novo):
@@ -56,6 +56,8 @@ def salvar_config_estudio(novo):
             raise Erro("número de agentes ao mesmo tempo inválido") from None
     if novo.get("avisos") in ("whatsapp", "telegram", "ambos"):
         c["avisos"] = novo["avisos"]
+    if "plano_ok" in novo:
+        c["plano_ok"] = bool(novo["plano_ok"])
     _gravar_json(ARQ_CFG, c)
     with _fila_cv:
         _fila_cv.notify_all()
@@ -681,6 +683,48 @@ def etapa_atual(p):
     return next((e for e in p["etapas"] if e["estado"] != "aprovado"), None)
 
 
+VISUAIS = ("layout", "storyboard", "artes")
+
+
+def _ultima_entrega(e):
+    for h in reversed(e.get("historico", [])):
+        if h["texto"].startswith("📦 entregue"):
+            return h["quando"]
+    return ""
+
+
+def visual_vigente(p):
+    """As entregas visuais (layout, storyboard, artes), da MAIS NOVA para a mais velha. Fonte única do visual:
+    onde duas entregas conflitam, vale a mais nova."""
+    out = []
+    for e in p["etapas"]:
+        if e["id"] in VISUAIS and e["arquivos"] and _ultima_entrega(e):
+            out.append({"etapa": e["id"], "nome": e["nome"], "quem": (membro(e["dono"]) or {}).get("nome", e["dono"]),
+                        "quando": _ultima_entrega(e), "arquivos": e["arquivos"], "nota": e.get("nota", ""),
+                        "estado": e["estado"]})
+    return sorted(out, key=lambda x: x["quando"], reverse=True)
+
+
+def _bloco_visual(p):
+    vs = visual_vigente(p)
+    if not vs:
+        return ""
+    a = vs[0]
+    linhas = ["📌 VISUAL VIGENTE (fonte única; vale MAIS que o que você lembra de conversas anteriores):",
+              f"- MAIS NOVO: {a['nome']} por {a['quem']} em {a['quando']} ({a['estado']}) — arquivos: "
+              + ", ".join(a["arquivos"][:20]) + (f"\n  nota: {a['nota'][:400]}" if a["nota"] else "")]
+    for b in vs[1:]:
+        linhas.append(f"- anterior: {b['nome']} por {b['quem']} em {b['quando']} — " + ", ".join(b["arquivos"][:12])
+                      + " (onde conflitar com o mais novo, vale o mais novo)")
+    novos = set(a["arquivos"])
+    if any(re.search(r"\.(png|jpe?g|webp)$", x, re.I) for x in novos):
+        velhos = [x for b in vs[1:] for x in b["arquivos"] if x.endswith(".html") and x not in novos]
+        if velhos:
+            linhas.append("- ANTIGO (não use como referência visual; foi substituído pela entrega mais nova): "
+                          + ", ".join(velhos[:10]))
+    return "\n".join(linhas)
+
+
 def _contexto_producao(p, eid=None):
     linhas = [f"PRODUÇÃO {p['id']}: “{p['titulo']}” · formato {'Shorts 9:16 (1080x1920)' if p['formato'] == 'vertical' else '16:9 (1920x1080)'}",
               f"Pasta: {_caminho(p['id'])} (é a sua pasta de trabalho)"]
@@ -705,6 +749,11 @@ def _contexto_producao(p, eid=None):
                 f"{x['nome']} ({(membro(x['dono']) or {}).get('nome', x['dono'])})" for x in juntos)
                 + ". Não espere por eles nem mexa nos arquivos deles; se precisar combinar algo, use `pedir`.")
         linhas.append("Leia antes os arquivos das etapas APROVADAS (são decisões do dono; não mude sem ele pedir).")
+        bv = _bloco_visual(p)
+        if bv:
+            linhas.append(bv)
+        if e.get("plano") and e["plano"].get("estado") == "aprovado":
+            linhas.append(f"📋 SEU PLANO APROVADO pelo dono para esta tarefa: {e['plano']['texto'][:1200]}")
         ajustes = [h["texto"] for h in e.get("historico", []) if h["texto"].startswith("✏️")]
         if ajustes:
             linhas.append("Ajustes que o dono pediu nesta etapa: " + " | ".join(ajustes[-4:]))
@@ -715,6 +764,7 @@ def iniciar_etapa(pid, eid, extra="", origem="painel"):
     with _trava:
         p = producao(pid)
         e = _etapa(p, eid)
+        e.pop("plano", None)
         e["estado"] = "trabalhando"
         _hist(e, "▶ iniciada" + (f": {extra}" if extra else ""))
         _salvar_producao(p)
@@ -959,6 +1009,61 @@ def _igual_antes_do_ajuste(pid, eid, validos):
         return False
 
 
+def registrar_plano(pid, eid, texto, quem=""):
+    """O agente diz ANTES de gastar: arquivos de base, ferramenta e o que vai fazer. Com 'plano_ok' ligado, ele para
+    e espera o seu ✅ (ou correção) no Estúdio."""
+    texto = (texto or "").strip()
+    if len(texto) < 15:
+        raise Erro("descreva o plano: arquivos de base (caminhos), ferramenta e o que vai mudar")
+    with _trava:
+        p = producao(pid)
+        e = _etapa(p, eid)
+        ja = e.get("plano") or {}
+        if ja.get("estado") == "aprovado":
+            ja["texto_final"] = texto[:2000]
+            _salvar_producao(p)
+            return "✅ o plano desta tarefa já foi aprovado pelo dono: siga com ele (não precisa esperar de novo)."
+        esperar = config_estudio()["plano_ok"]
+        e["plano"] = {"texto": texto[:2000], "quem": quem, "quando": time.strftime("%Y-%m-%d %H:%M"),
+                      "estado": "esperando" if esperar else "registrado"}
+        _hist(e, f"📋 plano{(' de ' + quem) if quem else ''}: {texto[:300]}")
+        if esperar:
+            e["estado"] = "conversando"
+        _salvar_producao(p)
+    if not esperar:
+        return "📋 plano registrado (o dono vê no Estúdio). Pode seguir."
+    _avisar(f"📋 {quem or 'Um agente'} quer começar “{e['nome']}” de “{p['titulo']}”. Plano:\n{texto[:700]}\n"
+            "No Estúdio: ✅ Seguir com o plano ou ✏️ Corrigir.")
+    return ("⏸ PLANO REGISTRADO. O dono precisa aprovar antes de você gastar com geração/edição. PARE AGORA: não gere, "
+            "não edite e não entregue nada; responda só com o plano em poucas linhas. Você volta quando ele aprovar.")
+
+
+def decidir_plano(pid, eid, ok, correcao=""):
+    with _trava:
+        p = producao(pid)
+        e = _etapa(p, eid)
+        pl = e.get("plano")
+        if not pl or pl.get("estado") != "esperando":
+            raise Erro("não há plano esperando nesta etapa")
+        if ok:
+            pl["estado"] = "aprovado"
+            if correcao:
+                pl["texto"] += f"\nObservação do dono: {correcao}"
+            _hist(e, "✅ plano aprovado" + (f": {correcao}" if correcao else ""))
+        else:
+            e.pop("plano", None)
+            _hist(e, f"✏️ plano corrigido: {correcao}")
+        e["estado"] = "trabalhando"
+        _salvar_producao(p)
+    if ok:
+        enfileirar(e["dono"], "O dono APROVOU o seu plano" + (f" (observação: {correcao})" if correcao else "")
+                   + f":\n{pl['texto'][:1500]}\nSiga exatamente esse plano e entregue com `jarvis-youtube entregar`.",
+                   pid, eid, "painel")
+    else:
+        enfileirar(e["dono"], f"O dono pediu para CORRIGIR o plano: {correcao}\nRefaça o plano e registre de novo com "
+                              "`jarvis-youtube plano` (e pare, esperando o ok).", pid, eid, "painel")
+
+
 def versoes(pid, eid):
     pasta = os.path.join(_caminho(pid), ".versoes", eid)
     out = []
@@ -1015,6 +1120,7 @@ def ajustar(pid, eid, comentario, origem="painel"):
     with _trava:
         p = producao(pid)
         e = _etapa(p, eid)
+        e.pop("plano", None)
         e["estado"] = "trabalhando"
         _hist(e, f"✏️ {comentario}")
         _salvar_producao(p)
@@ -1092,6 +1198,7 @@ def readequar(pid, eid, instrucao, quem="Marcos", confirmado=False):
         p = producao(pid)
         e = _etapa(p, eid)
         e.pop("readequar_pendente", None)
+        e.pop("plano", None)
         motivo = (e.get("desatualizada") or {}).get("motivo", "")
         e.pop("desatualizada", None)
         e["estado"] = "trabalhando"
@@ -1345,7 +1452,7 @@ def situacao():
         rod = [dict(v) for v in _rodando.values()]
     agora = time.time()
     return {"trabalhando": rod[0]["agente"] if rod else "", "rodando": rod, "fila": fila,
-            "paralelos": config_estudio()["paralelos"],
+            "paralelos": config_estudio()["paralelos"], "plano_ok": config_estudio()["plano_ok"],
             "gateway_pausa": max(0, int(_cuidado["pausa_ate"] - agora)),
             "um_por_vez": max(0, int(_cuidado["um_por_vez_ate"] - agora))}
 
@@ -1411,7 +1518,14 @@ def _sistema(m, prod="", etapa=""):
          f"EQUIPE:\n{eq}\n\n{bloco_c}\n\nSEU PAPEL:\n{_instrucoes(m, cid)}\n\nCOMO A EQUIPE TRABALHA: cada produção tem etapas com dono; "
          "o dono aprova cada uma. Você só trabalha na sua etapa ou no que te pedirem. Terminou? `jarvis-youtube "
          "entregar`. Tem dúvida que só o dono responde? Pergunte (no máximo 3 perguntas, com sugestão de resposta) e "
-         "pare. Não publique nada, não crie contas, nada de senhas.\n\n" + _ferramentas() + "\n\n" + _regra_ferr()
+         "pare. Não publique nada, não crie contas, nada de senhas.\n"
+         "PLANO ANTES DE GASTAR: numa tarefa de etapa (começar, ajustar, readequar), ANTES de gerar ou editar qualquer "
+         "coisa, leia o 📌 VISUAL VIGENTE e os arquivos e rode `jarvis-youtube plano PRODUCAO ETAPA \"base: <arquivos "
+         "com caminho> · ferramenta: <Canva/…> · vou: <o que muda>\"`. Se ele disser para parar, pare e responda só o "
+         "plano. Conversa simples (sem gerar nada) não precisa de plano.\n"
+         "MUDOU O VISUAL (layout, peças, artes), mesmo numa conversa fora da sua etapa? Entregue na etapa do visual "
+         "(`jarvis-youtube entregar PRODUCAO layout|artes|storyboard …`): é isso que vira o 📌 VISUAL VIGENTE e avisa "
+         "o resto da equipe sozinho. Sem entregar, os outros continuam no modelo antigo.\n\n" + _ferramentas() + "\n\n" + _regra_ferr()
          + "\n\n" + LIMITES)
     if prod:
         try:
@@ -1526,6 +1640,11 @@ def _rodar(job):
     os.makedirs(cwd, exist_ok=True)
     sistema = _sistema(m, prod, etapa)
     texto = (f"[de {job['de']}] " if job["de"] else "") + job["texto"]
+    if prod:
+        try:
+            texto = _aviso_mudou(prod, m["id"]) + texto
+        except Exception as x:  # noqa: BLE001
+            print("visual vigente:", x, flush=True)
     import estrategista
     if m["id"] == "estrategista" and not prod:  # conversa geral com o Rafael = o 📈 Estrategista de antes
         final = estrategista.conversar(texto, job["origem"], extra_sistema=sistema, registro=None, cwd=cwd,
@@ -1553,6 +1672,24 @@ def _rodar(job):
         final += "\n\n🧰 Usei: " + ", ".join(job["_usadas"])
     anotar(m["id"], "agente", final, job["origem"], prod, etapa)
     return final
+
+
+def _aviso_mudou(pid, mid):
+    """Se o visual mudou (nova entrega de outro membro) desde a última vez que este membro trabalhou nesta produção,
+    avisa NA MENSAGEM: a sessão dele lembra do modelo antigo."""
+    with _trava:
+        p = producao(pid)
+        vistos = p.setdefault("visto", {})
+        ultimo = vistos.get(mid, "")
+        vistos[mid] = time.strftime("%Y-%m-%d %H:%M")
+        _salvar_producao(p)
+    vs = visual_vigente(p)
+    if not ultimo or not vs or vs[0]["quando"] < ultimo or (membro(mid) or {}).get("nome") == vs[0]["quem"]:
+        return ""
+    a = vs[0]
+    return (f"⚠ MUDANÇA DESDE A SUA ÚLTIMA VEZ NESTA PRODUÇÃO: {a['quem']} entregou “{a['nome']}” em {a['quando']} "
+            f"(arquivos: {', '.join(a['arquivos'][:10])}). ESSE é o visual vigente agora: esqueça o modelo antigo da "
+            "sua memória, leia esses arquivos e siga a mesma ferramenta (peça feita no Canva continua no Canva).\n\n")
 
 
 # Gateway instável (respondeu página HTML/Cloudflare em vez da API): espera e roda um agente por vez por um tempo.

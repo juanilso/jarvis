@@ -9,6 +9,7 @@ Equipe e produções (passam pelo painel, onde a fila de agentes roda):
   jarvis-youtube canais                              (os canais do dono: id, nome, nicho)
   jarvis-youtube contratar --nome NOME --cargo "…" --instrucoes "…" [--emoji 🎯]
   jarvis-youtube entregar PRODUCAO ETAPA --arquivos a b … --nota "o que fez"
+  jarvis-youtube plano PRODUCAO ETAPA "base: arquivos · ferramenta: … · vou: …"   (ANTES de gastar; pode pedir para parar)
   jarvis-youtube pedir NOME PRODUCAO "pedido"
   jarvis-youtube aprovar PRODUCAO ETAPA [--comentario "…"]   (só o dono, ou o Reginaldo/Jarvis por ele)
   jarvis-youtube ajustar PRODUCAO ETAPA "o que mudar"         (idem)
@@ -311,6 +312,12 @@ elif cmd == "ajustar":
     ap.add_argument("texto", nargs="+")
     a = ap.parse_args(sys.argv[2:])
     gatilho({"op": "ajustar", "producao": a.producao, "etapa": a.etapa, "texto": " ".join(a.texto)})
+elif cmd == "plano":
+    ap.add_argument("producao")
+    ap.add_argument("etapa")
+    ap.add_argument("texto", nargs="+")
+    a = ap.parse_args(sys.argv[2:])
+    gatilho({"op": "plano", "producao": a.producao, "etapa": a.etapa, "texto": " ".join(a.texto)})
 elif cmd == "pedir":
     ap.add_argument("nome")
     ap.add_argument("producao")

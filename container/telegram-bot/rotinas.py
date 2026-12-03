@@ -602,6 +602,10 @@ def _youtube(dados):
                 return 200, {"ok": True, "texto": "✏️ ajuste pedido ao dono da etapa"}
             yt.iniciar_etapa(pid, eid, com, "reginaldo")
             return 200, {"ok": True, "texto": "▶ etapa iniciada"}
+        if op == "plano":
+            txt = yt.registrar_plano(str(dados.get("producao") or ""), str(dados.get("etapa") or ""),
+                                     str(dados.get("texto") or "")[:3000], quem["nome"] if quem else "")
+            return 200, {"ok": True, "texto": txt}
         if op == "entregar":
             e = yt.entregar(str(dados.get("producao") or ""), str(dados.get("etapa") or ""), dados.get("arquivos") or [],
                             str(dados.get("nota") or ""), quem["nome"] if quem else "")
