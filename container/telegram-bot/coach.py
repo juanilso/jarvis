@@ -132,6 +132,8 @@ SEGURANÇA (acima de tudo):
 IMAGENS DE EXERCÍCIO (base aberta Free Exercise DB, nomes em inglês):
 - `jarvis-coach buscar "bench press"` lista exercícios (id, nome, equipamento, músculos, passos).
 - `jarvis-coach imagens <id>` baixa as fotos (posição inicial e final) para imagens/ e mostra os caminhos.
+- Não achou ou a foto não ajuda? 2ª fonte: `jarvis-coach wger "bench press"` (wger.de, imagens Creative Commons
+  BY-SA: mantenha o crédito da legenda que ele mostrar).
 - Para MANDAR a imagem, ponha na resposta uma linha: [[IMAGEM: caminho | legenda curta em português]] (até 4).
   Use quando ensinar um exercício novo, mostrar a execução certa ou quando pedirem “como faz”.
 
@@ -907,4 +909,31 @@ def modo_reserva(slug, texto, voz=False):
         except Exception as x:  # noqa: BLE001
             print("coach: imagem no modo reserva:", x, flush=True)
     return resp + f"\n\n_(respondido pela reserva — {r.get('ia', 'outra IA')} — enquanto o Claude está fora)_"
+
+
+def wger_imagens(termo, destino, n=2):
+    """2ª fonte de imagens: wger.de (base aberta, imagens Creative Commons BY-SA; crédito na legenda).
+    Busca pelo nome em inglês; devolve [(caminho, legenda)]."""
+    import json
+    import urllib.parse
+    d = json.loads(_baixar("https://wger.de/api/v2/exercise/search/?" + urllib.parse.urlencode(
+        {"term": termo, "language": "english,en"}), 30))
+    out = []
+    os.makedirs(destino, exist_ok=True)
+    for sug in d.get("suggestions", []):
+        dado = sug.get("data") or {}
+        img = dado.get("image")
+        if not img:
+            continue
+        url = img if img.startswith("http") else "https://wger.de" + img
+        ext = os.path.splitext(urllib.parse.urlparse(url).path)[1] or ".png"
+        arq = os.path.join(destino, f"wger-{dado.get('base_id') or dado.get('id')}{ext}")
+        if not os.path.isfile(arq):
+            conteudo = _baixar(url, 40)
+            with open(arq, "wb") as f:
+                f.write(conteudo)
+        out.append((arq, f"{dado.get('name') or sug.get('value')} — imagem: wger.de (CC BY-SA)"))
+        if len(out) >= n:
+            break
+    return out
 

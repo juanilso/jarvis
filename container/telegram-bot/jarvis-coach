@@ -9,6 +9,7 @@
                                            (lembretes do que o MÉDICO prescreveu; vão no WhatsApp da pessoa)
   jarvis-coach estudos "termos em inglês" [--n 8] [--todos] [--desde 2015]   PubMed (revisões/ensaios/diretrizes)
   jarvis-coach ensaios "termos em inglês" [--n 8] [--ativos]                ClinicalTrials.gov
+  jarvis-coach wger "bench press"          2ª fonte de imagens (wger.de, CC BY-SA): baixa para imagens/ com o crédito
   jarvis-coach alimento "arroz cozido"     TACO (Tabela Brasileira de Composição de Alimentos): id e valores por 100 g
   jarvis-coach prato ID:GRAMAS ID:GRAMAS…  calcula kcal, proteína, carboidrato, gordura, fibra e sódio do prato
   jarvis-coach comi --refeicao almoço --kcal N [--prot N --carb N --gord N] "descrição"   registra no diário alimentar
@@ -63,6 +64,13 @@ def main(a):
             print("nada encontrado: tente outros termos em inglês" + ("" if x.todos or a[0] == "ensaios" else " ou --todos"))
         return 0
     pessoa_cwd = os.path.basename(os.getcwd())
+    if len(a) >= 2 and a[0] == "wger":
+        res = coach.wger_imagens(" ".join(a[1:]), os.path.join(os.getcwd(), "imagens"))
+        for cam, leg in res:
+            print(f"{cam} | {leg}")
+        if not res:
+            print("nada no wger com esse nome (use inglês: squat, deadlift, lat pulldown…)")
+        return 0
     if len(a) >= 2 and a[0] == "alimento":
         res = coach.alimento_buscar(" ".join(a[1:]))
         if not res:

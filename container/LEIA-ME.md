@@ -111,6 +111,12 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.99.7 — 2ª fonte de imagens de exercício (wger)
+
+- Além da Free Exercise DB (domínio público, ~870 exercícios com foto do início e do fim do movimento), o Coach
+  agora busca no **wger.de** (base aberta, imagens Creative Commons BY-SA) quando não acha ou a foto não ajuda:
+  `jarvis-coach wger "lat pulldown"`. A legenda leva o crédito exigido pela licença.
+
 ## Jarvis 1.99.6 — reserva quando o gateway do Claude cai
 
 - **Claude · RESERVA** (🧠 Cérebro › 🔑 Chaves): chave direta da Anthropic (endereço vazio) ou de outro gateway
