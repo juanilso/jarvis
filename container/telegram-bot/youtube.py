@@ -705,6 +705,79 @@ def visual_vigente(p):
     return sorted(out, key=lambda x: x["quando"], reverse=True)
 
 
+def lembrar(pid, quem, texto, anexos=None):
+    """🧠 Memória da produção: TUDO que o dono pediu (para qualquer membro, por qualquer canal), com os arquivos que ele
+    mandou. Vai no contexto de todos os agentes em todas as execuções — não depende da memória da conversa de cada um
+    (que se perde quando a sessão recomeça)."""
+    texto = " ".join(str(texto or "").split())[:900]
+    if not pid or not texto:
+        return
+    with _trava:
+        p = producao(pid)
+        mem = p.setdefault("memoria", [])
+        if mem and mem[-1]["texto"] == texto:
+            return
+        mem.append({"quando": time.strftime("%Y-%m-%d %H:%M"), "para": quem, "texto": texto,
+                    "anexos": [os.path.join(DIR, a) for a in (anexos or [])][:10]})
+        p["memoria"] = mem[-30:]
+        _salvar_producao(p)
+
+
+def esquecer(pid, indice):
+    with _trava:
+        p = producao(pid)
+        mem = p.get("memoria") or []
+        if not 0 <= int(indice) < len(mem):
+            raise Erro("pedido não encontrado")
+        mem.pop(int(indice))
+        _salvar_producao(p)
+
+
+def _bloco_memoria(p):
+    mem = p.get("memoria") or []
+    if not mem:
+        return ""
+    linhas = ["🧠 O QUE O DONO JÁ PEDIU NESTA PRODUÇÃO (continua valendo; se dois pedidos conflitam, vale o MAIS NOVO; "
+              "nada disso pode ser desfeito por outro ajuste):"]
+    for x in mem[-20:]:
+        linhas.append(f"- {x['quando']} (para {x['para']}): {x['texto']}"
+                      + (" · arquivos do dono: " + ", ".join(x["anexos"]) if x.get("anexos") else ""))
+    return "\n".join(linhas)
+
+
+def _registrar_canva(job, nome, ent):
+    """Guarda os designs do Canva que a equipe usa nesta produção (id, quem, quando, o que fez)."""
+    prod = job.get("prod")
+    if not prod or not isinstance(ent, dict) or "canva" not in str(nome).lower():
+        return
+    did = ent.get("design_id") or ent.get("designId")
+    if not did and isinstance(ent.get("design"), dict):
+        did = ent["design"].get("id")
+    if not did or not re.fullmatch(r"[A-Za-z0-9_-]{6,40}", str(did)):
+        return
+    acao = str(nome).split("__")[-1]
+    m = membro(job["agente"]) or {}
+    with _trava:
+        p = producao(prod)
+        reg = p.setdefault("canva", {})
+        reg[str(did)] = {"quem": m.get("nome", job["agente"]), "quando": time.strftime("%Y-%m-%d %H:%M"),
+                         "acao": _ROT_CANVA.get(acao, acao)}
+        _salvar_producao(p)
+
+
+def _bloco_canva(p):
+    reg = p.get("canva") or {}
+    if not reg:
+        return ""
+    itens = sorted(reg.items(), key=lambda kv: kv[1]["quando"], reverse=True)[:8]
+    linhas = ["🎨 PEÇAS NO CANVA DESTA PRODUÇÃO (mais nova primeiro). O visual desta produção é do CANVA: todo ajuste "
+              "visual é feito EDITANDO o design mais novo abaixo (edite → confirme/salve → exporte PNG). Proibido voltar "
+              "para modelo HTML ou para versão anterior:"]
+    for did, x in itens:
+        linhas.append(f"- design {did} · {x['quem']} · {x['quando']} · {x['acao']}")
+    return "\n".join(linhas)
+
+
 def _bloco_visual(p):
     vs = visual_vigente(p)
     if not vs:
@@ -730,6 +803,9 @@ def _contexto_producao(p, eid=None):
               f"Pasta: {_caminho(p['id'])} (é a sua pasta de trabalho)"]
     if p.get("ideia"):
         linhas.append(f"Ideia do dono: {p['ideia']}")
+    for bloco in (_bloco_memoria(p), _bloco_canva(p)):
+        if bloco:
+            linhas.append(bloco)
     for e in p["etapas"]:
         dono = membro(e["dono"])
         marca = {"aprovado": "✅ aprovado", "aguardando": "⏳ aguardando aprovação", "trabalhando": "🔧 em produção",
@@ -749,6 +825,10 @@ def _contexto_producao(p, eid=None):
                 f"{x['nome']} ({(membro(x['dono']) or {}).get('nome', x['dono'])})" for x in juntos)
                 + ". Não espere por eles nem mexa nos arquivos deles; se precisar combinar algo, use `pedir`.")
         linhas.append("Leia antes os arquivos das etapas APROVADAS (são decisões do dono; não mude sem ele pedir).")
+        bv = _bloco_visual(p)
+        if bv:
+            linhas.append(bv)
+    else:
         bv = _bloco_visual(p)
         if bv:
             linhas.append(bv)
@@ -898,6 +978,22 @@ def entregar(pid, eid, arquivos, nota, quem=""):
         validos.append(os.path.relpath(png, pasta))
     if arquivos and not validos:
         raise Erro("nenhum dos arquivos foi aceito: " + "; ".join(ruins))
+    if eid in VISUAIS and (producao(pid).get("canva") or {}):
+        imagens = [v for v in validos if re.search(r"\.(png|jpe?g|webp)$", v, re.I) and ".previa." not in v]
+        htmls = [v for v in validos if v.endswith(".html")]
+        if htmls and not imagens:
+            with _trava:
+                p0 = producao(pid)
+                e0 = _etapa(p0, eid)
+                e0["so_html"] = e0.get("so_html", 0) + 1
+                tentativas = e0["so_html"]
+                _salvar_producao(p0)
+            if tentativas <= 2:
+                ult = sorted((p0.get("canva") or {}).items(), key=lambda kv: kv[1]["quando"], reverse=True)[0]
+                raise Erro(f"ENTREGA RECUSADA: esta produção já está no CANVA (design mais novo: {ult[0]}, de "
+                           f"{ult[1]['quem']} em {ult[1]['quando']}) e você entregou só HTML. Edite esse design no Canva "
+                           "(o que o dono pediu e nada mais), confirme/salve, exporte PNG e entregue os PNGs. Se o Canva "
+                           "não estiver funcionando, NÃO entregue: diga isso ao dono.")
     igual = _igual_antes_do_ajuste(pid, eid, validos)
     with _trava:
         p = producao(pid)
@@ -913,6 +1009,7 @@ def entregar(pid, eid, arquivos, nota, quem=""):
                            "entregue de novo: explique ao dono em uma frase o que travou.")
             nota = "⚠ ATENÇÃO: os arquivos são iguais aos de antes do ajuste (o ajuste pode não ter sido aplicado).\n" + (nota or "")
         e.pop("iguais", None)
+        e.pop("so_html", None)
         e.pop("desatualizada", None)
         e.update(estado="aguardando", arquivos=list(dict.fromkeys(validos)) or e["arquivos"], nota=(nota or "").strip()[:3000])
         if ruins:
@@ -1125,7 +1222,11 @@ def ajustar(pid, eid, comentario, origem="painel"):
         _hist(e, f"✏️ {comentario}")
         _salvar_producao(p)
     aprender(e["dono"], f"[{e['nome']}] {comentario}", p["titulo"][:40])
-    enfileirar(e["dono"], f"O dono pediu AJUSTE na etapa “{e['nome']}”: {comentario}\n{AJUSTE_PONTUAL}\nEntregue de novo "
+    lembrar(pid, (membro(e["dono"]) or {}).get("nome", e["dono"]), f"AJUSTE em {e['nome']}: {comentario}")
+    base_canva = _bloco_canva(producao(pid))
+    enfileirar(e["dono"], f"O dono pediu AJUSTE na etapa “{e['nome']}”: {comentario}\n{AJUSTE_PONTUAL}"
+                          + (f"\nA BASE do ajuste é o design MAIS NOVO do Canva desta produção (abaixo), não os arquivos "
+                             f"HTML nem versões anteriores.\n{base_canva}" if base_canva else "") + f"\nEntregue de novo "
                           "dizendo exatamente o que mudou. Isso foi guardado nos seus APRENDIZADOS: vale para os "
                           "próximos vídeos também.", pid, eid, origem)
 
@@ -1617,6 +1718,10 @@ def ferramenta_em_uso(nome, ent):
 
 
 def _marcar_uso(job, nome, ent):
+    try:
+        _registrar_canva(job, nome, ent)
+    except Exception as x:  # noqa: BLE001
+        print("registro canva:", x, flush=True)
     r = ferramenta_em_uso(nome, ent)
     if not r:
         return
@@ -1913,6 +2018,8 @@ def falar(ref, texto, prod="", origem="painel", anexos=None, responder_a=""):
         m = membro(ref)
         e = next((x for x in p["etapas"] if m and x["dono"] == m["id"] and x["estado"] != "aprovado"), None)
         etapa = e["id"] if e else ""
+        if origem not in ("gerente", "sistema", "colega"):
+            lembrar(prod, (m or {}).get("nome", ref), texto.split("\n\nARQUIVOS QUE O DONO MANDOU")[0], validos)
     return enfileirar(ref, texto, prod, etapa, origem, anexos=validos, responder_a=responder_a)
 
 

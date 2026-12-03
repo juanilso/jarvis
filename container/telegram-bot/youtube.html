@@ -134,6 +134,7 @@ details summary{cursor:pointer;color:var(--m);font-size:12.5px}
     <div class="card" id="cProd" style="display:none">
       <h2 id="pTit" style="letter-spacing:.05em;text-transform:none;font-size:14px;color:var(--t)"></h2>
       <div class="passos" id="passos"></div>
+      <details id="pMem" style="margin:4px 0 6px"><summary class="vazio" style="cursor:pointer"></summary><div id="pMemL"></div></details>
       <div class="det" id="det"></div>
     </div>
     <div class="card" id="cAntigos" style="display:none">
@@ -268,6 +269,11 @@ function prods(){const ps=D.producoes.filter(p=>!selC||(p.canal||"principal")===
 function producao(){const p=D.producoes.find(x=>x.id===selP);$("cProd").style.display=p?"":"none";if(!p)return;
   $("pTit").innerHTML=`${esc(p.titulo)} <span class="vazio" style="font-weight:400">${p.formato==="vertical"?"Shorts 9:16":"16:9"} · criada ${esc(p.criado)}</span> <button class="btn peq per" id="pApagar" style="margin-left:auto">🗑</button>`;
   $("pApagar").onclick=async()=>{if(!confirm(`Apagar a produção “${p.titulo}”? (vai para a lixeira da pasta)`))return;await post("/api/youtube/apagar",{producao:p.id});selP="";carregar()};
+  {const mem=p.memoria||[],cv=Object.entries(p.canva||{}).sort((a,b)=>a[1].quando<b[1].quando?1:-1);
+   $("pMem").querySelector("summary").textContent=`🧠 Memória da produção: ${mem.length} pedido(s) seus · 🎨 ${cv.length} design(s) no Canva — todos os agentes recebem isto sempre`;
+   $("pMemL").innerHTML=(mem.length?mem.slice().reverse().map((x,i)=>`<div class="vazio" style="margin:2px 0">${esc(x.quando)} → ${esc(x.para)}: ${esc(x.texto)} <a href="#" data-mi="${mem.length-1-i}" title="esquecer este pedido">✕</a></div>`).join(""):"")
+     +(cv.length?`<div class="vazio" style="margin-top:4px">🎨 Canva (o mais novo é a base dos ajustes): ${cv.map(([id,x])=>esc(id)+" · "+esc(x.quem)+" · "+esc(x.quando)).join(" | ")}</div>`:"");
+   $("pMemL").querySelectorAll("[data-mi]").forEach(a=>a.onclick=async ev=>{ev.preventDefault();if(!confirm("Esquecer este pedido? Os agentes deixam de recebê-lo."))return;const r=await post("/api/youtube/esquecer",{producao:p.id,indice:+a.dataset.mi});if(!r.ok)alert("⚠ "+r.erro);assinatura="";carregar()})}
   if(!selE||!p.etapas.some(e=>e.id===selE))selE=(p.etapas.find(e=>e.estado!=="aprovado")||p.etapas[p.etapas.length-1]).id;
   $("passos").innerHTML=p.etapas.map((e,i)=>{const m=mb(e.dono);return`<div class="ps ${e.id===selE?"sel":""}" data-id="${e.id}"><div class="n">${i+1} · ${esc(m.emoji)} ${esc(m.nome)}</div>${esc(e.nome)}<div class="e ${e.estado}">${EST[e.estado]}</div>${e.desatualizada?'<div class="e" style="color:var(--ou)">⚠ desatualizada</div>':""}</div>`}).join("");
   $("passos").querySelectorAll(".ps").forEach(el=>el.onclick=()=>{selE=el.dataset.id;producao()});

@@ -672,6 +672,9 @@ class Handler(BaseHTTPRequestHandler):
             if acao == "readequar":
                 yt.readequar(pid, eid, str(dados.get("texto") or "")[:3000], "dono", confirmado=True)
                 return self._json({"ok": True})
+            if acao == "esquecer":
+                yt.esquecer(pid, dados.get("indice", -1))
+                return self._json({"ok": True})
             if acao == "plano_decidir":
                 yt.decidir_plano(pid, eid, bool(dados.get("ok")), str(dados.get("texto") or "")[:2000])
                 return self._json({"ok": True})

@@ -111,6 +111,17 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.95 — Estúdio não esquece o que você pediu nem volta para o HTML
+
+- **🧠 Memória da produção:** tudo o que você pede (ajustes, conversas com qualquer membro pelo painel, Empresa ou
+  WhatsApp, com os arquivos que você mandou — ex.: o mascote) fica gravado NA PRODUÇÃO e vai para todos os agentes em
+  todas as execuções. Não depende mais da conversa de cada agente, que se perde quando a sessão recomeça. Pedido
+  mais novo vale sobre o mais velho. Dá para ver e apagar itens no Estúdio (“🧠 Memória da produção”).
+- **🎨 Registro do Canva:** o Jarvis anota os designs do Canva que a equipe usa (id, quem, quando). Na produção que
+  já está no Canva, todo ajuste diz qual design é a BASE (o mais novo) e manda editar esse design.
+- **Trava de HTML:** em produção que já está no Canva, entrega visual só com HTML (sem PNG exportado) é RECUSADA, com
+  o id do design para editar. Na 3ª insistência entra, para não travar a etapa.
+
 ## Jarvis 1.94 — Estúdio: um visual oficial para todos e plano antes de gastar
 
 - **📌 Visual vigente (fonte única):** o Jarvis calcula, sem gastar tokens, qual é a entrega visual MAIS NOVA entre
