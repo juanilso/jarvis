@@ -17,7 +17,9 @@ import unicodedata
 
 KB = os.path.expanduser(os.environ.get("KB_DIR", "/workspace/.jarvis-kb"))
 DIR = os.path.join(KB, "coach")
-NOMES = re.compile(r"^(coach|personal|treinador|treinadora|nutri|nutricionista)$")
+# inclui como o “Coach” costuma sair na transcrição de áudio em português
+NOMES = re.compile(r"^(coach|coache|coachi|couch|coche|cotch|koch|kouch|couti|personal|personal trainer|meu personal|"
+                   r"treinador|treinadora|nutri|nutricionista)$")
 _ocupado = {}
 _trava = threading.Lock()
 
@@ -431,7 +433,7 @@ def chamado(texto):
     if m0:
         p = chamado(m0.group(2))
         return f"{m0.group(1)}\n{p}" if p else None
-    m = re.match(r"^\s*(?:(?:oi|ola|olá|ei|e aí|e ai|bom dia|boa tarde|boa noite|fala)[\s,!]+)?([^\W\d_]{4,15})\s*[,:!]\s*(.+)$",
+    m = re.match(r"^\s*(?:(?:oi|ola|olá|ei|e aí|e ai|bom dia|boa tarde|boa noite|fala)[\s,!]+)?(?:o |ô |ó )?([^\W\d_]{4,15}(?: trainer)?)(?:\s*[,:!.]\s*|\s+)(.+)$",
                  str(texto or "").strip(), re.S | re.I)
     if not m:
         return None

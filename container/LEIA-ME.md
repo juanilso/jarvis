@@ -111,6 +111,17 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.99.3 — 🔀 menu de quem falar no número do Reginaldo
+
+- Mande **“menu”** (ou “opções”, “com quem posso falar?”): lista numerada — 1 Reginaldo, 2 Coach, 3 Equipe do
+  Estúdio (o Marcos coordena), depois cada pessoa do Estúdio e as IAs (Gemini, DeepSeek…). Responda com o número e
+  a conversa fica com quem você escolheu até mandar “menu” de novo ou “sair”. “1” volta ao Reginaldo.
+- Também por frase: “falar com o Coach”, “falar com a equipe do estúdio”, “falar com o meu agente pessoal” (volta ao
+  Reginaldo).
+- Coach por áudio: aceita como a transcrição costuma escrever (“couch”, “coche”, “coachi”…) e sem vírgula
+  (“Coach me passa o treino”).
+- No número da Juliana fica tudo como estava (sem menu).
+
 ## Jarvis 1.99.2 — 🏋️ Coach explica a farmacocinética do tratamento em curso
 
 - “Coach, por que leva semanas para estabilizar?”, “por que o exame é antes da aplicação?”, “qual a diferença do gel

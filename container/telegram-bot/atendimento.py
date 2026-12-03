@@ -1122,6 +1122,25 @@ _F_INICIO = re.compile(r"^(?:quero |vamos |bora |agora )?(?:falar|conversar|fica
 _F_FIM = re.compile(r"^(?:sair|voltar|encerrar|terminar|chega|fim)(?: (?:da|do|de) (?:conversa|modo|foco).*)?[.!]*$"
                     r"|^(?:falar|voltar|conversar|volta) (?:com|para|pro|pra) (?:o |a )?(?:reginaldo|juliana)[.!]*$")
 _F_STATUS = re.compile(r"^com quem (?:eu )?(?:estou|to|ta|esta) falando\??$")
+_F_MENU = re.compile(r"^(?:#?menu|opcoes|ver opcoes|mostra(?:r)? (?:o )?menu|me mostra (?:o )?menu|"
+                     r"com quem (?:eu )?posso falar|quem (?:esta|ta) disponivel|lista de agentes|agentes)[.!?]*$")
+_F_VOLTA = re.compile(r"^(?:falar|voltar|conversar|volta) (?:com|para|pro|pra) (?:o |a |meu |minha )?"
+                      r"(?:reginaldo|juliana|agente pessoal|assistente pessoal|assistente)[.!]*$")
+
+
+def _menu_opcoes(dono, padrao):
+    ops = [{"id": "", "rotulo": f"🧑‍💼 {padrao} (assistente {'pessoal' if padrao == 'Reginaldo' else 'do atendimento'})"},
+           {"id": "coach", "nome": "Coach", "rotulo": "🏋️ Coach (treino, dieta, tratamento)"}]
+    if dono:
+        ops.append({"id": "equipe", "nome": "Equipe do YouTube", "rotulo": "🎬 Equipe do Estúdio (Marcos coordena)"})
+        try:
+            import reuniao
+            for p in reuniao.participantes_conhecidos():
+                if p[3] in ("estudio", "consultor"):
+                    ops.append({"id": p[0], "nome": p[1], "rotulo": f"{p[2]} {p[1]}" + (" (IA)" if p[3] == "consultor" else "")})
+        except Exception as e:  # noqa: BLE001
+            print("menu: participantes:", e, flush=True)
+    return ops[:40]
 
 
 def _n_foco(t):
@@ -1131,12 +1150,14 @@ def _n_foco(t):
 
 def _alvo_foco(nome_n, dono):
     import coach
-    nome_n = re.sub(r"^(?:o|a) ", "", nome_n).strip()
+    nome_n = re.sub(r"^(?:o|a|meu|minha) ", "", nome_n).strip()
     if coach.NOMES.match(nome_n):
         return {"id": "coach", "nome": "Coach", "rotulo": "🏋️ Coach"}
     if not dono:
         return None  # a família só fixa a conversa com o Coach
     import reuniao
+    if reuniao.EQUIPE_YT.match(nome_n) or re.match(r"^(equipe|time|pessoal)( do)? (estudio|youtube)", nome_n):
+        return {"id": "equipe", "nome": "Equipe do YouTube", "rotulo": "🎬 Equipe do Estúdio"}
     p = reuniao._achar(nome_n)
     if p and p[3] in ("estudio", "consultor"):
         return {"id": p[0], "nome": p[1], "rotulo": f"{p[2]} {p[1]}"}
@@ -1154,7 +1175,40 @@ def _foco(chat, texto, voz, pessoa="dono", nome_p="", dono=True, padrao="Reginal
                else f"🔀 Você está falando com o {padrao}. Para fixar outra pessoa: “falar com Coach”, “falar com a Larissa”…",
                proteger=False)
         return {"responder": False, "motivo": "foco: status"}
-    if atual and _F_FIM.match(t_n):
+    if _F_MENU.match(t_n) and padrao != "Juliana":  # no número da Juliana fica como sempre foi
+        ops = _menu_opcoes(dono, padrao)
+        with _lock:
+            e = _ler_estado()
+            e.setdefault("menu", {})[chat] = {"t": time.time(), "ops": ops}
+            _salvar_estado(e)
+        linhas = [f"*{i}.* {o['rotulo']}" + (" ✅ agora" if (atual or {}).get("id", "") == o["id"] else "")
+                  for i, o in enumerate(ops, 1)]
+        enviar(chat, "🔀 *Com quem você quer falar?* Responda com o número (vale por 10 min).\n\n" + "\n".join(linhas)
+               + "\n\nDepois, tudo vai para quem você escolheu até mandar “menu” de novo ou “sair”.", proteger=False)
+        return {"responder": False, "motivo": "foco: menu"}
+    m_num = re.match(r"^(\d{1,2})[.!]?$", t_n)
+    if m_num and padrao != "Juliana":
+        with _lock:
+            e = _ler_estado()
+            mn = (e.get("menu") or {}).get(chat)
+        if mn and time.time() - mn["t"] < 600 and 1 <= int(m_num.group(1)) <= len(mn["ops"]):
+            alvo = mn["ops"][int(m_num.group(1)) - 1]
+            with _lock:
+                e = _ler_estado()
+                e.get("menu", {}).pop(chat, None)
+                if alvo["id"]:
+                    e.setdefault("foco", {})[chat] = {**alvo, "rotulo": alvo["rotulo"].split(" (")[0], "desde": time.time(),
+                                                      "pessoa": pessoa, "nome_p": nome_p}
+                else:
+                    e.setdefault("foco", {}).pop(chat, None)
+                _salvar_estado(e)
+            enviar(chat, (f"🔀 Agora você está falando com *{alvo['rotulo'].split(' (')[0]}*. Pode mandar (texto ou áudio). "
+                          "“menu” para trocar, “sair” para voltar.") if alvo["id"] else
+                   f"🔀 Pronto: agora é com o {padrao}.", proteger=False)
+            return {"responder": False, "motivo": "foco: escolhido no menu"}
+    if _F_VOLTA.match(t_n) and not atual:
+        return None
+    if atual and (_F_FIM.match(t_n) or _F_VOLTA.match(t_n)):
         with _lock:
             e = _ler_estado()
             e.setdefault("foco", {}).pop(chat, None)
