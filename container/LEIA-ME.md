@@ -111,6 +111,17 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.96 — rodízio do Gemini por USO (texto, imagem, vídeo)
+
+- **O erro:** no Gemini gratuito cada modelo tem a sua cota (texto é uma, imagem/Nano Banana outra, vídeo outra — e
+  alguns modelos de imagem/vídeo têm cota ZERO no gratuito). Um limite de imagem marcava a CONTA INTEIRA até a virada
+  do dia (05:05 no horário de Brasília); com isso as 4 contas apareciam “no limite” ao mesmo tempo, mesmo com o texto
+  funcionando.
+- **Agora:** o limite é guardado por uso. Imagem esgotada numa conta só pula essa conta para imagem; texto/visão do
+  WhatsApp continua nela. A ordem segue sequencial: usa a 1ª livre e volta para ela quando a cota renova.
+- 🔑 Chaves mostra “⏸ só no limite para imagem até …” e avisa quando o modelo não tem cota gratuita (“limit: 0”).
+- Ao atualizar, os bloqueios antigos da conta inteira são liberados.
+
 ## Jarvis 1.95 — Estúdio não esquece o que você pediu nem volta para o HTML
 
 - **🧠 Memória da produção:** tudo o que você pede (ajustes, conversas com qualquer membro pelo painel, Empresa ou

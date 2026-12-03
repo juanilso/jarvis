@@ -278,6 +278,9 @@ def lista():
             st = next((x for x in status_contas(g_conta) if x["env"] == env), None)
             if st and st["descansando"]:
                 item["aviso"] = f"⏸ no limite até {st['ate']}; usando a próxima conta"
+            elif st and st.get("parcial"):
+                item["aviso"] = ("⏸ só no limite para " + ", ".join(st["parcial"])
+                                 + " (o resto funciona normal; nesse uso, vai para a próxima conta)")
         itens.append(item)
     return itens
 
@@ -602,7 +605,16 @@ def _descanso():
     try:
         with open(ARQ_DESCANSO, encoding="utf-8") as f:
             d = json.load(f)
-        return {k: v for k, v in d.items() if isinstance(v, dict)}
+        d = {k: v for k, v in d.items() if isinstance(v, dict)}
+        if not any(k == "_v2" for k in d):  # 1.96: descanso agora é por USO (texto/imagem/vídeo); os antigos (conta
+            d = {k: v for k, v in d.items() if "#" in k}  # inteira) caem — a conta volta a servir para o resto
+            d["_v2"] = {"ate": 0}
+            try:
+                with open(ARQ_DESCANSO, "w", encoding="utf-8") as f:
+                    json.dump(d, f)
+            except OSError:
+                pass
+        return d
     except (OSError, ValueError):
         return dict(_descanso_mem)
 
@@ -635,16 +647,29 @@ def atual(grupo):
     return _fixas().get(grupo) or _livre_agora(grupo)
 
 
-def _livre_agora(grupo="gemini"):
+def _ate_conta(d, env, k, uso=None):
+    """Até quando esta conta está no limite para este uso (0 = livre). Descanso da conta inteira vale para tudo;
+    descanso de um uso (ex.: imagem) só vale para ele. Chave trocada = descanso não vale mais."""
+    agora, ate = time.time(), 0
+    for chave_d in ([env] + ([f"{env}#{uso}"] if uso else [])):
+        r = d.get(chave_d) or {}
+        if r.get("ate", 0) > agora and r.get("final") == k[-6:]:
+            ate = max(ate, r["ate"])
+    return ate
+
+
+def _livre_agora(grupo="gemini", uso=None):
     cs = contas(grupo)
     if not cs:
         return ""
-    d, agora = _descanso(), time.time()
+    d = _descanso()
     for env, k in cs:
-        r = d.get(env) or {}
-        if r.get("ate", 0) <= agora or r.get("final") != k[-6:]:  # chave trocada = descanso não vale mais
+        if not _ate_conta(d, env, k, uso):
             return k
-    return min(cs, key=lambda c: (d.get(c[0]) or {}).get("ate", 0))[1]
+    return min(cs, key=lambda c: _ate_conta(d, c[0], c[1], uso))[1]
+
+
+USOS = {"texto": "texto/visão", "imagem": "imagem", "video": "vídeo"}
 
 
 def env_de(grupo, chave):
@@ -673,14 +698,15 @@ def _ate(msg):
     return agora + 3600
 
 
-def cansou(grupo, chave, msg="", segundos=None):
-    """Marca a conta desta chave como no limite. Devolve True se há outra conta para tentar."""
+def cansou(grupo, chave, msg="", segundos=None, uso=None):
+    """Marca a conta desta chave como no limite (só para este USO, se informado: no Gemini gratuito cada modelo tem
+    a sua cota — imagem esgotada não impede texto). Devolve True se há outra conta para tentar."""
     env = env_de(grupo, chave)
     if not env:
         return False
     with _trava:
         d = _descanso()
-        d[env] = {"ate": time.time() + segundos if segundos else _ate(msg), "final": chave[-6:],
+        d[f"{env}#{uso}" if uso else env] = {"ate": time.time() + segundos if segundos else _ate(msg), "final": chave[-6:],
                   "motivo": str(msg)[:200], "quando": time.strftime("%Y-%m-%d %H:%M")}
         _descanso_mem.clear()
         _descanso_mem.update(d)
@@ -694,19 +720,20 @@ def cansou(grupo, chave, msg="", segundos=None):
             pass
     _registrar(f"limite: passou para a próxima conta ({str(msg)[:80]})", env if env != "ELEVENLABS_PAINEL" else
                "ElevenLabs (principal)", quem="automático")
-    return _livre_agora(grupo) != chave
+    return _livre_agora(grupo, uso) != chave
 
 
-def com_conta(grupo, func, *a, chave=None, pular=None, **k):
+def com_conta(grupo, func, *a, chave=None, pular=None, uso=None, **k):
     """Roda func(*a, **k) com uma conta do serviço fixada (atual(grupo) devolve ela durante a chamada). Se der limite
     e houver outra conta, tenta na próxima. chave=…: só aquela conta. pular=regex: outros erros que também passam
     para a próxima conta (ex.: a voz não existe nesta conta da ElevenLabs), com 1 h de descanso."""
     nome = GRUPOS[grupo][0]
     tentadas, ultimo_erro = set(), f"nenhuma chave do {nome} cadastrada"
     while True:
-        k_atual = chave or atual(grupo)
+        k_atual = chave or _fixas().get(grupo) or _livre_agora(grupo, uso)
         if not k_atual or k_atual in tentadas:
-            raise RuntimeError(f"todas as contas do {nome} estão no limite agora; " + str(ultimo_erro)[:300])
+            raise RuntimeError(f"todas as contas do {nome} estão no limite agora"
+                               + (f" para {USOS.get(uso, uso)}" if uso else "") + "; " + str(ultimo_erro)[:300])
         tentadas.add(k_atual)
         fx = _fixas()
         anterior = fx.get(grupo, "")
@@ -716,7 +743,7 @@ def com_conta(grupo, func, *a, chave=None, pular=None, **k):
         except Exception as e:  # noqa: BLE001
             ultimo_erro = e
             outro = bool(pular and re.search(pular, str(e), re.I))
-            if chave or not (eh_limite(str(e)) or outro) or not cansou(grupo, k_atual, str(e), 3600 if outro and not eh_limite(str(e)) else None):
+            if chave or not (eh_limite(str(e)) or outro) or not cansou(grupo, k_atual, str(e), 3600 if outro and not eh_limite(str(e)) else None, uso):
                 raise
         finally:
             fx[grupo] = anterior
@@ -737,9 +764,15 @@ def status_contas(grupo):
     for env, k in contas(grupo):
         r = d.get(env) or {}
         desc = r.get("ate", 0) > agora and r.get("final") == k[-6:]
+        parcial = []
+        for uso, rot in USOS.items():
+            ru = d.get(f"{env}#{uso}") or {}
+            if ru.get("ate", 0) > agora and ru.get("final") == k[-6:]:
+                parcial.append(f"{rot} até {_hora_br(ru['ate'])}"
+                               + (" — sem cota gratuita neste modelo" if re.search(r"limit:\s*0\b", ru.get("motivo", "")) else ""))
         res.append({"env": env, "final": _final(k), "descansando": desc,
                     "ate": _hora_br(r["ate"]) if desc else "",
-                    "motivo": r.get("motivo", "") if desc else ""})
+                    "motivo": r.get("motivo", "") if desc else "", "parcial": parcial})
     return res
 
 
@@ -760,8 +793,8 @@ def gemini_cansou(chave, msg=""):
     return cansou("gemini", chave, msg)
 
 
-def com_gemini(func, *a, chave=None, **k):
-    return com_conta("gemini", func, *a, chave=chave, **k)
+def com_gemini(func, *a, chave=None, uso=None, **k):
+    return com_conta("gemini", func, *a, chave=chave, uso=uso, **k)
 
 
 def gemini_status():

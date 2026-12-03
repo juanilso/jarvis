@@ -405,7 +405,7 @@ def fundo_ia(dia, destaque, pasta):
     texto = pedido(destaque or {}, {k: True for k in refs})
     imagens = [refs[k] for k in ("casa", "fora") if k in refs]
     erros = []
-    provedores = [("gemini", lambda t: __import__("chaves").com_gemini(_gemini, t, imagens)), ("cloudflare", _cloudflare)]
+    provedores = [("gemini", lambda t: __import__("chaves").com_gemini(_gemini, t, imagens, uso="imagem")), ("cloudflare", _cloudflare)]
     try:
         import jogos
         quem = jogos.config().get("arte_provedor") or "gemini"

@@ -353,7 +353,7 @@ def imagem(prompt, formato="quadrado", refs=None, transparente=False, so=None, r
 def _imagem_gerar(prompt, formato, refs, transparente, so):
     lista = [so] if so else ordem("imagem")
     funcoes = {"chatgpt_imagem": lambda: _chatgpt_imagem(prompt, formato, refs, transparente),
-               "gemini_imagem": lambda: __import__("chaves").com_gemini(_gemini_imagem, prompt, formato, refs),
+               "gemini_imagem": lambda: __import__("chaves").com_gemini(_gemini_imagem, prompt, formato, refs, uso="imagem"),
                "cloudflare_imagem": lambda: _cloudflare_imagem(prompt, formato, refs)}
     tentativas = []
     for fid in lista:

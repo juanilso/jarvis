@@ -1747,7 +1747,7 @@ def _gemini_midia(texto, partes):
             raise RuntimeError(f"Gemini HTTP {e.code}: {e.read().decode(errors='replace')[:200]}") from None
         return "".join(p.get("text", "") for c in j.get("candidates", [])[:1]
                        for p in (c.get("content") or {}).get("parts", [])).strip()
-    return chaves.com_gemini(uma)
+    return chaves.com_gemini(uma, uso="texto")
 
 
 def motivo_n8n_jarvis(desde):

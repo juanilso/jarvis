@@ -262,7 +262,7 @@ def gemini(texto, proporcao="16:9", resolucao="720p", primeiro=None, ultimo=None
         _conta.env = chaves.gemini_env(chaves.gemini_atual())
         return r
     try:
-        return chaves.com_gemini(uma, chave=fixa)
+        return chaves.com_gemini(uma, chave=fixa, uso="video")
     except RuntimeError as e:
         if isinstance(e, Erro):
             raise
