@@ -111,6 +111,12 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.99.5 — Coach não mostra mais o erro cru do gateway
+
+- Quando o gateway do Claude cai (página “502 Bad Gateway” da Cloudflare/Shard Cloud), o Coach tenta de novo em 30 s;
+  se continuar fora, avisa em uma linha que o problema é o servidor do fornecedor e tenta sozinho de novo em 5 e
+  15 min, respondendo o seu pedido assim que voltar (sem você repetir). Mensagem repetida não duplica no histórico.
+
 ## Jarvis 1.99.4 — 🍽️ Coach: calorias do prato pela foto (tabela TACO) e diário alimentar
 
 - Mande a foto do prato com “Coach, quantas calorias?” (ou dentro de “falar com o Coach”): ele identifica cada

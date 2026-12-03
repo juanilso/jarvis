@@ -458,7 +458,18 @@ def ocupado(pessoa):
     return _ocupado.get(_slug(pessoa), 0) > time.time() - 900
 
 
-def conversar(pessoa, texto, voz=False, nome_exibicao="", origem="whatsapp"):
+ERRO_GATEWAY = re.compile(r"API Error|malformed response|Bad Gateway|cloudflare|StreamNoEvents|overloaded|"
+                          r"\b(502|503|504|529)\b", re.I)
+AVISO_GATEWAY = ("⚠ O “cérebro” do Coach (o gateway do Claude) está fora do ar agora — é o servidor do fornecedor, "
+                 "não o seu pedido.")
+
+
+def falha_gateway(texto):
+    t = str(texto or "")
+    return bool(ERRO_GATEWAY.search(t[:600])) and (t.lstrip().startswith(("API Error", "⚠")) or len(t) < 900)
+
+
+def conversar(pessoa, texto, voz=False, nome_exibicao="", origem="whatsapp", _tentativa=0):
     """Conversa com o Coach para esta pessoa. Devolve o texto da resposta (com as marcas [[IMAGEM: …]])."""
     import jarvis_core as core
     slug = _slug(pessoa)
@@ -476,7 +487,9 @@ def conversar(pessoa, texto, voz=False, nome_exibicao="", origem="whatsapp"):
             resposta.append(e["texto"])
         elif e.get("tipo") == "erro":
             erros.append(e.get("texto", "erro"))
-    _anotar(slug, "dono", texto, origem)
+    ult = (historico(slug, 1) or [{}])[0]
+    if not (ult.get("p") == "dono" and ult.get("x") == texto[:8000]):  # nova tentativa não duplica a mensagem
+        _anotar(slug, "dono", texto, origem)
     try:
         est = core.Estado(f"coach-{slug}")
         core.Execucao().rodar(est, ("[POR VOZ] " if voz else "") + texto, False, ev, cwd=pasta(slug),
@@ -487,6 +500,12 @@ def conversar(pessoa, texto, voz=False, nome_exibicao="", origem="whatsapp"):
     finally:
         _ocupado.pop(slug, None)
     final = "\n\n".join(resposta).strip() or ("⚠ " + "; ".join(erros) if erros else "(sem resposta)")
+    if falha_gateway(final):
+        print(f"coach: gateway fora (tentativa {_tentativa + 1}): {final[:160]!r}", flush=True)
+        if _tentativa == 0:  # instabilidade curta: tenta de novo em 30 s
+            time.sleep(30)
+            return conversar(slug, texto, voz, nome_exibicao, origem, _tentativa=1)
+        return AVISO_GATEWAY
     limpo, imgs = separar_imagens(final, slug)
     base = os.path.realpath(pasta(slug))
     _anotar(slug, "coach", limpo, origem, [os.path.relpath(c, base) for c, _ in imgs])
@@ -498,6 +517,18 @@ def em_segundo_plano(pessoa, texto, voz, entregar, nome_exibicao="", enviar_imag
     enviar_imagem(caminho, legenda) manda as imagens de exercício que o Coach indicou."""
     def tarefa():
         final = conversar(pessoa, texto, voz, nome_exibicao, origem)
+        for espera in (300, 900):  # gateway fora: avisa e tenta de novo sozinho em 5 e 15 min
+            if final != AVISO_GATEWAY:
+                break
+            entregar([{"quem": "coach", "rotulo": "🏋️ Coach", "aviso": True,
+                       "texto": f"{AVISO_GATEWAY} Tento de novo sozinho em {espera // 60} min e te respondo aqui."}])
+            time.sleep(espera)
+            final = conversar(pessoa, texto, voz, nome_exibicao, origem)
+        if final == AVISO_GATEWAY:
+            entregar([{"quem": "coach", "rotulo": "🏋️ Coach", "aviso": True,
+                       "texto": AVISO_GATEWAY + " Não consegui em 20 min. Mande de novo mais tarde; no painel, "
+                                "🧠 Cérebro › 🌐 Gateway › Diagnóstico mostra quando ele voltar."}])
+            return
         limpo, imgs = separar_imagens(final, _slug(pessoa))
         entregar([{"quem": "coach", "rotulo": "🏋️ Coach", "texto": limpo}])
         for cam, leg in imgs:
