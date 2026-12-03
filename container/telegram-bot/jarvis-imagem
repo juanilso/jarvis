@@ -24,14 +24,15 @@ ap.add_argument("--formato", default="quadrado")
 ap.add_argument("--ref", action="append", default=[])
 ap.add_argument("--transparente", action="store_true")
 ap.add_argument("--ferramenta", default="")
-ap.add_argument("--nova", action="store_true", help="gera de novo mesmo se o mesmo pedido já foi gerado")
+ap.add_argument("--nova", action="store_true", help="(padrão) sempre gera uma imagem nova")
+ap.add_argument("--reaproveitar", action="store_true", help="mesmo pedido já gerado nos últimos 14 dias: devolve a mesma imagem")
 a = ap.parse_args()
 tok = os.environ.get("JARVIS_GATILHO_TOKEN", "")
 if not tok:
     print("erro: falta o JARVIS_GATILHO_TOKEN (./automacoes-configurar.sh)", file=sys.stderr)
     sys.exit(1)
 dados = {"acao": "imagem", "texto": " ".join(a.texto), "saida": os.path.abspath(a.saida), "formato": a.formato,
-         "refs": [os.path.abspath(r) for r in a.ref], "transparente": a.transparente, "ferramenta": a.ferramenta, "nova": a.nova,
+         "refs": [os.path.abspath(r) for r in a.ref], "transparente": a.transparente, "ferramenta": a.ferramenta, "reaproveitar": a.reaproveitar,
          "chamador": os.environ.get("JARVIS_PROJETO", "")}
 req = urllib.request.Request(os.environ.get("JARVIS_GATILHO_URL", "http://jarvisweb:8090/api/gatilho"),
                              data=json.dumps(dados).encode(),

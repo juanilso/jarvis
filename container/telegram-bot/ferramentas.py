@@ -450,7 +450,9 @@ def regra():
     linhas.append("- Layout e peças: a melhor ferramenta da lista (Canva primeiro); HTML é a ÚLTIMA opção. HTML "
                   "serve para RASCUNHO barato (discutir cores/posições antes de aprovar) e para a camada de TEXTO "
                   "VARIÁVEL por cima dos PNGs do Canva (legenda, número, nome). Peça já pronta no Canva nunca volta "
-                  "a ser HTML: ajuste é na mesma peça do Canva.")
+                  "a ser HTML: ajuste é na mesma peça do Canva. Editou no Canva? CONFIRME/SALVE a edição (o passo de "
+                  "commit/salvar da ferramenta de edição) ANTES de exportar, e confira que o PNG exportado mudou; "
+                  "exportar sem confirmar devolve a imagem antiga.")
     linhas.append(
         "- Imagem fora do Canva SEMPRE com `jarvis-imagem \"descrição em inglês, detalhada\" --saida arq.png [--formato "
         "quadrado|retrato|vertical|horizontal] [--ref img.png] [--transparente]` (segue a ordem acima, registra e avisa o "

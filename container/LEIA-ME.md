@@ -111,6 +111,15 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.93.4 — ajuste que não muda nada não é mais “entregue”
+
+- **Mesma imagem de volta:** a reutilização de imagens da 1.92 devolvia a MESMA imagem quando o agente pedia de novo
+  com o mesmo texto. Agora `jarvis-imagem` sempre gera nova; reaproveitar só com `--reaproveitar`.
+- **Entrega igual é recusada:** em ajuste, se os arquivos entregues forem byte a byte iguais aos de antes do ajuste,
+  a entrega é recusada e o agente é avisado (no Canva: confirmar/salvar a edição antes de exportar). Na 3ª vez entra,
+  com aviso “⚠ iguais aos de antes” para você ver.
+- Regra do Canva para os agentes: confirmar a edição antes de exportar e conferir que o PNG mudou.
+
 ## Jarvis 1.93.3 — trava de repetição para TODOS os agentes
 
 - O laço “Vou ler o storyboard.json:” (Bruno) é o mesmo da Juliana: o modelo anuncia que vai usar a ferramenta, não

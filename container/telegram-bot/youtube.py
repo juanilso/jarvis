@@ -848,9 +848,21 @@ def entregar(pid, eid, arquivos, nota, quem=""):
         validos.append(os.path.relpath(png, pasta))
     if arquivos and not validos:
         raise Erro("nenhum dos arquivos foi aceito: " + "; ".join(ruins))
+    igual = _igual_antes_do_ajuste(pid, eid, validos)
     with _trava:
         p = producao(pid)
         e = _etapa(p, eid)
+        if igual:
+            e["iguais"] = e.get("iguais", 0) + 1
+            if e["iguais"] <= 2:
+                _hist(e, "♻️ tentou entregar os MESMOS arquivos de antes do ajuste (recusado)")
+                _salvar_producao(p)
+                raise Erro("os arquivos entregues são IDÊNTICOS aos de antes do ajuste: a mudança pedida não foi aplicada. "
+                           "No Canva, confira que a edição foi salva/confirmada (commit) na MESMA peça antes de exportar, "
+                           "e exporte de novo; imagem nova com `jarvis-imagem … --nova`. Se não conseguir aplicar, NÃO "
+                           "entregue de novo: explique ao dono em uma frase o que travou.")
+            nota = "⚠ ATENÇÃO: os arquivos são iguais aos de antes do ajuste (o ajuste pode não ter sido aplicado).\n" + (nota or "")
+        e.pop("iguais", None)
         e.pop("desatualizada", None)
         e.update(estado="aguardando", arquivos=list(dict.fromkeys(validos)) or e["arquivos"], nota=(nota or "").strip()[:3000])
         if ruins:
@@ -919,6 +931,32 @@ def _versionar(pid, eid, motivo):
     for velha in todas[:-12]:
         shutil.rmtree(os.path.join(pasta, ".versoes", eid, velha), ignore_errors=True)
     return vid
+
+
+def _igual_antes_do_ajuste(pid, eid, validos):
+    """True se a etapa está em ajuste e TODOS os arquivos visuais entregues são byte a byte iguais aos guardados antes
+    do ajuste (o agente "entregou" sem mudar nada — comum quando a edição no Canva não foi confirmada)."""
+    import hashlib
+    try:
+        e = _etapa(producao(pid), eid)
+        if e["estado"] != "trabalhando":
+            return False
+        vs = versoes(pid, eid)
+        if not vs or not vs[0]["motivo"].startswith("antes do ajuste"):
+            return False
+        base = os.path.join(_caminho(pid), ".versoes", eid, vs[0]["id"])
+        pasta = _caminho(pid)
+        vis = [v for v in validos if re.search(r"\.(png|jpe?g|webp|gif|mp4|mov|webm)$", v, re.I)]
+        if not vis:
+            return False
+        h = lambda c: hashlib.sha256(open(c, "rb").read()).hexdigest()  # noqa: E731
+        for v in vis:
+            antigo = os.path.join(base, v)
+            if not os.path.isfile(antigo) or h(antigo) != h(os.path.join(pasta, v)):
+                return False
+        return True
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def versoes(pid, eid):
