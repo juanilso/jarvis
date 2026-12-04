@@ -24,6 +24,9 @@ MENSAGENS = {
                         "*login (usuário)* do aplicativo, por favor."
                         " || Oi {nome}, tudo bem? Seu pagamento de {valor} chegou! ✅ Me passa o seu *usuário* do app "
                         "para eu liberar?"),
+    "pag_ja_renovado": ("Seu pagamento de {valor} já foi confirmado e o acesso *{login}* já está renovado até "
+                        "*{vencimento}*{telas}. ✅ É só usar normalmente!"
+                        " || Tudo certo, {nome}! O acesso *{login}* já foi renovado: vale até *{vencimento}*{telas}. 🙌"),
     "login_nao_encontrado": "Não encontrei esse login. 🤔 Confere e me manda só o *usuário* do aplicativo, por favor.",
     "consulta_ativo": "Seu acesso *{login}* está ativo até *{vencimento}* ({falta}). ✅",
     "consulta_vencido": ("Seu acesso *{login}* venceu em *{vencimento}*. 😕 Para renovar, é só fazer o pagamento "
@@ -35,6 +38,7 @@ NOMES_MENSAGENS = {
     "pag_renovado": "Pagamento recebido e renovado pelo Jarvis",
     "pag_liberando": "Pagamento recebido, renovação manual (você renova)",
     "pag_pedir_login": "Pagamento recebido sem login: pedir o login",
+    "pag_ja_renovado": "Cliente avisa que pagou e o Jarvis já tinha renovado",
     "login_nao_encontrado": "Login informado não existe",
     "consulta_ativo": "Consulta: acesso ativo",
     "consulta_vencido": "Consulta: acesso vencido",

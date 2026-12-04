@@ -111,6 +111,21 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.1.0 — pagamentos: modo passivo, número do aviso, telas por plano e mensagens sempre diferentes
+
+- **WhatsApp → Configurar atendimento → “Ao receber o pagamento”:**
+  - 📴 *Só renovar e esperar o cliente chamar* (padrão, menos risco de bloqueio): pagamento com login → renova na
+    hora e não manda nada. Quando o cliente chama (“paguei”, “segue o comprovante”, “já renovou?”), o robô acha o
+    pagamento pelo telefone (ou pelo login que ele citar) e responde: já renovado → login, validade e telas;
+    sem login → pede o login (ou usa o que veio na mensagem) e renova; falhou → avisa você.
+  - 📤 *Renovar e mandar mensagem ao cliente* (como antes).
+- **“Mensagem sai pelo”:** número 1, número 2 ou alternando entre os dois.
+- **Telas por plano:** `valor=meses:telas` (ex.: `70=3:2` = R$ 70 renova 3 meses com 2 telas; `35=30d`). Sem `:telas`
+  mantém as telas do login.
+- **Anti-bloqueio:** toda mensagem de pagamento é reescrita por outra IA do painel mantendo login, data e valor
+  exatos (se a IA falhar, variação local de saudação/emoji/fecho); e qualquer texto que o robô já mandou nas últimas
+  24 h (mesmo modelo, mudando só login/data) é reescrito antes de sair, nos dois números.
+
 ## Jarvis 2.0.0 — fotos de exercício funcionando (endereços corrigidos)
 
 - O 404 era erro meu nos endereços: as fotos da Free Exercise DB ficam em `…/main/exercises/<exercício>/0.jpg`

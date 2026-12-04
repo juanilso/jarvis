@@ -495,6 +495,17 @@ def _marcar_id_robo(r):
 
 
 def enviar(chat, texto, proteger=True):
+    if proteger and not str(chat).endswith("@g.us"):
+        try:  # ✍️ o mesmo texto de novo (para qualquer cliente, em 24 h) é reescrito: o WhatsApp suspende número repetitivo
+            import variar
+            if variar.repetida(LINHA, texto):
+                fatos = re.findall(r"\*[^*\n]{1,60}\*", texto) + re.findall(r"\S*\d\S*", texto)
+                novo = variar.personalizar(texto, fatos)
+                if novo and novo != texto:
+                    texto = novo
+                    variar.repetida(LINHA, texto)
+        except Exception as e_v:  # noqa: BLE001
+            print("enviar: variação:", e_v, flush=True)
     if proteger:
         _como_pessoa(chat, texto)
     with _lock:
@@ -2223,6 +2234,11 @@ def _responder(chat, nome, minha):
                                                       "mensagem só, indo direto ao que ele pediu.")
         resposta, regras = None, ""
         pend = pagamentos.concluir_pendente(chat, texto) if texto and not so_midia and painel_api.configurado() else None
+        if not pend and texto and painel_api.configurado():  # 📴 modo passivo: “paguei”/comprovante → confere e responde
+            try:
+                pend = pagamentos.atender_cliente(chat, texto)
+            except Exception as e_p:  # noqa: BLE001
+                print("atendimento: conferir pagamento:", e_p, flush=True)
         if pend:
             resposta = pend
         else:

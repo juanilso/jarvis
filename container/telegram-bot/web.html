@@ -507,7 +507,11 @@ main{grid-template-columns:260px minmax(0,1fr) 290px}
     <label>Como chamar a renovação<select id="cfgMetRen"><option value="auto">Automático (POST; se o painel recusar, igual ao navegador)</option><option value="get">Igual ao navegador (tudo no endereço, GET)</option><option value="post">Formulário (POST)</option></select></label>
     <label>Identificação (User-Agent) para o painel (vazio = a do Jarvis)<input id="cfgUA" placeholder="ex.: curl/8.5.0"></label>
     <label>IP do servidor do painel (vazio = pelo DNS/Cloudflare; preencha para ir direto no servidor)<input id="cfgIP" placeholder="ex.: 203.0.113.10"></label>
-    <label>Valor pago = meses<input id="cfgPlanos" placeholder="25=1,30=1,70=3"></label>
+    <label>Valor pago = meses[:telas]<input id="cfgPlanos" placeholder="25=1,30=1,70=3:2,130=6:3"></label>
+    <div class="vazio" style="font-size:12px;margin:2px 0 8px">Ex.: <code>70=3:2</code> = R$ 70 renova 3 meses com 2 telas; <code>35=30d</code> = 30 dias (sem “:telas”, mantém as telas que o login já tem).</div>
+    <label>Ao receber o pagamento<select id="cfgAvisar"><option value="nao">📴 Só renovar e esperar o cliente chamar (recomendado: menos risco de bloqueio)</option><option value="sim">📤 Renovar e mandar mensagem ao cliente</option></select></label>
+    <label>Mensagem sai pelo<select id="cfgLinhaAviso"><option value="1">Número 1</option><option value="2">Número 2</option><option value="alternar">Alternando entre o 1 e o 2</option></select></label>
+    <div class="vazio" style="font-size:12px;margin:2px 0 8px">Nos dois modos a renovação é automática quando o pagamento traz o login. No modo “esperar”, quando o cliente mandar “paguei”/comprovante, o robô confere pelo telefone ou login e responde (já renovado → login e validade; sem login → pede o login e renova). Toda mensagem é reescrita para não repetir o mesmo texto.</div>
     <label>Horas do teste grátis<input id="cfgHoras" type="number" min="1" max="72"></label>
     <label>Testes por dia (máximo)<input id="cfgTestesDia" type="number" min="0" max="500"></label>
     <label>Minutos sem você para o robô voltar<input id="cfgMin" type="number" min="1" max="1440"></label>
@@ -1612,12 +1616,12 @@ async function waAtualizar(){
   bqMostrar(j.bloqueados||[]);
 }
 async function cfgCarregar(){const c=await api("/api/painel/config");if(!c||c.erro)return;
-  $("cfgUrl").value=c.url||"";$("cfgRenovar").value=c.acao_renovar||"";$("cfgUrlRen").value=c.url_renovar||"";$("cfgMetRen").value=c.metodo_renovar||"auto";$("cfgUA").value=c.user_agent||"";$("cfgIP").value=c.ip_servidor||"";$("cfgPlanos").value=c.planos||"";$("cfgHoras").value=c.teste_horas||4;
+  $("cfgUrl").value=c.url||"";$("cfgRenovar").value=c.acao_renovar||"";$("cfgUrlRen").value=c.url_renovar||"";$("cfgMetRen").value=c.metodo_renovar||"auto";$("cfgUA").value=c.user_agent||"";$("cfgIP").value=c.ip_servidor||"";$("cfgPlanos").value=c.planos||"";$("cfgAvisar").value=(c.avisar_cliente==="sim"?"sim":"nao");$("cfgLinhaAviso").value=c.linha_aviso||"1";$("cfgHoras").value=c.teste_horas||4;
   $("cfgTestesDia").value=c.testes_dia||20;$("cfgMin").value=c.minutos_humano||30;$("cfgToken").value="";
   $("cfgToken").placeholder=c.token_definido?`definido (…${c.token_final||"****"}); vazio = manter`:"cole o token da API";
   $("cfgMsg").textContent=c.token_definido?"":"⚠️ token ainda não definido"}
 $("cfgSalvar").onclick=async()=>{const r=await api("/api/whatsapp/acao",{acao:"painel_salvar",config:{url:$("cfgUrl").value,token:$("cfgToken").value,
-  acao_renovar:$("cfgRenovar").value,url_renovar:$("cfgUrlRen").value,metodo_renovar:$("cfgMetRen").value,user_agent:$("cfgUA").value,ip_servidor:$("cfgIP").value,planos:$("cfgPlanos").value,teste_horas:$("cfgHoras").value,testes_dia:$("cfgTestesDia").value,minutos_humano:$("cfgMin").value}});
+  acao_renovar:$("cfgRenovar").value,url_renovar:$("cfgUrlRen").value,metodo_renovar:$("cfgMetRen").value,user_agent:$("cfgUA").value,ip_servidor:$("cfgIP").value,planos:$("cfgPlanos").value,avisar_cliente:$("cfgAvisar").value,linha_aviso:$("cfgLinhaAviso").value,teste_horas:$("cfgHoras").value,testes_dia:$("cfgTestesDia").value,minutos_humano:$("cfgMin").value}});
   $("cfgMsg").textContent=r.ok?"✔ salvo":"❌ "+(r.erro||"erro ao salvar");if(r.ok)cfgCarregar()};
 $("cfgTestar").onclick=async()=>{$("cfgMsg").textContent="⏳ testando…";const r=await api("/api/whatsapp/acao",{acao:"painel_testar",login:$("cfgLoginReal").value.trim()});$("cfgMsg").textContent=r.msg||r.erro||"?"};
 $("cfgAbrir").onclick=async()=>{$("cfgEndRes").textContent="⏳ abrindo pela VPS…";const r=await api("/api/whatsapp/acao",{acao:"painel_endereco",url:$("cfgEnd").value.trim()});$("cfgEndRes").textContent=r.texto||r.erro||"?"};

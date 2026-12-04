@@ -30,7 +30,9 @@ PADRAO = {"url": os.environ.get("PAINEL_API_URL", "https://pg.tvdc.site/api.php"
           "nao_achado_404": False,  # a API responde 404 (página do nginx) quando o login não existe: descoberto no teste  # vazio = mesmo domínio + /api_renew.php
           "teste_horas": os.environ.get("PAINEL_TESTE_HORAS", "4"),
           "testes_dia": os.environ.get("PAINEL_TESTES_DIA", "20"),
-          "planos": os.environ.get("PAINEL_PLANOS", "25=1,30=1"),
+          "planos": os.environ.get("PAINEL_PLANOS", "25=1,30=1"),  # valor=meses[:telas] (ex.: 70=3:2, 35=30d:1)
+          "avisar_cliente": os.environ.get("PAINEL_AVISAR_CLIENTE", "nao"),  # sim = manda mensagem ao receber o pagamento
+          "linha_aviso": os.environ.get("PAINEL_LINHA_AVISO", "1"),  # 1 | 2 | alternar (de qual número sai o aviso)
           "minutos_humano": os.environ.get("ATENDIMENTO_MINUTOS_HUMANO", "30")}
 
 
