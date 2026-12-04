@@ -610,6 +610,18 @@ def tratar(msg):
         texto = texto.partition(" ")[2].strip()
     if texto.split()[0].split("@")[0].lower() == "/pagina":  # atalho: criar uma página (skill criar-pagina)
         texto = "/jarvis:pagina" + texto[len(texto.split()[0]):]
+    if texto.split()[0].split("@")[0].lower() == "/pagamentos":  # 💰 últimos pagamentos e o que o Jarvis fez
+        import urllib.request
+        try:
+            req = urllib.request.Request("http://jarvisweb:8090/api/gatilho",
+                                         data=json.dumps({"acao": "pagamentos_status"}).encode(),
+                                         headers={"Authorization": "Bearer " + os.environ.get("JARVIS_GATILHO_TOKEN", ""),
+                                                  "Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                enviar(chat_id, json.loads(r.read().decode()).get("texto") or "sem dados")
+        except Exception as e:  # noqa: BLE001
+            enviar(chat_id, f"Não consegui ler os pagamentos: {e}")
+        return
     if texto.split()[0].split("@")[0].lower() == "/planejar":  # atalho para o planejamento (skill planejar-projeto)
         texto = "/jarvis:planejar" + texto[len(texto.split()[0]):]
     if texto.split()[0].split("@")[0].lower() in ("/compactar", "/modelo", "/custo", "/ajuda", "/novo", "/status",

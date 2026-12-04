@@ -111,6 +111,16 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.1.1 — pagamento de quem ainda tinha dias não era renovado
+
+- Causa: uma regra antiga considerava “já renovado” quem ainda tinha 25 dias ou mais (para não renovar duas vezes
+  se você já tivesse renovado à mão). Resultado: cliente que paga ADIANTADO não era renovado (o resumo dizia
+  “já estava renovado até …”). Agora todo pagamento novo (#id que ainda não foi processado) renova; o mesmo #id
+  nunca é processado duas vezes.
+- **/pagamentos** no Telegram: últimos 10 pagamentos, o que o Jarvis fez com cada um (✅ renovado / ⏳ sem login /
+  ⚠️ falhou), o modo (passivo ou avisa) e a tabela de planos que ele está usando.
+- Modo passivo não gasta IA reescrevendo mensagem que não vai ser enviada.
+
 ## Jarvis 2.1.0 — pagamentos: modo passivo, número do aviso, telas por plano e mensagens sempre diferentes
 
 - **WhatsApp → Configurar atendimento → “Ao receber o pagamento”:**

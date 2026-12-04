@@ -3,8 +3,8 @@
 Regras fixas (nada aqui é decidido pelo modelo de IA):
 - cada pagamento (#id) é processado UMA vez;
 - "Nome informado" só é tratado como login se o painel confirmar que o login existe;
-- se o painel já mostra o acesso renovado, só confirma ao cliente; se não, renova pela API (quando disponível)
-  ou avisa você para renovar manualmente;
+- cada pagamento novo renova pela API (mesmo se o cliente ainda tem dias: quem paga adiantado ganha os dias a mais);
+  se a API falhar, tenta de novo sozinho e avisa você;
 - sem login, pergunta no WhatsApp e espera a resposta (o atendimento confere e conclui).
 - 📴 MODO PASSIVO (padrão; painel: “avisar o cliente ao receber o pagamento” = não): renova do mesmo jeito, mas NÃO
   manda mensagem; quando o cliente chamar (“paguei”, comprovante…), o atendimento confere o pagamento pelo telefone ou
@@ -71,8 +71,10 @@ def _modulo_aviso():
 
 def _texto(chave, pag=None, nome="", **v):
     """Mensagem ao cliente, sempre personalizada (fatos exatos preservados)."""
-    import variar
     base = C.msg(chave, nome=nome, **v)
+    if pag is not None and not avisar_ativo():
+        return base  # modo passivo: este texto não vai para o cliente (não gasta IA à toa)
+    import variar
     fatos = [v.get("login"), v.get("vencimento"), v.get("valor") if v.get("valor") and "R$" in str(v.get("valor")) else None]
     return variar.personalizar(base, fatos, nome)
 
@@ -125,6 +127,21 @@ def _tel(t):
     if d.startswith("55") and len(d) >= 12:
         d = d[2:]
     return (d[:2] + d[-8:]) if len(d) >= 10 else d
+
+
+def status_texto(n=10):
+    """Últimos pagamentos e o que o Jarvis fez (para /pagamentos no Telegram)."""
+    with _lock:
+        rec = sorted(_ler().get("recebidos", {}).values(), key=lambda x: x["ts"], reverse=True)[:n]
+    if not rec:
+        return "Nenhum pagamento processado ainda nesta versão."
+    icone = {"renovado": "✅", "sem_login": "⏳", "falhou": "⚠️"}
+    return "💰 Últimos pagamentos:\n" + "\n".join(
+        f"{icone.get(x['situacao'], '•')} #{x['id']} · {time.strftime('%d/%m %H:%M', time.localtime(x['ts']))} · "
+        f"R$ {x.get('valor') or '?'} · {x.get('login') or 'sem login'} · {x['situacao']}"
+        + (f" até {x['vencimento']}" if x.get("vencimento") and x["situacao"] == "renovado" else "") for x in rec) + \
+        f"\nModo: {'📤 avisa o cliente' if avisar_ativo() else '📴 passivo (espera o cliente chamar)'} · planos: " + \
+        ", ".join(f"R$ {v:g}={m:g}m" + (f":{t}t" if t else "") for v, (m, t) in sorted(planos_detalhe().items()))
 
 
 def _registrar(pag, login, situacao, vencimento=None, telas=None):
@@ -242,10 +259,6 @@ def liberar(login, pag, ja_conferido=None, chat=None, retentativa=False):
     meses, telas = planos_detalhe().get(pag.get("valor"), (None, None))
     valor = f"R$ {pag.get('valor'):.2f}".replace(".", ",") if pag.get("valor") else "o valor"
     info = ja_conferido or painel_api.consultar(login)
-    if meses and info.get("dias") is not None and info["dias"] >= meses * 30 - 5:
-        _registrar(pag, login, "renovado", info["vencimento"], info.get("telas"))
-        return (_texto("pag_confirmado", pag, nome, valor=valor, login=login, vencimento=info["vencimento"]),
-                f"já estava renovado até {info['vencimento']}", True)
     if not meses:
         _registrar(pag, login, "falhou", info.get("vencimento"), None)
         return (_texto("pag_liberando", pag, nome, valor=valor, login=login),
