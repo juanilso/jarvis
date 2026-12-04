@@ -517,6 +517,11 @@ main{grid-template-columns:260px minmax(0,1fr) 290px}
     <label>Minutos sem você para o robô voltar<input id="cfgMin" type="number" min="1" max="1440"></label>
   </div>
   <div style="display:flex;gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap"><button id="cfgSalvar" class="prim">💾 Salvar</button><input id="cfgLoginReal" placeholder="um login REAL (opcional)" style="width:170px"><button id="cfgTestar">🔌 Testar conexão</button><span class="waDica" id="cfgMsg" style="white-space:pre-wrap"></span></div>
+  <details style="margin-top:8px"><summary style="cursor:pointer" class="waDica">💰 Testar um pagamento (sem renovar e sem mandar nada)</summary>
+    <div class="waDica">Cole aqui a mensagem do FastFlow como chegou no Telegram (“PAGAMENTO FASTFLOW RECEBIDO…”). O Jarvis mostra o que faria: se reconhece, o plano (meses/telas), se o login existe no painel e se a renovação daria certo.</div>
+    <textarea id="cfgPagTxt" rows="6" style="width:100%;margin-top:4px" placeholder="PAGAMENTO FASTFLOW RECEBIDO&#10;FastFlow #123&#10;Telefone: …&#10;Nome informado: …&#10;Valor: R$ 30,00"></textarea>
+    <div style="display:flex;gap:6px;margin-top:4px"><button id="cfgPagTestar">🧪 Testar</button></div>
+    <pre id="cfgPagRes" class="waDica" style="white-space:pre-wrap;margin-top:4px"></pre></details>
   <details style="margin-top:8px"><summary style="cursor:pointer" class="waDica">🧪 Abrir um endereço pela VPS (comparar com o navegador)</summary>
     <div class="waDica">Cole o MESMO endereço que funciona no seu navegador (ex.: https://seu-dominio/api.php?action=check_validity&amp;username=LOGIN&amp;token=TOKEN). O Jarvis abre pela VPS e mostra a resposta crua (o token e senhas aparecem como ***).</div>
     <div style="display:flex;gap:6px;margin-top:4px"><input id="cfgEnd" style="flex:1" placeholder="https://…"><button id="cfgAbrir">Abrir pela VPS</button></div>
@@ -1624,6 +1629,7 @@ $("cfgSalvar").onclick=async()=>{const r=await api("/api/whatsapp/acao",{acao:"p
   acao_renovar:$("cfgRenovar").value,url_renovar:$("cfgUrlRen").value,metodo_renovar:$("cfgMetRen").value,user_agent:$("cfgUA").value,ip_servidor:$("cfgIP").value,planos:$("cfgPlanos").value,avisar_cliente:$("cfgAvisar").value,linha_aviso:$("cfgLinhaAviso").value,teste_horas:$("cfgHoras").value,testes_dia:$("cfgTestesDia").value,minutos_humano:$("cfgMin").value}});
   $("cfgMsg").textContent=r.ok?"✔ salvo":"❌ "+(r.erro||"erro ao salvar");if(r.ok)cfgCarregar()};
 $("cfgTestar").onclick=async()=>{$("cfgMsg").textContent="⏳ testando…";const r=await api("/api/whatsapp/acao",{acao:"painel_testar",login:$("cfgLoginReal").value.trim()});$("cfgMsg").textContent=r.msg||r.erro||"?"};
+$("cfgPagTestar").onclick=async()=>{$("cfgPagRes").textContent="⏳ conferindo…";const r=await api("/api/whatsapp/acao",{acao:"pagamento_simular",texto:$("cfgPagTxt").value});$("cfgPagRes").textContent=r.texto||r.erro||"?"};
 $("cfgAbrir").onclick=async()=>{$("cfgEndRes").textContent="⏳ abrindo pela VPS…";const r=await api("/api/whatsapp/acao",{acao:"painel_endereco",url:$("cfgEnd").value.trim()});$("cfgEndRes").textContent=r.texto||r.erro||"?"};
 let atPadrao={};
 async function vzCarregar(){const v=await api("/api/voz");if(!v||v.erro)return;

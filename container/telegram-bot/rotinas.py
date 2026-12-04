@@ -317,9 +317,10 @@ def executar(dados, publicar, pool, estado):
         import pagamentos
         r = pagamentos.processar(str(dados.get("texto", ""))[:4000], fonte=str(dados.get("fonte") or "gatilho"))
         return (200 if r.get("ok") or r.get("repetido") else 422), r
-    if acao == "pagamentos_status":  # /pagamentos no Telegram
+    if acao == "pagamentos_status":  # /pagamentos no Telegram (com texto = 🧪 teste sem renovar)
         import pagamentos
-        return 200, {"ok": True, "texto": pagamentos.status_texto()}
+        t = str(dados.get("texto") or "").strip()
+        return 200, {"ok": True, "texto": pagamentos.simular(t) if t else pagamentos.status_texto()}
     if acao in ("painel_consultar", "painel_teste"):  # para fluxos do n8n
         import painel_api
         try:

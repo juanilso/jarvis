@@ -1547,6 +1547,9 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"ok": True, "texto": painel_api.buscar_endereco(d.get("url"))})
                 except ValueError as e:
                     return self._json({"ok": False, "erro": str(e)}, 400)
+            if a == "pagamento_simular":  # 🧪 sem renovar e sem mandar nada
+                import pagamentos
+                return self._json({"ok": True, "texto": pagamentos.simular(str(d.get("texto") or "")[:4000])})
             if a in ("painel_salvar", "painel_testar"):
                 import painel_api
                 if a == "painel_salvar":

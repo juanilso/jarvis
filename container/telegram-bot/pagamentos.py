@@ -129,6 +129,51 @@ def _tel(t):
     return (d[:2] + d[-8:]) if len(d) >= 10 else d
 
 
+def simular(texto):
+    """🧪 Teste SEM renovar e SEM mandar nada: lê a mensagem do FastFlow e mostra o que o Jarvis faria."""
+    import painel_api
+    import atend_config as Cfg
+    linhas = ["🧪 TESTE (nada foi renovado nem enviado)"]
+    pag = ler_mensagem(texto)
+    if not pag:
+        return ("🧪 Não reconheci como mensagem de pagamento. Ela precisa ter “FASTFLOW” e “RECEBIDO”, o número "
+                "(“FastFlow #123”) e uma linha “Telefone: …” com DDD.")
+    linhas.append(f"• Pagamento #{pag['id']} · {pag['pagador'] or '-'} · +{pag['telefone']} · R$ {pag.get('valor') or '?'}")
+    with _lock:
+        ja = pag["id"] in _ler().get("processados", {})
+    if ja:
+        linhas.append("• ⚠️ Esse #id JÁ foi processado antes: o Jarvis ignora repetidos.")
+    if not Cfg.recurso("pagamentos"):
+        linhas.append("• ⚠️ A automação de pagamentos está DESLIGADA (📱 WhatsApp → recursos): ele só avisaria você.")
+    det = planos_detalhe()
+    meses, telas = det.get(pag.get("valor"), (None, None))
+    linhas.append(f"• Plano: {meses:g} mês(es)" + (f", {telas} tela(s)" if telas else ", mantém as telas do login")
+                  if meses else f"• ⚠️ R$ {pag.get('valor')} NÃO está na tabela de planos ({painel_api.config()['planos']}): "
+                                "ele não renovaria (avisaria para renovar manualmente).")
+    cand = pag["nome_informado"]
+    if not cand:
+        linhas.append("• Login: não veio na mensagem → " + ("pediria o login no WhatsApp" if avisar_ativo()
+                                                              else "esperaria o cliente chamar e pediria o login"))
+    elif not LOGIN_RE.match(cand):
+        linhas.append(f"• “{cand}” não parece um login (só letras, números e . _ @ -, 3 a 40) → trataria como sem login")
+    elif not painel_api.configurado():
+        linhas.append("• ⚠️ API do painel não configurada: não dá para conferir nem renovar.")
+    else:
+        try:
+            info = painel_api.consultar(cand)
+            linhas.append(f"• Login {cand}: ✅ existe · vence {info.get('vencimento')} · {info.get('telas') or '?'} tela(s)")
+            if meses:
+                linhas.append(f"• Faria: renovar {cand} por {round(meses * 30)} dias"
+                              + (f" com {telas} tela(s)" if telas else "") + " pela API (tudo certo para a renovação).")
+            if not str(painel_api.config().get("acao_renovar") or "").strip():
+                linhas.append("• ⚠️ “Ação de renovar” está vazia na configuração: a renovação falharia.")
+        except painel_api.ErroPainel as e:
+            linhas.append(f"• Login “{cand}”: ❌ {e}" + (" → trataria como sem login" if e.nao_encontrado else ""))
+    linhas.append("• Cliente: " + ("receberia mensagem (" + str(painel_api.config().get('linha_aviso', '1')) + ")"
+                                  if avisar_ativo() else "📴 não recebe nada agora; o robô responde quando ele chamar"))
+    return "\n".join(linhas)
+
+
 def status_texto(n=10):
     """Últimos pagamentos e o que o Jarvis fez (para /pagamentos no Telegram)."""
     with _lock:

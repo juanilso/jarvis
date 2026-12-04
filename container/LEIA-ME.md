@@ -111,6 +111,14 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.1.2 — 🧪 testar um pagamento sem renovar
+
+- WhatsApp → Configurar atendimento → “💰 Testar um pagamento”: cole a mensagem do FastFlow como chegou no Telegram;
+  o Jarvis mostra o que faria — se reconhece a mensagem, se o #id já foi processado, se a automação está ligada, o
+  plano (meses/telas) pelo valor, se o login existe no painel, se a renovação daria certo e o que o cliente receberia.
+  Nada é renovado nem enviado.
+- No Telegram: `/pagamentos` (últimos pagamentos) ou `/pagamentos` + a mensagem colada (o mesmo teste).
+
 ## Jarvis 2.1.1 — pagamento de quem ainda tinha dias não era renovado
 
 - Causa: uma regra antiga considerava “já renovado” quem ainda tinha 25 dias ou mais (para não renovar duas vezes

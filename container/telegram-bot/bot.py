@@ -614,7 +614,8 @@ def tratar(msg):
         import urllib.request
         try:
             req = urllib.request.Request("http://jarvisweb:8090/api/gatilho",
-                                         data=json.dumps({"acao": "pagamentos_status"}).encode(),
+                                         data=json.dumps({"acao": "pagamentos_status",
+                                                          "texto": texto.partition(" ")[2].strip()}).encode(),
                                          headers={"Authorization": "Bearer " + os.environ.get("JARVIS_GATILHO_TOKEN", ""),
                                                   "Content-Type": "application/json"})
             with urllib.request.urlopen(req, timeout=30) as r:
