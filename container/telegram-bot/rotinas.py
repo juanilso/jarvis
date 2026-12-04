@@ -320,6 +320,8 @@ def executar(dados, publicar, pool, estado):
     if acao == "pagamentos_status":  # /pagamentos no Telegram (com texto = 🧪 teste sem renovar)
         import pagamentos
         t = str(dados.get("texto") or "").strip()
+        if t.lower().startswith("refazer"):
+            return 200, {"ok": True, "texto": pagamentos.refazer(t[7:])}
         return 200, {"ok": True, "texto": pagamentos.simular(t) if t else pagamentos.status_texto()}
     if acao in ("painel_consultar", "painel_teste"):  # para fluxos do n8n
         import painel_api

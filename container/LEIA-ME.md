@@ -111,6 +111,14 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.1.3 — o FastFlow passou a mandar o login na linha “🔖 Login:”
+
+- Causa: o Jarvis só procurava o login em “Nome informado” (que agora traz o NOME do cliente). A mensagem nova tem a
+  linha “🔖 Login: 90045297”: agora ela é lida primeiro (e “Nome informado” continua valendo se for um login).
+- **Refazer um pagamento que não renovou:** no Telegram, `/pagamentos refazer` e cole a mensagem do FastFlow logo
+  abaixo (ou `/pagamentos refazer 172685` para os que chegarem a partir desta versão). Se o #id já tiver sido
+  RENOVADO, ele não refaz (para não renovar duas vezes).
+
 ## Jarvis 2.1.2 — 🧪 testar um pagamento sem renovar
 
 - WhatsApp → Configurar atendimento → “💰 Testar um pagamento”: cole a mensagem do FastFlow como chegou no Telegram;

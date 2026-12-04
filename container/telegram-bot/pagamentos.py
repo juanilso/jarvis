@@ -101,8 +101,9 @@ def ler_mensagem(texto):
     if not pid or len(tel) < 10:
         return None
     nome_inf = (linha(r"Nome informado") or "").strip().strip("*_ ")
+    login_l = re.sub(r"[*_`]", "", (linha(r"(?<![A-Za-zÀ-ú])Login") or "")).strip().split(" ")[0] if linha(r"(?<![A-Za-zÀ-ú])Login") else ""
     pagador = re.sub(r"\s*\(an[oô]nimo\)\s*$", "", (linha(r"Pagador") or "").strip().strip("*_ "), flags=re.I)
-    return {"id": pid.group(1), "telefone": tel, "pagador": pagador, "nome_informado": nome_inf,
+    return {"id": pid.group(1), "telefone": tel, "pagador": pagador, "nome_informado": nome_inf, "login": login_l,
             "valor": _valor(linha(r"Valor") or ""), "data": (linha(r"Data") or "").strip()}
 
 
@@ -150,7 +151,7 @@ def simular(texto):
     linhas.append(f"• Plano: {meses:g} mês(es)" + (f", {telas} tela(s)" if telas else ", mantém as telas do login")
                   if meses else f"• ⚠️ R$ {pag.get('valor')} NÃO está na tabela de planos ({painel_api.config()['planos']}): "
                                 "ele não renovaria (avisaria para renovar manualmente).")
-    cand = pag["nome_informado"]
+    cand = pag.get("login") or pag["nome_informado"]
     if not cand:
         linhas.append("• Login: não veio na mensagem → " + ("pediria o login no WhatsApp" if avisar_ativo()
                                                               else "esperaria o cliente chamar e pediria o login"))
@@ -172,6 +173,24 @@ def simular(texto):
     linhas.append("• Cliente: " + ("receberia mensagem (" + str(painel_api.config().get('linha_aviso', '1')) + ")"
                                   if avisar_ativo() else "📴 não recebe nada agora; o robô responde quando ele chamar"))
     return "\n".join(linhas)
+
+
+def refazer(arg):
+    """“/pagamentos refazer 172685” (texto guardado) ou “/pagamentos refazer <mensagem colada>”: processa DE VERDADE."""
+    arg = (arg or "").strip()
+    if not ler_mensagem(arg):
+        pid = re.sub(r"\D", "", arg)
+        with _lock:
+            arg = _ler().get("textos", {}).get(pid, "")
+        if not arg:
+            return ("Não tenho a mensagem desse pagamento guardada. Mande “/pagamentos refazer” e cole a mensagem "
+                    "do FastFlow inteira logo abaixo.")
+        with _lock:
+            rec = _ler().get("recebidos", {}).get(pid, {})
+        if rec.get("situacao") == "renovado":
+            return f"O #{pid} já foi RENOVADO (até {rec.get('vencimento')}). Não refiz para não renovar duas vezes."
+    r = processar(arg, "refazer", forcar=True)
+    return "💰 Refeito: " + (r.get("resumo") or r.get("erro") or "processado") + (f" · {r['whatsapp']}" if r.get("whatsapp") else "")
 
 
 def status_texto(n=10):
@@ -327,8 +346,9 @@ def liberar(login, pag, ja_conferido=None, chat=None, retentativa=False):
                 f"⚠️ renove manualmente: {e} (vence {info.get('vencimento')})", False)
 
 
-def processar(texto, fonte="telegram"):
-    """Processa a mensagem de pagamento. Devolve um dict com o que foi feito."""
+def processar(texto, fonte="telegram", forcar=False):
+    """Processa a mensagem de pagamento. Devolve um dict com o que foi feito. forcar=True processa mesmo se o #id
+    já passou (use só se ele NÃO foi renovado: “/pagamentos refazer …”)."""
     import atendimento
     import painel_api
     import rotinas
@@ -337,9 +357,11 @@ def processar(texto, fonte="telegram"):
         return {"ok": False, "erro": "não é uma mensagem de pagamento FastFlow reconhecida"}
     with _lock:
         d = _ler()
-        if pag["id"] in d["processados"]:
+        if pag["id"] in d["processados"] and not forcar:
             return {"ok": True, "repetido": True, "id": pag["id"]}
         d["processados"][pag["id"]] = time.time()
+        d.setdefault("textos", {})[pag["id"]] = texto[:3000]
+        d["textos"] = dict(list(d["textos"].items())[-300:])
         _salvar(d)
     if not C.recurso("pagamentos"):  # automação desligada no 📱: só avisa você
         rotinas.avisar_telegram(f"💰 FastFlow #{pag['id']} · {pag['pagador']} · +{pag['telefone']} · R$ {pag.get('valor') or '?'}"
@@ -350,13 +372,14 @@ def processar(texto, fonte="telegram"):
     chat = mod_aviso.chat_do_telefone(pag["telefone"]) if ativo else (re.sub(r"\D", "", pag["telefone"]) + "@c.us")
     nome = _primeiro_nome(pag["pagador"])
     login, info = None, None
-    cand = pag["nome_informado"]
-    if cand and LOGIN_RE.match(cand) and painel_api.configurado():
-        try:
-            info = painel_api.consultar(cand)
-            login = cand
-        except painel_api.ErroPainel:
-            login = None  # "Nome informado" era um nome, não um login
+    for cand in [c for c in (pag.get("login"), pag["nome_informado"]) if c]:  # linha “Login:” primeiro
+        if LOGIN_RE.match(cand) and painel_api.configurado():
+            try:
+                info = painel_api.consultar(cand)
+                login = cand
+                break
+            except painel_api.ErroPainel:
+                login = None  # "Nome informado" era um nome, não um login
     if login:
         msg, resumo, ok = liberar(login, pag, info, chat=chat if ativo else None)
         atendimento.lembrar_login(chat, login, pag["telefone"])
