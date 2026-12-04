@@ -111,6 +111,14 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.0.0 — fotos de exercício funcionando (endereços corrigidos)
+
+- O 404 era erro meu nos endereços: as fotos da Free Exercise DB ficam em `…/main/exercises/<exercício>/0.jpg`
+  (na raiz do repositório), e eu buscava em `…/main/dist/exercises/…`. Conferido no próprio repositório.
+- O wger mudou a API: a busca antiga (`exercise/search`) não existe mais; agora é `exerciseinfo/?name__search=…`
+  (conferido no código do wger). A legenda leva o autor da imagem e a licença CC BY-SA.
+- A garantia de fotos tenta a Free Exercise DB e, se falhar, o wger.
+
 ## Jarvis 1.99.9 — Coach manda a foto do exercício de qualquer jeito
 
 - Causa provável: a conversa do Coach começou antes de ele ganhar as imagens (1.98) e ele “lembrava” que não podia

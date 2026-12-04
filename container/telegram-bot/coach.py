@@ -243,6 +243,7 @@ def pasta(pessoa):
 
 
 BASE_URL = "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/dist/"
+BASE_IMG = "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/"  # as fotos ficam na raiz, não em dist/
 ARQ_BASE = os.path.join(DIR, "_base", "exercises.json")
 ENTRADA = os.path.join(DIR, "_entrada")  # fotos/vídeos recém-chegados (vão para a pasta da pessoa na conversa)
 MARCA_IMG = re.compile(r"\[\[IMAGEM:\s*([^|\]]+?)\s*(?:\|\s*([^\]]*?))?\s*\]\]")
@@ -301,7 +302,7 @@ def imagens(eid, destino):
     for i, rel in enumerate(e.get("images") or []):
         arq = os.path.join(destino, f"{eid}-{i}.jpg")
         if not os.path.isfile(arq) or os.path.getsize(arq) < 500:
-            conteudo = _baixar(BASE_URL + "exercises/" + rel)
+            conteudo = _baixar(BASE_IMG + rel)
             with open(arq, "wb") as f:
                 f.write(conteudo)
         out.append(arq)
@@ -526,8 +527,13 @@ def _imagens_garantidas(texto, slug):
             if r:
                 for i, cam in enumerate(imagens(r[0]["id"], os.path.join(pasta(slug), "imagens"))[:2]):
                     out.append((cam, f"{r[0]['name']} — {'início' if i == 0 else 'fim'} do movimento"))
+                continue
         except Exception as x:  # noqa: BLE001
-            print("coach: imagem garantida:", x, flush=True)
+            print("coach: imagem garantida (Free Exercise DB):", x, flush=True)
+        try:
+            out += wger_imagens(en, os.path.join(pasta(slug), "imagens"))
+        except Exception as x:  # noqa: BLE001
+            print("coach: imagem garantida (wger):", x, flush=True)
     return out
 
 
@@ -979,27 +985,32 @@ def modo_reserva(slug, texto, voz=False):
 
 def wger_imagens(termo, destino, n=2):
     """2ª fonte de imagens: wger.de (base aberta, imagens Creative Commons BY-SA; crédito na legenda).
-    Busca pelo nome em inglês; devolve [(caminho, legenda)]."""
+    Busca pelo nome em inglês (API atual: exerciseinfo?name__search=); devolve [(caminho, legenda)]."""
     import json
     import urllib.parse
-    d = json.loads(_baixar("https://wger.de/api/v2/exercise/search/?" + urllib.parse.urlencode(
-        {"term": termo, "language": "english,en"}), 30))
+    d = json.loads(_baixar("https://wger.de/api/v2/exerciseinfo/?" + urllib.parse.urlencode(
+        {"name__search": termo, "language__code": "en", "limit": 8}), 40))
     out = []
     os.makedirs(destino, exist_ok=True)
-    for sug in d.get("suggestions", []):
-        dado = sug.get("data") or {}
-        img = dado.get("image")
-        if not img:
+    for ex in d.get("results", []):
+        imgs = sorted(ex.get("images") or [], key=lambda i: not i.get("is_main"))
+        if not imgs:
             continue
-        url = img if img.startswith("http") else "https://wger.de" + img
-        ext = os.path.splitext(urllib.parse.urlparse(url).path)[1] or ".png"
-        arq = os.path.join(destino, f"wger-{dado.get('base_id') or dado.get('id')}{ext}")
-        if not os.path.isfile(arq):
-            conteudo = _baixar(url, 40)
-            with open(arq, "wb") as f:
-                f.write(conteudo)
-        out.append((arq, f"{dado.get('name') or sug.get('value')} — imagem: wger.de (CC BY-SA)"))
-        if len(out) >= n:
+        nome = next((t.get("name") for t in ex.get("translations") or [] if t.get("language") == 2), None) or termo
+        for im in imgs[:n]:
+            url = im.get("image") or ""
+            if not url:
+                continue
+            url = url if url.startswith("http") else "https://wger.de" + url
+            ext = os.path.splitext(urllib.parse.urlparse(url).path)[1] or ".png"
+            arq = os.path.join(destino, f"wger-{ex.get('id')}-{im.get('id')}{ext}")
+            if not os.path.isfile(arq):
+                conteudo = _baixar(url, 40)
+                with open(arq, "wb") as f:
+                    f.write(conteudo)
+            autor = im.get("license_author") or "wger.de"
+            out.append((arq, f"{nome} — imagem: {autor} / wger.de (CC BY-SA)"))
+        if out:
             break
     return out
 
