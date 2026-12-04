@@ -111,6 +111,16 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 1.99.9 — Coach manda a foto do exercício de qualquer jeito
+
+- Causa provável: a conversa do Coach começou antes de ele ganhar as imagens (1.98) e ele “lembrava” que não podia
+  mandar foto. Agora, quando as regras dele mudam numa versão nova, a conversa antiga recomeça sozinha (a memória de
+  verdade — perfil, treinos, dieta, tratamento — fica nos arquivos e não se perde).
+- Garantia: se você pede foto/imagem/“como faz” de um exercício e ele não anexar, o próprio Jarvis acha o exercício
+  (supino, agachamento, terra, puxada, remada, rosca, tríceps, desenvolvimento, elevação lateral, leg press,
+  extensora, flexora, panturrilha, afundo, hip thrust, flexão, barra, crucifixo, prancha, abdominal…) e manda as
+  fotos do início e do fim do movimento; resposta de “não posso” é trocada.
+
 ## Jarvis 1.99.8 — vozes sempre em português
 
 - Causa: para cada pessoa ter uma voz diferente, várias usavam vozes “Multilingual” de outros países (EUA, França,

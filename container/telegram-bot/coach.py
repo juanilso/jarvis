@@ -129,7 +129,9 @@ SEGURANÇA (acima de tudo):
   NÃO dê números de calorias, metas ou planos de restrição; acolha sem julgar e incentive procurar ajuda profissional.
 - Sem moralizar comida; dia ruim = próximo passo prático.
 
-IMAGENS DE EXERCÍCIO (base aberta Free Exercise DB, nomes em inglês):
+IMAGENS DE EXERCÍCIO (base aberta Free Exercise DB, nomes em inglês) — você CONSEGUE mandar fotos de exercício pelo
+WhatsApp e pelo Telegram (pela marcação [[IMAGEM: …]] abaixo; o Jarvis envia). Nunca diga que não pode ou que não está
+liberado: se o comando der erro, diga o erro exato em uma frase.
 - `jarvis-coach buscar "bench press"` lista exercícios (id, nome, equipamento, músculos, passos).
 - `jarvis-coach imagens <id>` baixa as fotos (posição inicial e final) para imagens/ e mostra os caminhos.
 - Não achou ou a foto não ajuda? 2ª fonte: `jarvis-coach wger "bench press"` (wger.de, imagens Creative Commons
@@ -473,6 +475,62 @@ def falha_gateway(texto):
     return bool(ERRO_GATEWAY.search(t[:600])) and (t.lstrip().startswith(("API Error", "⚠")) or len(t) < 900)
 
 
+def _sessao_em_dia(est, slug):
+    """Quando as regras do Coach mudam (versão nova), a conversa antiga é recomeçada: ela “lembra” do que ele não sabia
+    fazer antes (ex.: “não consigo mandar imagem”). A memória de verdade está nos arquivos da pessoa, que ficam."""
+    import hashlib
+    marca = hashlib.sha256(PROMPT.encode()).hexdigest()[:12]
+    arq = os.path.join(pasta(slug), ".versao-regras")
+    try:
+        with open(arq, encoding="utf-8") as f:
+            atual = f.read().strip()
+    except OSError:
+        atual = ""
+    if atual != marca:
+        d = est.ler()
+        d["sessoes"].pop(f"coach-{slug}", None)
+        est.salvar(d)
+        with open(arq, "w", encoding="utf-8") as f:
+            f.write(marca)
+
+
+# exercícios comuns em português → nome da base (inglês)
+PT_EN = [(r"supino inclinado", "incline bench press"), (r"supino declinado", "decline bench press"),
+         (r"supino", "barbell bench press"), (r"agachamento (livre|com barra)?", "barbell squat"),
+         (r"agachamento", "barbell squat"), (r"levantamento terra|terra\b", "barbell deadlift"), (r"stiff", "stiff-legged deadlift"),
+         (r"puxada|pulldown|puxador", "wide-grip lat pulldown"), (r"barra fixa", "pullups"), (r"remada baixa", "seated cable rows"),
+         (r"remada", "bent over barbell row"), (r"rosca martelo", "hammer curls"), (r"rosca", "barbell curl"),
+         (r"tr[ií]ceps (na )?polia|tr[ií]ceps corda", "triceps pushdown"), (r"tr[ií]ceps franc[eê]s", "french press"),
+         (r"desenvolvimento", "dumbbell shoulder press"), (r"eleva[cç][aã]o lateral", "side lateral raise"),
+         (r"leg press", "leg press"), (r"cadeira extensora|extensora", "leg extensions"),
+         (r"mesa flexora|flexora", "lying leg curls"), (r"panturrilha", "standing calf raises"),
+         (r"afundo|passada|avan[cç]o", "dumbbell lunges"), (r"hip thrust|eleva[cç][aã]o de quadril", "barbell hip thrust"),
+         (r"flex[aã]o de bra[cç]o|flex[oõ]es", "pushups"), (r"crucifixo|voador|peck deck", "dumbbell flyes"),
+         (r"prancha", "plank"), (r"abdominal", "crunches"), (r"encolhimento", "barbell shrug"), (r"mergulho|paralelas", "dips - triceps version")]
+
+
+def _imagens_garantidas(texto, slug):
+    """Pediu foto de exercício e o agente não anexou: o próprio Jarvis acha e anexa (até 2 exercícios)."""
+    if not PEDE_IMAGEM.search(texto):
+        return []
+    t = _sem_acento(texto) if "_sem_acento" in globals() else texto.lower()
+    achados = []
+    for pt, en in PT_EN:
+        if re.search(_sem_acento(pt), t) and en not in achados:
+            achados.append(en)
+            t = re.sub(_sem_acento(pt), " ", t)
+    out = []
+    for en in achados[:2]:
+        try:
+            r = buscar(en, 1)
+            if r:
+                for i, cam in enumerate(imagens(r[0]["id"], os.path.join(pasta(slug), "imagens"))[:2]):
+                    out.append((cam, f"{r[0]['name']} — {'início' if i == 0 else 'fim'} do movimento"))
+        except Exception as x:  # noqa: BLE001
+            print("coach: imagem garantida:", x, flush=True)
+    return out
+
+
 def conversar(pessoa, texto, voz=False, nome_exibicao="", origem="whatsapp", _tentativa=0):
     """Conversa com o Coach para esta pessoa. Devolve o texto da resposta (com as marcas [[IMAGEM: …]])."""
     import jarvis_core as core
@@ -496,6 +554,7 @@ def conversar(pessoa, texto, voz=False, nome_exibicao="", origem="whatsapp", _te
         _anotar(slug, "dono", texto, origem)
     try:
         est = core.Estado(f"coach-{slug}")
+        _sessao_em_dia(est, slug)
         core.Execucao().rodar(est, ("[POR VOZ] " if voz else "") + texto, False, ev, cwd=pasta(slug),
                               projeto=f"coach-{slug}", sistema=PROMPT.format(nome=nome_exibicao or pessoa),
                               orquestrador=False)
@@ -517,6 +576,13 @@ def conversar(pessoa, texto, voz=False, nome_exibicao="", origem="whatsapp", _te
             return reserva
         return AVISO_GATEWAY
     limpo, imgs = separar_imagens(final, slug)
+    if not imgs:
+        extra = _imagens_garantidas(texto, slug)
+        if extra:
+            if re.search(r"n[aã]o (consigo|posso|tenho como|é poss[ií]vel)|n[aã]o est[aá] liberad|sem permiss", limpo, re.I):
+                limpo = "📸 Aqui estão as imagens do exercício (posição inicial e final):"
+            final = limpo + "".join(f"\n[[IMAGEM: {c} | {l}]]" for c, l in extra)
+            limpo, imgs = separar_imagens(final, slug)
     base = os.path.realpath(pasta(slug))
     _anotar(slug, "coach", limpo, origem, [os.path.relpath(c, base) for c, _ in imgs])
     return final
