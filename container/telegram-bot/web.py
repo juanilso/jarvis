@@ -1344,6 +1344,8 @@ class Handler(BaseHTTPRequestHandler):
             at_l = linhas.modulos(q.get("linha", ["1"])[0])[0]
             if q.get("chat"):
                 return self._json(at_l.caixa_conversa(q["chat"][0]))
+            if q.get("casos"):
+                return self._json({"casos": at_l.casos()})
             return self._json({"conversas": at_l.caixa_lista(), "linhas": [{"n": n, "nome": linhas.nome(n)} for n in linhas.lista()],
                                "ligado": at_l.resumo().get("ligado", True)})
         if url.path == "/conversas":
@@ -1464,6 +1466,12 @@ class Handler(BaseHTTPRequestHandler):
             except json.JSONDecodeError:
                 return self._json({"erro": "JSON inválido"}, 400)
             a = d.get("acao")
+            if a in ("caso_resolver", "caso_reabrir"):  # 📋 status dos atendimentos
+                linhas.modulos(d.get("linha") or 1)[0].caso_marcar(str(d.get("id") or ""), "resolvido" if a == "caso_resolver" else "aberto")
+                return self._json({"ok": True})
+            if a == "pagamento_login":  # completar um pagamento sem login pelo painel (renova e avisa o cliente)
+                import pagamentos
+                return self._json({"ok": True, "texto": pagamentos.completar_login(str(d.get("id") or ""), str(d.get("login") or "").strip())})
             if a in ("caixa_enviar", "caixa_assumir", "caixa_devolver"):  # 💬 Conversas do painel
                 at_l = linhas.modulos(d.get("linha") or 1)[0]
                 chat = str(d.get("chat") or "")

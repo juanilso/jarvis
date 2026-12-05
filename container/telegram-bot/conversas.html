@@ -8,6 +8,10 @@ header{display:flex;gap:10px;align-items:center;padding:10px 14px;border-bottom:
 header a{color:var(--m);text-decoration:none}h1{font-size:16px;margin:0}
 .abas button{background:var(--p2);color:var(--t);border:1px solid var(--ln);border-radius:16px;padding:4px 12px;cursor:pointer}.abas button.on{background:var(--c);color:#04201c;border-color:var(--c)}
 main{flex:1;display:flex;min-height:0}
+.caso{display:grid;grid-template-columns:170px 1fr 150px auto;gap:10px;align-items:center;padding:9px 10px;border:1px solid var(--ln);border-radius:10px;margin-bottom:6px;background:var(--p)}
+.caso .st{font-size:12.5px}.caso .mt{color:var(--m);font-size:12px}.caso .ac{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.caso .ac button{padding:5px 8px;font-size:12.5px}
+@media(max-width:760px){.caso{grid-template-columns:1fr}.caso .ac{justify-content:flex-start}}
 #lista{width:340px;border-right:1px solid var(--ln);display:flex;flex-direction:column;min-height:0}
 #busca{margin:8px;padding:8px;border-radius:8px;border:1px solid var(--ln);background:var(--p);color:var(--t)}
 #itens{overflow:auto;flex:1}
@@ -30,7 +34,14 @@ main{flex:1;display:flex;min-height:0}
 #voltar{display:none}
 @media(max-width:760px){#lista{width:100%}#chat{display:none}body.aberto #lista{display:none}body.aberto #chat{display:flex}#voltar{display:inline-block}}
 </style></head><body>
-<header><a href="/">← Painel</a><h1>💬 Conversas do WhatsApp</h1><div class="abas" id="abas"></div><span id="lig" style="font-size:12.5px;color:var(--m)"></span></header>
+<header><a href="/">← Painel</a><h1>💬 Conversas do WhatsApp</h1><div class="abas" id="vista"><button class="on" data-v="conversas">💬 Conversas</button> <button data-v="status">📋 Status dos atendimentos</button></div><div class="abas" id="abas"></div><span id="lig" style="font-size:12.5px;color:var(--m)"></span></header>
+<section id="status" style="display:none;flex:1;overflow:auto;padding:12px 14px">
+ <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px" class="abas" id="filtros">
+  <button class="on" data-f="aberto">🔴 Em aberto</button><button data-f="andamento">💬 Com você</button><button data-f="resolvido">✅ Resolvidos</button><button data-f="">Todos</button>
+  <input id="sBusca" placeholder="🔎 telefone, nome, login, assunto" style="padding:6px 8px;border-radius:8px;border:1px solid var(--ln);background:var(--p);color:var(--t);min-width:220px">
+  <span id="sCont" style="color:var(--m);font-size:12.5px"></span></div>
+ <div id="sLista"></div>
+</section>
 <main>
  <section id="lista"><input id="busca" placeholder="🔎 buscar por nome, número ou texto"><div id="itens"><div class="vazio">carregando…</div></div></section>
  <section id="chat">
@@ -67,5 +78,27 @@ $("bEnv").onclick=async()=>{const t=$("txt").value.trim();if(!t||!sel)return;$("
 $("txt").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&innerWidth>760){e.preventDefault();$("bEnv").click()}};
 $("bAssumir").onclick=async()=>{if(!sel)return;const r=await post("caixa_assumir",{chat:sel});if(!r.ok)alert("⚠ "+r.erro);nMsgs=-1;carregarChat();carregarLista()};
 $("bDevolver").onclick=async()=>{if(!sel)return;const r=await post("caixa_devolver",{chat:sel});if(!r.ok)alert("⚠ "+r.erro);nMsgs=-1;carregarChat();carregarLista()};
-carregarLista();setInterval(()=>{carregarLista();carregarChat()},4000);
+let vista="conversas",filtro="aberto",casos=[];
+$("vista").querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>mudarVista(b.dataset.v));
+function mudarVista(v){vista=v;$("vista").querySelectorAll("[data-v]").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
+  document.querySelector("main").style.display=v==="conversas"?"flex":"none";$("status").style.display=v==="status"?"block":"none";if(v==="status")carregarCasos()}
+$("filtros").querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{filtro=b.dataset.f;$("filtros").querySelectorAll("[data-f]").forEach(x=>x.classList.toggle("on",x===b));desenharCasos()});
+$("sBusca").oninput=desenharCasos;
+async function carregarCasos(){try{casos=(await (await fetch("/api/whatsapp/caixa?casos=1&linha="+linha)).json()).casos||[]}catch(e){return}desenharCasos()}
+function desenharCasos(){const f=$("sBusca").value.trim().toLowerCase();
+  const n={aberto:0,andamento:0,resolvido:0};casos.forEach(c=>n[c.status]++);
+  $("filtros").querySelectorAll("[data-f]").forEach(b=>{const k=b.dataset.f;if(k)b.textContent=b.textContent.replace(/ \(\d+\)$/,"")+` (${n[k]})`});
+  const ls=casos.filter(c=>(!filtro||c.status===filtro)&&(!f||[c.numero,c.nome,c.login,c.assunto,c.rotulo].join(" ").toLowerCase().includes(f)));
+  $("sCont").textContent=`${ls.length} caso(s) · últimos 7 dias`;
+  $("sLista").innerHTML=ls.length?ls.map(c=>`<div class="caso"><div><b>${esc(c.nome||"—")}</b><div class="mt">+${esc(c.numero)}</div></div>
+   <div><div class="st">${esc(c.rotulo)}</div><div class="mt">${[c.login?"login <b>"+esc(c.login)+"</b>":"",esc(c.assunto||""),c.motivo?"motivo: "+esc(c.motivo):"",c.pagamento&&c.pagamento.vencimento&&c.pagamento.situacao==="renovado"?"vence "+esc(c.pagamento.vencimento):""].filter(Boolean).join(" · ")}</div></div>
+   <div class="mt">${c.t?hora(c.t):""}</div>
+   <div class="ac">${c.chat?`<button class="btn" data-abrir="${esc(c.chat)}">💬 Abrir</button>`:""}${c.pagamento&&c.pagamento.situacao!=="renovado"?`<button class="btn" data-login="${esc(c.pagamento.id)}">🔑 Informar login</button>`:""}${c.status==="resolvido"?`<button class="btn" data-reabrir="${esc(c.id)}">↩ Reabrir</button>`:`<button class="btn" data-ok="${esc(c.id)}">✅ Resolvido</button>`}</div></div>`).join(""):'<div class="vazio">Nada aqui. 🎉</div>';
+  $("sLista").querySelectorAll("[data-abrir]").forEach(b=>b.onclick=()=>{mudarVista("conversas");abrir(b.dataset.abrir)});
+  $("sLista").querySelectorAll("[data-ok]").forEach(b=>b.onclick=async()=>{await post("caso_resolver",{id:b.dataset.ok});carregarCasos()});
+  $("sLista").querySelectorAll("[data-reabrir]").forEach(b=>b.onclick=async()=>{await post("caso_reabrir",{id:b.dataset.reabrir});carregarCasos()});
+  $("sLista").querySelectorAll("[data-login]").forEach(b=>b.onclick=async()=>{const l=(prompt("Login do cliente para este pagamento (renova e avisa o cliente):")||"").trim();if(!l)return;
+    const r=await post("pagamento_login",{id:b.dataset.login,login:l});alert(r.texto||r.erro||"?");carregarCasos()})}
+if(location.hash==="#status")mudarVista("status");
+carregarLista();setInterval(()=>{carregarLista();carregarChat();if(vista==="status")carregarCasos()},4000);
 </script></body></html>

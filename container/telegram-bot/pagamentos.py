@@ -193,6 +193,11 @@ def refazer(arg):
     return "💰 Refeito: " + (r.get("resumo") or r.get("erro") or "processado") + (f" · {r['whatsapp']}" if r.get("whatsapp") else "")
 
 
+def recebidos(dias=7):
+    with _lock:
+        return [dict(x) for x in _ler().get("recebidos", {}).values() if time.time() - x["ts"] < dias * 86400]
+
+
 def pendentes_texto():
     with _lock:
         rec = [x for x in _ler().get("recebidos", {}).values()

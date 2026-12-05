@@ -251,6 +251,88 @@ def caixa_conversa(chat, n=300):
             "com_voce": int(ate - time.time()) if ate > time.time() else 0}
 
 
+def casos(dias=7):
+    """📋 Status dos atendimentos: um caso por cliente (conversa) + pagamentos sem conversa, com o que falta."""
+    import pagamentos
+    e = _ler_estado()
+    agora = time.time()
+    corte = agora - dias * 86400
+    try:
+        idx = json.load(open(os.path.join(CAIXA, "indice.json"), encoding="utf-8"))
+    except (OSError, ValueError):
+        idx = {}
+    pags = pagamentos.recebidos(dias) if LINHA == 1 else []
+    pag_por_tel = {}
+    for pg in sorted(pags, key=lambda x: x["ts"]):
+        pag_por_tel[pg["tel"]] = pg
+    marcados = e.get("casos", {})
+    chats = set(c for c, v in idx.items() if v.get("t", 0) > corte) | set(e.get("esperando", {})) | \
+        {c for c, ate in e.get("humano", {}).items() if ate > agora}
+    out, tels_vistos = [], set()
+    for chat in chats:
+        if chat.endswith("@g.us"):
+            continue
+        it = idx.get(chat, {})
+        numero = _numero(e, chat)
+        tel = pagamentos._tel(numero)
+        tels_vistos.add(tel)
+        ficha = e.get("fichas", {}).get(chat, {}).get("f", {})
+        pg = pag_por_tel.get(tel) or next((x for x in pags if x.get("chat") == chat), None)
+        login = e.get("logins", {}).get(chat) or ficha.get("login") or (pg or {}).get("login") or ""
+        ult_cli = max([x["t"] for x in _historico(chat) if x["p"] == "cliente"] + [0])
+        ult = max(it.get("t", 0), e.get("esperando", {}).get(chat, 0))
+        marca = marcados.get(chat, {})
+        humano = e.get("humano", {}).get(chat, 0) > agora
+        if marca.get("status") == "resolvido" and marca.get("t", 0) >= ult_cli:
+            st, rot = "resolvido", "✅ resolvido por você"
+        elif chat in e.get("esperando", {}) and not humano:
+            st, rot = "aberto", "🙋 precisa de você"
+        elif humano:
+            st, rot = "andamento", "💬 com você"
+        elif pg and pg["situacao"] in ("sem_login", "falhou"):
+            st, rot = "aberto", "💰 pagou, falta o login" if pg["situacao"] == "sem_login" else "⚠️ renovação falhou"
+        elif marca.get("status") == "aberto":
+            st, rot = "aberto", "📌 marcado em aberto"
+        else:
+            st, rot = "resolvido", "🤖 resolvido pelo robô" + (" (renovado)" if pg and pg["situacao"] == "renovado" else "")
+        assunto = ficha.get("resumo") or ficha.get("caso") or ""
+        if pg and not assunto:
+            assunto = f"pagamento R$ {pg.get('valor')}"
+        out.append({"id": chat, "chat": chat, "numero": numero, "nome": e.get("nomes", {}).get(chat, "") or (pg or {}).get("pagador") or "",
+                    "login": login, "assunto": assunto[:160], "status": st, "rotulo": rot,
+                    "motivo": (e.get("motivos", {}).get(chat) or {}).get("x", "") if st == "aberto" else "",
+                    "t": ult or (pg or {}).get("ts", 0), "pagamento": pg and {"id": pg["id"], "situacao": pg["situacao"],
+                                                                         "valor": pg.get("valor"), "vencimento": pg.get("vencimento")}})
+    for pg in pags:  # pagou e ainda não chamou no WhatsApp
+        if pg["tel"] in tels_vistos or pg.get("chat"):
+            continue
+        aberto = pg["situacao"] in ("sem_login", "falhou")
+        marca = marcados.get(f"pag:{pg['id']}", {})
+        if marca.get("status") == "resolvido":
+            aberto = False
+        out.append({"id": f"pag:{pg['id']}", "chat": "", "numero": pg.get("telefone") or "", "nome": pg.get("pagador") or "",
+                    "login": pg.get("login") or "", "assunto": f"pagamento R$ {pg.get('valor')} (#{pg['id']})",
+                    "status": "aberto" if aberto else "resolvido",
+                    "rotulo": ("💰 pagou sem login, ainda não chamou" if pg["situacao"] == "sem_login" else "⚠️ renovação falhou")
+                    if aberto else ("✅ resolvido por você" if marca else "🤖 renovado automaticamente"),
+                    "motivo": "", "t": pg["ts"], "pagamento": {"id": pg["id"], "situacao": pg["situacao"], "valor": pg.get("valor"),
+                                                               "vencimento": pg.get("vencimento")}})
+    ordem = {"aberto": 0, "andamento": 1, "resolvido": 2}
+    return sorted(out, key=lambda x: (ordem[x["status"]], -x["t"]))
+
+
+def caso_marcar(caso_id, status):
+    with _lock:
+        e = _ler_estado()
+        if status == "limpar":
+            e.get("casos", {}).pop(caso_id, None)
+        else:
+            e.setdefault("casos", {})[caso_id] = {"status": status, "t": time.time()}
+        if status == "resolvido" and not caso_id.startswith("pag:"):
+            e.get("esperando", {}).pop(caso_id, None)
+        _salvar_estado(e)
+
+
 def caixa_enviar(chat, texto):
     """Você responde pelo painel: sai na hora pelo WhatsApp e o robô fica calado nessa conversa (como no celular)."""
     texto = str(texto or "").strip()
@@ -1565,6 +1647,7 @@ def _chamar_dono(e, chat, nome, motivo):
     """Avisa você no Telegram (no máximo 1 vez a cada 2 h por conversa). O robô CONTINUA atendendo até você responder."""
     agora = time.time()
     e.setdefault("esperando", {})[chat] = agora
+    e.setdefault("motivos", {})[chat] = {"t": agora, "x": str(motivo).split("\n")[0][:200]}
     if agora - e.setdefault("avisados", {}).get(chat, 0) < 7200:
         return False
     e["avisados"][chat] = agora

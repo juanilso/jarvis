@@ -111,6 +111,16 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.4.0 — 📋 Status dos atendimentos (em aberto / com você / resolvidos)
+
+- Painel → 📱 WhatsApp → “📋 Status dos atendimentos” (ou a aba no 💬 Conversas): UM caso por cliente dos últimos
+  7 dias, com telefone, nome, login, assunto (o resumo que o robô anota) e a situação:
+  🔴 em aberto (🙋 precisa de você — com o motivo; 💰 pagou, falta o login; ⚠️ renovação falhou; 💰 pagou sem login e
+  ainda não chamou), 💬 com você (você assumiu/respondeu), ✅ resolvidos (🤖 pelo robô, renovado automaticamente ou
+  marcado por você).
+- Botões: 💬 Abrir (vai direto na conversa), 🔑 Informar login (pagamento sem login: renova e avisa o cliente),
+  ✅ Resolvido / ↩ Reabrir. Se o cliente escrever de novo depois de “resolvido”, o caso reabre sozinho.
+
 ## Jarvis 2.3.0 — pagamento sem login: o cliente manda o login e o robô renova
 
 - Cliente manda o login no WhatsApp (mesmo sem dizer “paguei”, e mesmo quando o WhatsApp esconde o número com um
