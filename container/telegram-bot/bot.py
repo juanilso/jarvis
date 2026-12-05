@@ -127,7 +127,10 @@ def para_coach(chat_id, pedido, voz):
     enviar(chat_id, "🏋️ Coach:\n\n" + final.replace("\n---", "\n\n📋", 1))
     for cam, leg in imgs:
         try:
-            tg_upload("sendPhoto", "photo", cam, chat_id=chat_id, caption=leg[:1000])
+            if cam.lower().endswith(".mp4"):
+                tg_upload("sendVideo", "video", cam, chat_id=chat_id, caption=leg[:1000])
+            else:
+                tg_upload("sendPhoto", "photo", cam, chat_id=chat_id, caption=leg[:1000])
         except Exception as e:  # noqa: BLE001
             print("coach: foto não enviada:", e, flush=True)
 

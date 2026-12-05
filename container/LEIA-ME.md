@@ -111,6 +111,23 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.6.0 — 🏋️ Coach com material visual e avaliação corporal por foto
+
+- **Canva no Coach:** ele recebe as mesmas contas do Canva do Estúdio (com a dica de procurar as ferramentas
+  “adiadas”) e, se disser que o Canva não está disponível, a resposta vem com o diagnóstico real da conexão.
+- **Material visual** (vai como imagem/vídeo no WhatsApp, Telegram e na 🏢 Empresa), guardado em material/:
+  - `jarvis-coach tabela`: quadro para marcar (cardápio da semana, checklist de treino) ou cardápio em imagem;
+  - `jarvis-coach montar`: exercício em **3 momentos** (início e fim da base de fotos + meio gerado com IA), com rótulos;
+  - `jarvis-coach slides`: vídeo grátis com as imagens em sequência; `jarvis-coach video`: vídeo com IA (cobrado).
+  - Marca nova na resposta: `[[VÍDEO: caminho.mp4 | legenda]]`.
+- **📸 Avaliação corporal:** fotos de frente, costas e lado + medidas de fita →
+  % de gordura (método da Marinha dos EUA, `jarvis-coach composicao`) e faixa visual com margem;
+  relação cintura/altura para gordura abdominal/visceral; observação de postura com corretivos; pontos a
+  priorizar no programa; comparação com a avaliação anterior (`coach-data/avaliacoes.md`).
+  Fotos ficam em avaliacoes/AAAA-MM-DD/, nunca vão para outras IAs, Canva ou outra pessoa; no painel, só as do dono.
+  Menores: sem % de gordura; sinais de transtorno alimentar: sem números.
+- Mensagens seguidas (ex.: as 3 fotos) esperam a anterior terminar em vez de serem descartadas.
+
 ## Jarvis 2.5.0 — cadastrar e editar servidores pelo painel
 
 - 🧠 Cérebro → 🛠 Servidores: cada servidor agora tem **✏️ editar** e **🔌 testar**, e há o botão **➕ Cadastrar servidor**.

@@ -719,10 +719,20 @@ def enviar(chat, texto, proteger=True):
 
 
 def enviar_imagem(chat, caminho, legenda=""):
-    """Manda uma imagem (prévia do Estúdio, por exemplo). Imagens grandes são reduzidas antes."""
+    """Manda uma imagem (prévia do Estúdio, por exemplo). Imagens grandes são reduzidas antes. .mp4 vai como vídeo."""
     import base64
     import io
     from PIL import Image
+    if caminho.lower().endswith(".mp4"):
+        with open(caminho, "rb") as f:
+            dados_v = f.read()
+        if len(dados_v) > 15 * 1024 * 1024:
+            raise ValueError("vídeo maior que 15 MB: o WhatsApp não aceita")
+        r = waha("/api/sendVideo", {"session": SESSAO, "chatId": chat, "caption": legenda[:1000], "convert": False,
+                                    "file": {"mimetype": "video/mp4", "filename": os.path.basename(caminho),
+                                             "data": base64.b64encode(dados_v).decode()}}, tempo=180)
+        _marcar_id_robo(r)
+        return r
     im = Image.open(caminho).convert("RGB")
     im.thumbnail((1600, 1600))
     b = io.BytesIO()

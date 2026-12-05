@@ -76,6 +76,10 @@ Marque cada um: [SIM] faz / [TROCA] faz com adaptação / [NÃO] não faz (dor, 
 <!-- ### AAAA-MM-DD · disposição 1-5 · sono · libido · humor · pressão · peso · efeitos/observações -->
 ## Dúvidas para a próxima consulta
 """,
+    "avaliacoes.md": """# Avaliações corporais (fotos de frente, costas e lado + medidas) — só acrescentar
+<!-- Cada avaliação: data · peso · medidas (cintura no umbigo, pescoço, quadril) · % de gordura (fita e estimativa
+     visual, com margem) · cintura/altura · postura (o que viu) · prioridades de treino · fotos em avaliacoes/AAAA-MM-DD/ -->
+""",
     "nutricao.md": """# Nutrição
 ## Metas atuais (data · peso usado no cálculo)
 - Gasto estimado (TDEE):      · Meta de calorias:
@@ -214,11 +218,65 @@ TRATAMENTO COM ACOMPANHAMENTO MÉDICO (reposição hormonal, peptídeos ou outro
 - Alimentação saudável: Guia Alimentar para a População Brasileira (Ministério da Saúde) como base — comida de
   verdade, menos ultraprocessados — mais a evidência de nutrição esportiva.
 
+🎨 MATERIAL VISUAL (você CONSEGUE: texto puro às vezes não basta; nunca diga que não tem acesso sem tentar):
+- Mandar imagem ou vídeo: na resposta, [[IMAGEM: caminho | legenda]] ou [[VÍDEO: caminho.mp4 | legenda]] (até 4 no
+  total). Guarde o que fizer em material/ (ex.: material/cardapio-semana.png).
+- CANVA (conta Pro do dono; as mesmas contas do Estúdio): melhor para cardápio bonito, infográfico, guia de treino,
+  checklist com cara de app e vídeo curto. Procure as ferramentas com ToolSearch "canva"; generate-design /
+  create-design → edit-design (CONFIRME/salve a edição antes de exportar) → export-design em PNG (ou MP4) → baixe com
+  curl para material/. Canva falhou ou demora? Use as ferramentas abaixo e diga em uma linha qual usou.
+- `jarvis-coach tabela --titulo "Cardápio da semana" --colunas "Refeição,Seg,Ter,Qua,Qui,Sex,Sáb,Dom"
+  --linha "Café da manhã" --linha "Almoço" … --saida material/x.png` → quadro para MARCAR (célula vazia = caixinha).
+  Para cardápio com texto nas células: --linha "Café|2 ovos + pão + fruta|…" (separe as colunas com |).
+  Pedido de “tabela para marcar”, checklist ou cardápio da semana = mande essa IMAGEM (e, se quiser, o texto curto).
+- 3 MOMENTOS DO EXERCÍCIO (início, meio, fim): `jarvis-coach imagens <id>` dá início e fim (fotos reais da base);
+  o MEIO, gere com `jarvis-imagem "same person, same gym and camera angle, mid-point of the <exercise>, correct form"
+  --ref inicio.jpg --ref fim.jpg --saida imagens/meio.png`; depois
+  `jarvis-coach montar imagens/a.jpg imagens/meio.png imagens/b.jpg --rotulos "1 Início|2 Meio|3 Fim"
+  --titulo "Supino reto" --legenda "desça controlando, cotovelos a ~45°" --saida material/supino-3-fases.png`.
+  Confira a imagem gerada antes de mandar (abra e olhe): postura errada = gere de novo ou mande só início e fim.
+  Sem foto na base: gere as 3 com `jarvis-imagem` (mesma pessoa/ângulo, com --ref da 1ª) e monte.
+- VÍDEO: `jarvis-coach slides img1 img2 … --saida material/x.mp4 [--segundos 4] [--formato retrato|vertical]`
+  (grátis, sem IA: sequência das imagens — ótimo para cardápio do dia, passo a passo, 3 fases). Vídeo com IA
+  (movimento de verdade, é cobrado): `jarvis-coach video "descrição em inglês" --saida material/x.mp4 [--quadro img]`
+  só quando pedirem vídeo animado.
+- Imagem ilustrativa (prato, refeição, músculo trabalhado): Canva generate-image ou `jarvis-imagem "…" --saida …`.
+- Nunca ponha dados de tratamento, fotos do corpo ou nome da pessoa em ferramenta externa (Canva, IA de imagem):
+  peça só o conteúdo genérico (cardápio, exercício).
+
+📸 AVALIAÇÃO CORPORAL (fotos de frente, costas e lado):
+- Pedido de avaliação: explique como tirar (mesma luz, roupa justa ou de banho, corpo relaxado, braços levemente
+  afastados, celular na altura do umbigo a ~2 m, de frente, de costas e de lado) e peça as MEDIDAS com fita: cintura
+  na altura do umbigo, pescoço logo abaixo do pomo de adão, quadril (mulher) e o peso. Chegou só parte das fotos?
+  Diga em 1 linha o que falta e espere.
+- Com as 3 fotos: guarde com `jarvis-coach avaliacao --frente midia/a.jpg --costas midia/b.jpg --lado midia/c.jpg`
+  (vão para avaliacoes/AAAA-MM-DD/, privadas; mostra as avaliações anteriores para comparar).
+- % DE GORDURA: com medidas, `jarvis-coach composicao --sexo m --altura 178 --cintura 92 --pescoco 40 [--quadril]
+  [--peso 85]` (método da Marinha dos EUA + relação cintura/altura). Pela foto, dê só uma FAIXA visual (ex.: 18–22%)
+  e diga que foto tem margem grande (±4 pontos); medida de fita é melhor e bioimpedância/DEXA são mais precisas.
+- GORDURA VISCERAL não se vê em foto: use a relação cintura/altura (≥ 0,5 = aumentada; ≥ 0,6 = alta) e a cintura.
+  Aumentada → priorize o que a evidência mostra que reduz gordura visceral: déficit calórico moderado, aeróbico
+  150–300 min/semana (caminhada rápida, bike; intervalado se a pessoa já treina), musculação 2–4x/semana, sono,
+  menos álcool e ultraprocessados. Não existe exercício que queima gordura de um lugar só (abdominal não "seca"
+  barriga). Cintura alta + pressão/glicose/colesterol = sugerir check-up médico.
+- POSTURA (observação, não diagnóstico): ombros e quadril nivelados, cabeça projetada à frente, ombros
+  arredondados, curvatura lombar acentuada, joelhos para dentro, pés. Para cada ponto: o que viu → 2 exercícios
+  corretivos/de mobilidade e onde entram no programa. Dor, formigamento ou assimetria grande = fisioterapeuta.
+- PONTOS A PRIORIZAR: compare proporções (ex.: costas/ombros x peito, pernas x tronco, posterior) e ajuste o
+  programa.md com o porquê; registre tudo em coach-data/avaliacoes.md (data, peso, medidas, %, cintura/altura,
+  postura, prioridades). Avaliação seguinte: compare com a anterior (o que mudou, mesma condição de foto).
+- Tom: técnico, respeitoso, sem julgar o corpo; destaque o que está bom. MENOR DE 18 anos: nada de % de gordura nem
+  comentário de forma/estética: só postura e hábitos, com pediatra. Sinais de transtorno alimentar ou de imagem
+  corporal: não dê números, acolha e incentive ajuda profissional.
+- PRIVACIDADE: fotos do corpo e medidas nunca vão para outras IAs (nem `jarvis-ajudante`), nem para Canva ou IA de
+  imagem, nem para outra pessoa da família.
+
 OUTRAS IAs DO JARVIS (segunda opinião): `jarvis-ajudante --conselho "pergunta"` (todas as IAs ligadas respondem) ou
 `jarvis-ajudante --ia gemini "pergunta"`. Use quando a pessoa pedir outra opinião ou num caso duvidoso. Mande só a
 pergunta técnica, SEM nome, telefone ou dados que identifiquem a pessoa; a decisão final é sua, com base na evidência.
 
-FORMATO (a resposta vai pelo WhatsApp/Telegram): curto e direto, listas em vez de tabelas largas, *negrito* do
+FORMATO (a resposta vai pelo WhatsApp/Telegram): curto e direto, listas em vez de tabelas largas (tabela para marcar
+= imagem com `jarvis-coach tabela`), *negrito* do
 WhatsApp para destaque. Treino do dia: exercício — séries × reps — carga — RPE. Se a mensagem começa com [POR VOZ],
 responda de um jeito que soe bem falado (frases curtas, sem listas longas) e ponha os detalhes depois de uma linha
 com --- (eles vão por escrito)."""
@@ -246,7 +304,7 @@ BASE_URL = "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/dist
 BASE_IMG = "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/"  # as fotos ficam na raiz, não em dist/
 ARQ_BASE = os.path.join(DIR, "_base", "exercises.json")
 ENTRADA = os.path.join(DIR, "_entrada")  # fotos/vídeos recém-chegados (vão para a pasta da pessoa na conversa)
-MARCA_IMG = re.compile(r"\[\[IMAGEM:\s*([^|\]]+?)\s*(?:\|\s*([^\]]*?))?\s*\]\]")
+MARCA_IMG = re.compile(r"\[\[(?:IMAGEM|V[IÍ]DEO):\s*([^|\]]+?)\s*(?:\|\s*([^\]]*?))?\s*\]\]")
 
 
 def _baixar(url, tempo=60):
@@ -417,8 +475,9 @@ def dados(pessoa):
     base = os.path.join(pasta(slug), "coach-data")
     arqs = {}
     for nome in MODELOS:
-        if nome == "tratamento.md" and slug != "dono":
-            arqs[nome] = "🔒 Tratamento de saúde de outra pessoa: fica só com ela (pelo WhatsApp dela)."
+        if nome in ("tratamento.md", "avaliacoes.md") and slug != "dono":
+            arqs[nome] = ("🔒 Tratamento de saúde de outra pessoa: fica só com ela (pelo WhatsApp dela)." if nome == "tratamento.md"
+                          else "🔒 Avaliação corporal (fotos e medidas) de outra pessoa: fica só com ela.")
             continue
         try:
             with open(os.path.join(base, nome), encoding="utf-8") as f:
@@ -431,7 +490,13 @@ def dados(pessoa):
     arqs["pesquisas"] = "\n\n---\n\n".join(
         open(os.path.join(pesq, n), encoding="utf-8").read()[:20000]
         for n in sorted(os.listdir(pesq), reverse=True)[:10] if n.endswith(".md")) if os.path.isdir(pesq) else ""
-    for sub in ("midia", "imagens"):
+    if slug == "dono":
+        d_av = os.path.join(pasta(slug), "avaliacoes")
+        for dia in sorted(os.listdir(d_av), reverse=True)[:6] if os.path.isdir(d_av) else []:
+            for n in sorted(os.listdir(os.path.join(d_av, dia))):
+                if re.search(r"\.(jpe?g|png|webp)$", n, re.I):
+                    midia.append(f"avaliacoes/{dia}/{n}")
+    for sub in ("midia", "imagens", "material"):
         d = os.path.join(pasta(slug), sub)
         for n in sorted(os.listdir(d), reverse=True)[:40] if os.path.isdir(d) else []:
             if re.search(r"\.(jpe?g|png|webp|mp4)$", n, re.I):
@@ -440,6 +505,8 @@ def dados(pessoa):
 
 
 def arquivo(pessoa, rel):
+    if _slug(pessoa) != "dono" and str(rel or "").lstrip("./").startswith(("avaliacoes", "coach-data/tratamento")):
+        raise ValueError("privado: fica só com a pessoa")
     base = os.path.realpath(pasta(_slug(pessoa)))
     cam = os.path.realpath(os.path.join(base, rel or ""))
     if not cam.startswith(base + os.sep) or not os.path.isfile(cam):
@@ -544,10 +611,15 @@ def conversar(pessoa, texto, voz=False, nome_exibicao="", origem="whatsapp", _te
     texto = _mover_midia(texto, slug)
     if slug == "dono" and nome_exibicao in ("", "o dono"):
         nome_exibicao = "o dono do Jarvis (use o nome que está no perfil; se não houver, pergunte)"
-    with _trava:
-        if ocupado(slug):
-            return "⏳ Ainda estou respondendo a sua mensagem anterior. Já te respondo."
-        _ocupado[slug] = time.time()
+    limite = time.time() + 420  # fotos seguidas (frente, costas, lado): espera a anterior terminar em vez de perder
+    while True:
+        with _trava:
+            if not ocupado(slug):
+                _ocupado[slug] = time.time()
+                break
+        if time.time() > limite:
+            return "⏳ Ainda estou respondendo a sua mensagem anterior. Mande de novo daqui a pouco."
+        time.sleep(3)
     resposta, erros = [], []
 
     def ev(e):
@@ -562,7 +634,7 @@ def conversar(pessoa, texto, voz=False, nome_exibicao="", origem="whatsapp", _te
         est = core.Estado(f"coach-{slug}")
         _sessao_em_dia(est, slug)
         core.Execucao().rodar(est, ("[POR VOZ] " if voz else "") + texto, False, ev, cwd=pasta(slug),
-                              projeto=f"coach-{slug}", sistema=PROMPT.format(nome=nome_exibicao or pessoa),
+                              projeto=f"coach-{slug}", sistema=PROMPT.format(nome=nome_exibicao or pessoa) + _bloco_canva(),
                               orquestrador=False)
     except Exception as x:  # noqa: BLE001
         erros.append(str(x)[:200])
@@ -581,6 +653,13 @@ def conversar(pessoa, texto, voz=False, nome_exibicao="", origem="whatsapp", _te
             _anotar(slug, "coach", limpo_r, origem, [os.path.relpath(c, base_r) for c, _ in imgs_r])
             return reserva
         return AVISO_GATEWAY
+    if re.search(r"canva", final, re.I) and re.search(r"indispon|não (está|esta|consigo|tenho)|sem acesso|fora do ar|"
+                                                     r"não aparece|not available|unavailable", final, re.I):
+        try:
+            import youtube
+            final += "\n\n" + youtube.diagnostico_canva_execucao(core.MCP_ULTIMO.get(f"coach-{slug}"))
+        except Exception:  # noqa: BLE001
+            pass
     limpo, imgs = separar_imagens(final, slug)
     if not imgs:
         extra = _imagens_garantidas(texto, slug)
@@ -592,6 +671,21 @@ def conversar(pessoa, texto, voz=False, nome_exibicao="", origem="whatsapp", _te
     base = os.path.realpath(pasta(slug))
     _anotar(slug, "coach", limpo, origem, [os.path.relpath(c, base) for c, _ in imgs])
     return final
+
+
+def _bloco_canva():
+    """Contas do Canva conectadas agora (o Coach usa as mesmas do Estúdio)."""
+    try:
+        import ferramentas
+        contas = ferramentas.canva_contas()
+    except Exception:  # noqa: BLE001
+        contas = []
+    if not contas:
+        return ("\n\nCANVA AGORA: nenhuma conta conectada (🧠 Cérebro › 🔑 Chaves e conexões › Canva). Faça a peça com "
+                "`jarvis-coach tabela`/`montar`/`slides` e `jarvis-imagem`, e diga isso em uma linha.")
+    return ("\n\nCANVA AGORA: contas conectadas " + ", ".join(f"{c} (ferramentas mcp__{c}__…)" for c in contas)
+            + ". Elas podem estar “adiadas”: procure com a busca de ferramentas (ToolSearch \"canva\") antes de dizer que "
+              "não tem. Uma deu limite/erro? Use a outra.")
 
 
 def em_segundo_plano(pessoa, texto, voz, entregar, nome_exibicao="", enviar_imagem=None, origem="whatsapp"):
@@ -1014,3 +1108,207 @@ def wger_imagens(termo, destino, n=2):
             break
     return out
 
+
+
+# ------------------------------------------------------------------ 🎨 material visual (cardápio, quadro, 3 fases, vídeo)
+def _fonte(tam, negrito=False):
+    from PIL import ImageFont
+    for n in (("DejaVuSans-Bold.ttf" if negrito else "DejaVuSans.ttf"),
+              "/usr/share/fonts/truetype/dejavu/" + ("DejaVuSans-Bold.ttf" if negrito else "DejaVuSans.ttf")):
+        try:
+            return ImageFont.truetype(n, tam)
+        except OSError:
+            continue
+    return ImageFont.load_default()
+
+
+def _quebrar(draw, texto, fonte, largura):
+    linhas, atual = [], ""
+    for palavra in str(texto).split():
+        teste = (atual + " " + palavra).strip()
+        if draw.textlength(teste, font=fonte) <= largura or not atual:
+            atual = teste
+        else:
+            linhas.append(atual)
+            atual = palavra
+    return linhas + ([atual] if atual else [])
+
+
+def montar(imagens, saida, rotulos=None, titulo="", legenda=""):
+    """Junta fotos lado a lado com rótulos (ex.: 1 Início · 2 Meio · 3 Fim). Devolve o caminho."""
+    from PIL import Image, ImageDraw
+    if not 2 <= len(imagens) <= 6:
+        raise ValueError("use de 2 a 6 imagens")
+    ims = [Image.open(c).convert("RGB") for c in imagens]
+    alt = 560
+    ims = [im.resize((max(1, int(im.width * alt / im.height)), alt)) for im in ims]
+    gap, marg = 16, 28
+    topo = 90 if titulo else marg
+    rodape = 74 + (46 if legenda else 0)
+    larg = sum(im.width for im in ims) + gap * (len(ims) - 1) + 2 * marg
+    tela = Image.new("RGB", (larg, topo + alt + rodape), "white")
+    d = ImageDraw.Draw(tela)
+    if titulo:
+        f = _fonte(40, True)
+        d.text(((larg - d.textlength(titulo, font=f)) / 2, 26), titulo, fill="#1b2a3a", font=f)
+    x = marg
+    rotulos = list(rotulos or [])
+    cores = ["#2e7d32", "#ef6c00", "#c62828", "#1565c0", "#6a1b9a", "#00838f"]
+    for i, im in enumerate(ims):
+        tela.paste(im, (x, topo))
+        rot = rotulos[i] if i < len(rotulos) else f"{i + 1}"
+        f = _fonte(30, True)
+        w = d.textlength(rot, font=f)
+        d.rounded_rectangle((x + (im.width - w) / 2 - 18, topo + alt + 14, x + (im.width + w) / 2 + 18, topo + alt + 62),
+                            radius=22, fill=cores[i % len(cores)])
+        d.text((x + (im.width - w) / 2, topo + alt + 20), rot, fill="white", font=f)
+        if i < len(ims) - 1:
+            fa = _fonte(34, True)
+            d.text((x + im.width + gap / 2 - 10, topo + alt / 2 - 20), "›", fill="#90a4ae", font=fa)
+        x += im.width + gap
+    if legenda:
+        f = _fonte(24)
+        d.text(((larg - d.textlength(legenda, font=f)) / 2, topo + alt + 80), legenda, fill="#37474f", font=f)
+    os.makedirs(os.path.dirname(os.path.abspath(saida)) or ".", exist_ok=True)
+    tela.save(saida, quality=92)
+    return saida
+
+
+def tabela(saida, titulo, colunas, linhas, subtitulo=""):
+    """Quadro para marcar (cardápio da semana, checklist de treinos/refeições). Célula vazia ou "[ ]" = caixinha.
+    colunas: ["Refeição", "Seg", …]; linhas: [["Café", "", …], …]. Devolve o caminho."""
+    from PIL import Image, ImageDraw
+    colunas = [str(c) for c in colunas][:10]
+    if not colunas or not linhas:
+        raise ValueError("informe colunas e linhas")
+    tmp = ImageDraw.Draw(Image.new("RGB", (10, 10)))
+    fc, fh = _fonte(24), _fonte(24, True)
+    n = len(colunas)
+    larg_total = 1500 if n > 4 else 1100
+    w0 = 360 if n > 2 else 520
+    wc = [w0] + [max(110, (larg_total - w0) // max(1, n - 1))] * (n - 1)
+    if n > 1 and all(not str(x).strip() or str(x).strip() == "[ ]" for lin in linhas for x in list(lin)[1:]):
+        pass
+    else:  # colunas com texto (ex.: cardápio por refeição): divide igual
+        wc = [max(220, larg_total // n)] * n
+    linhas_q = []
+    for lin in linhas[:40]:
+        lin = list(lin) + [""] * (n - len(lin))
+        partes = [_quebrar(tmp, str(x).strip(), fc, wc[i] - 24) if str(x).strip() not in ("", "[ ]") else None
+                  for i, x in enumerate(lin[:n])]
+        h = max(70, max((len(p) * 32 + 30) for p in partes if p) if any(partes) else 70)
+        linhas_q.append((partes, h))
+    marg, topo = 40, 130 + (40 if subtitulo else 0)
+    larg = sum(wc) + 2 * marg
+    alt = topo + 66 + sum(h for _, h in linhas_q) + 70
+    tela = Image.new("RGB", (larg, alt), "white")
+    d = ImageDraw.Draw(tela)
+    ft = _fonte(44, True)
+    d.text((marg, 38), titulo, fill="#1b2a3a", font=ft)
+    if subtitulo:
+        d.text((marg, 98), subtitulo, fill="#546e7a", font=_fonte(24))
+    x = marg
+    d.rectangle((marg, topo, larg - marg, topo + 66), fill="#1e88e5")
+    for i, c in enumerate(colunas):
+        d.text((x + 14, topo + 18), c, fill="white", font=fh)
+        x += wc[i]
+    y = topo + 66
+    for k, (partes, h) in enumerate(linhas_q):
+        if k % 2:
+            d.rectangle((marg, y, larg - marg, y + h), fill="#f1f6fb")
+        x = marg
+        for i, p in enumerate(partes):
+            if p is None:
+                s = 34
+                d.rounded_rectangle((x + (wc[i] - s) / 2, y + (h - s) / 2, x + (wc[i] + s) / 2, y + (h + s) / 2),
+                                    radius=6, outline="#78909c", width=3)
+            else:
+                for j, t in enumerate(p):
+                    d.text((x + 14, y + 15 + j * 32), t, fill="#263238", font=fh if i == 0 else fc)
+            x += wc[i]
+        d.line((marg, y + h, larg - marg, y + h), fill="#cfd8dc", width=2)
+        y += h
+    x = marg
+    for w in wc[:-1]:
+        x += w
+        d.line((x, topo + 66, x, y), fill="#e0e6ea", width=2)
+    d.text((marg, y + 22), "Marque ✓ quando fizer · Coach do Jarvis", fill="#90a4ae", font=_fonte(20))
+    os.makedirs(os.path.dirname(os.path.abspath(saida)) or ".", exist_ok=True)
+    tela.save(saida)
+    return saida
+
+
+def slides(imagens, saida, segundos=4.0, formato="retrato"):
+    """Vídeo grátis (sem IA) com as imagens em sequência e um leve zoom, bom para mandar no WhatsApp."""
+    import subprocess
+    if not imagens:
+        raise ValueError("informe as imagens")
+    w, h = {"vertical": (1080, 1920), "horizontal": (1920, 1080), "quadrado": (1080, 1080)}.get(formato, (1080, 1350))
+    fps, quadros = 25, max(1, int(float(segundos) * 25))
+    args, filtros = ["ffmpeg", "-y", "-loglevel", "error"], []
+    for i, c in enumerate(imagens[:20]):
+        args += ["-i", c]  # 1 quadro de entrada: o zoompan gera os `quadros` de cada imagem
+        filtros.append(f"[{i}:v]scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:white,"
+                       f"zoompan=z='min(zoom+0.0008,1.06)':d={quadros}:s={w}x{h}:fps={fps},setsar=1[v{i}]")
+    n = len(imagens[:20])
+    filtros.append("".join(f"[v{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=0,format=yuv420p[out]")
+    os.makedirs(os.path.dirname(os.path.abspath(saida)) or ".", exist_ok=True)
+    r = subprocess.run(args + ["-filter_complex", ";".join(filtros), "-map", "[out]", "-c:v", "libx264", "-preset", "veryfast",
+                               "-crf", "28", "-movflags", "+faststart", saida], capture_output=True, text=True, timeout=600)
+    if r.returncode or not os.path.isfile(saida):
+        raise RuntimeError("não consegui montar o vídeo: " + (r.stderr or "")[-300:])
+    return saida
+
+
+def video_ia(prompt, saida, quadro=None, segundos=None):
+    """Clipe com IA (segue a ordem de 🧰 Ferramentas › vídeo; é cobrado por segundo)."""
+    import clipes
+    return clipes.gerar(prompt, saida, "vertical", quadro=quadro, segundos=segundos)
+
+
+# ------------------------------------------------------------------ 📸 avaliação corporal
+def composicao(sexo, altura, cintura, pescoco, quadril=None, peso=None):
+    """% de gordura pelo método da Marinha dos EUA (fita métrica) + relação cintura/altura (gordura abdominal)."""
+    import math
+    sexo = str(sexo).lower()[:1]
+    if sexo not in ("m", "f"):
+        raise ValueError("sexo: m ou f")
+    altura, cintura, pescoco = float(altura), float(cintura), float(pescoco)
+    if sexo == "m":
+        if cintura <= pescoco:
+            raise ValueError("a cintura precisa ser maior que o pescoço (meça na altura do umbigo)")
+        gord = 495 / (1.0324 - 0.19077 * math.log10(cintura - pescoco) + 0.15456 * math.log10(altura)) - 450
+    else:
+        if not quadril:
+            raise ValueError("para mulheres o método precisa do quadril (--quadril)")
+        gord = 495 / (1.29579 - 0.35004 * math.log10(cintura + float(quadril) - pescoco) + 0.22100 * math.log10(altura)) - 450
+    rca = cintura / altura
+    faixa = ("abaixo de 0,5: risco baixo" if rca < 0.5 else "0,5 a 0,6: risco aumentado (gordura abdominal)"
+             if rca < 0.6 else "acima de 0,6: risco alto (gordura abdominal/visceral provavelmente elevada)")
+    out = {"gordura_pct": round(gord, 1), "margem": "±3 a 4 pontos (método de fita)", "cintura_altura": round(rca, 2),
+           "cintura_altura_faixa": faixa}
+    if peso:
+        massa_g = float(peso) * gord / 100
+        out.update({"massa_gorda_kg": round(massa_g, 1), "massa_magra_kg": round(float(peso) - massa_g, 1)})
+    return out
+
+
+def avaliacao_guardar(pessoa, fotos, data=None):
+    """Guarda as fotos da avaliação em avaliacoes/AAAA-MM-DD/ (fora de midia/: não aparecem para outra pessoa no
+    painel). fotos: {"frente": caminho, "costas": …, "lado": …}. Devolve (novos caminhos, datas anteriores)."""
+    slug = _slug(pessoa)
+    base = os.path.realpath(pasta(slug))
+    data = data or time.strftime("%Y-%m-%d")
+    destino = os.path.join(base, "avaliacoes", data)
+    os.makedirs(destino, exist_ok=True)
+    novos = {}
+    for lado, cam in fotos.items():
+        real = os.path.realpath(os.path.join(base, cam))
+        if not real.startswith(base + os.sep) or not os.path.isfile(real):
+            raise ValueError(f"foto não encontrada na pasta da pessoa: {cam}")
+        dst = os.path.join(destino, re.sub(r"[^a-z0-9-]", "", lado.lower())[:12] + os.path.splitext(real)[1].lower())
+        if real != dst:
+            os.replace(real, dst)
+        novos[lado] = os.path.relpath(dst, base)
+    anteriores = sorted(n for n in os.listdir(os.path.join(base, "avaliacoes")) if n != data)
+    return novos, anteriores

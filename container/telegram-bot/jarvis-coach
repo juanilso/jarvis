@@ -14,6 +14,13 @@
   jarvis-coach prato ID:GRAMAS ID:GRAMAS…  calcula kcal, proteína, carboidrato, gordura, fibra e sódio do prato
   jarvis-coach comi --refeicao almoço --kcal N [--prot N --carb N --gord N] "descrição"   registra no diário alimentar
   jarvis-coach diario [--dias 7]           diário alimentar com o total de cada dia
+  jarvis-coach tabela --titulo T --colunas "A,B,C" --linha "x|y|z" … --saida material/q.png [--subtitulo S]
+                                           quadro para marcar (célula vazia = caixinha) / cardápio em imagem
+  jarvis-coach montar a.jpg b.png c.jpg --rotulos "1 Início|2 Meio|3 Fim" [--titulo T] [--legenda L] --saida x.png
+  jarvis-coach slides img1 img2 … --saida material/x.mp4 [--segundos 4] [--formato retrato|vertical|quadrado|horizontal]
+  jarvis-coach video "descrição em inglês" --saida material/x.mp4 [--quadro img] [--segundos 8]   (IA, cobrado)
+  jarvis-coach composicao --sexo m|f --altura CM --cintura CM --pescoco CM [--quadril CM] [--peso KG]
+  jarvis-coach avaliacao --frente F --costas C --lado L [--data AAAA-MM-DD]   guarda as fotos (privadas) e lista as anteriores
 Base: Free Exercise DB (yuhonas, domínio público) — nomes e passos em inglês; explique em português.
 """
 import os
@@ -106,6 +113,67 @@ def main(a):
     if a and a[0] == "diario":
         dias = int(a[a.index("--dias") + 1]) if "--dias" in a else 7
         print(coach.diario_texto(pessoa_cwd, dias) or "diário alimentar vazio")
+        return 0
+    if a and a[0] in ("tabela", "montar", "slides", "video", "composicao", "avaliacao"):
+        import argparse
+        ap = argparse.ArgumentParser(prog="jarvis-coach " + a[0])
+        if a[0] == "tabela":
+            ap.add_argument("--titulo", required=True)
+            ap.add_argument("--subtitulo", default="")
+            ap.add_argument("--colunas", required=True)
+            ap.add_argument("--linha", action="append", required=True)
+            ap.add_argument("--saida", required=True)
+            x = ap.parse_args(a[1:])
+            cols = [c.strip() for c in x.colunas.split(",")]
+            print(coach.tabela(x.saida, x.titulo, cols, [l_.split("|") for l_ in x.linha], x.subtitulo))
+        elif a[0] == "montar":
+            ap.add_argument("imagens", nargs="+")
+            ap.add_argument("--rotulos", default="")
+            ap.add_argument("--titulo", default="")
+            ap.add_argument("--legenda", default="")
+            ap.add_argument("--saida", required=True)
+            x = ap.parse_args(a[1:])
+            print(coach.montar(x.imagens, x.saida, [r.strip() for r in x.rotulos.split("|") if r.strip()], x.titulo, x.legenda))
+        elif a[0] == "slides":
+            ap.add_argument("imagens", nargs="+")
+            ap.add_argument("--saida", required=True)
+            ap.add_argument("--segundos", type=float, default=4)
+            ap.add_argument("--formato", default="retrato")
+            x = ap.parse_args(a[1:])
+            print(coach.slides(x.imagens, x.saida, x.segundos, x.formato))
+        elif a[0] == "video":
+            ap.add_argument("texto", nargs="+")
+            ap.add_argument("--saida", required=True)
+            ap.add_argument("--quadro")
+            ap.add_argument("--segundos", type=int)
+            x = ap.parse_args(a[1:])
+            meta = coach.video_ia(" ".join(x.texto), x.saida, x.quadro, x.segundos)
+            print(f"{x.saida} (motor {meta.get('motor')}, {meta.get('segundos')} s)")
+        elif a[0] == "composicao":
+            for arg in ("--sexo", "--altura", "--cintura", "--pescoco"):
+                ap.add_argument(arg, required=True)
+            ap.add_argument("--quadril")
+            ap.add_argument("--peso")
+            x = ap.parse_args(a[1:])
+            r = coach.composicao(x.sexo, x.altura, x.cintura, x.pescoco, x.quadril, x.peso)
+            print(f"% de gordura (fita, Marinha dos EUA): {r['gordura_pct']}% ({r['margem']})")
+            print(f"cintura/altura: {r['cintura_altura']} → {r['cintura_altura_faixa']}")
+            if "massa_gorda_kg" in r:
+                print(f"massa gorda ≈ {r['massa_gorda_kg']} kg · massa magra ≈ {r['massa_magra_kg']} kg")
+        else:
+            ap.add_argument("--frente")
+            ap.add_argument("--costas")
+            ap.add_argument("--lado")
+            ap.add_argument("--data")
+            x = ap.parse_args(a[1:])
+            fotos = {k: v for k, v in (("frente", x.frente), ("costas", x.costas), ("lado", x.lado)) if v}
+            if not fotos:
+                print("informe ao menos uma foto (--frente/--costas/--lado)")
+                return 1
+            novos, ant = coach.avaliacao_guardar(pessoa_cwd, fotos, x.data)
+            for k, v in novos.items():
+                print(f"{k}: {v}")
+            print("avaliações anteriores: " + (", ".join(ant) or "nenhuma (esta é a primeira)"))
         return 0
     if a and a[0] == "lembrete":
         pessoa = os.path.basename(os.getcwd())  # roda na pasta da pessoa (<KB>/coach/<pessoa>)
