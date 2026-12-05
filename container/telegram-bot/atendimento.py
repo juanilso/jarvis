@@ -266,7 +266,8 @@ def casos(dias=7):
     for pg in sorted(pags, key=lambda x: x["ts"]):
         pag_por_tel[pg["tel"]] = pg
     marcados = e.get("casos", {})
-    chats = set(c for c, v in idx.items() if v.get("t", 0) > corte) | set(e.get("esperando", {})) | \
+    ags = pagamentos.aguardando() if LINHA == 1 else {}
+    chats = set(c for c, v in idx.items() if v.get("t", 0) > corte) | set(e.get("esperando", {})) | set(ags) | \
         {c for c, ate in e.get("humano", {}).items() if ate > agora}
     out, tels_vistos = [], set()
     for chat in chats:
@@ -289,6 +290,8 @@ def casos(dias=7):
             st, rot = "aberto", "🙋 precisa de você"
         elif humano:
             st, rot = "andamento", "💬 com você"
+        elif chat in ags:
+            st, rot = "aberto", f"⏳ mandou o login {ags[chat]['login']}, pagamento não achado (outro nome/telefone?)"
         elif pg and pg["situacao"] in ("sem_login", "falhou"):
             st, rot = "aberto", "💰 pagou, falta o login" if pg["situacao"] == "sem_login" else "⚠️ renovação falhou"
         elif marca.get("status") == "aberto":

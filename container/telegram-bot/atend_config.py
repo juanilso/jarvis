@@ -28,6 +28,8 @@ MENSAGENS = {
                              "aparece lá — me manda exatamente como está escrito. Se você usa o aplicativo da *TV* "
                              "(outro app), me avisa que o atendente já te ajuda."),
     "pag_login_desisto": "Não consegui achar esse login. 😕 Já avisei o atendente, ele te chama em instantes!",
+    "pag_aguardando": ("Achei o seu login *{login}* aqui. 👍 O pagamento ainda não apareceu no sistema; assim que ele "
+                       "cair eu renovo na hora e te aviso aqui. Se puder, me manda o comprovante."),
     "pag_tv_aguardar": ("Entendi, no aplicativo da TV o login não aparece. 👍 Já avisei o atendente: ele vai te "
                         "chamar aqui para concluir a renovação, só aguarda um pouquinho."),
     "pag_ja_renovado": ("Seu pagamento de {valor} já foi confirmado e o acesso *{login}* já está renovado até "
@@ -47,6 +49,7 @@ NOMES_MENSAGENS = {
     "pag_ja_renovado": "Cliente avisa que pagou e o Jarvis já tinha renovado",
     "pag_login_nao_achado": "Login do pagamento não existe: ensinar a achar no app (Perfil)",
     "pag_login_desisto": "Login inválido 3 vezes: chamar o atendente",
+    "pag_aguardando": "Cliente mandou o login, mas o pagamento ainda não apareceu",
     "pag_tv_aguardar": "Cliente usa o app da TV (sem login visível): pedir para aguardar você",
     "login_nao_encontrado": "Login informado não existe",
     "consulta_ativo": "Consulta: acesso ativo",

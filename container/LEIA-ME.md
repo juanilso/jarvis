@@ -111,6 +111,18 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.4.1 — o login que o cliente manda renova mesmo quando o pagamento veio de outro telefone/nome
+
+- Causa: o robô só achava o pagamento pelo TELEFONE. Quem paga como anônimo ou pelo celular de outra pessoa não
+  casava, e o cliente caía no “vou passar para o responsável”.
+- Agora o pagamento do cliente é achado por: telefone · login citado · NOME de quem pagou aparecendo no comprovante
+  (a IA lê a imagem) ou no nome do contato · único pagamento sem login das últimas 3 h com o mesmo valor citado.
+  Achou → pede o login (se não veio) e renova na hora, avisa o cliente e você no Telegram.
+- Cliente diz que pagou e manda um login que EXISTE, mas o pagamento ainda não apareceu: responde que achou o login e
+  que renova assim que o pagamento cair; quando o pagamento chega (mesmo telefone ou mesmo nome), renova sozinho e
+  avisa o cliente na conversa (inclusive no modo passivo, porque foi ele quem chamou). No 📋 Status aparece como
+  “⏳ mandou o login X, pagamento não achado” para você casar com 🔑 Informar login se veio com outro nome.
+
 ## Jarvis 2.4.0 — 📋 Status dos atendimentos (em aberto / com você / resolvidos)
 
 - Painel → 📱 WhatsApp → “📋 Status dos atendimentos” (ou a aba no 💬 Conversas): UM caso por cliente dos últimos

@@ -16,6 +16,7 @@ import os
 import re
 import threading
 import time
+import unicodedata
 
 import atend_config as C
 import jarvis_core as core
@@ -193,6 +194,11 @@ def refazer(arg):
     return "💰 Refeito: " + (r.get("resumo") or r.get("erro") or "processado") + (f" · {r['whatsapp']}" if r.get("whatsapp") else "")
 
 
+def aguardando():
+    with _lock:
+        return {c: dict(x) for c, x in _ler().get("aguardando", {}).items() if time.time() - x["ts"] < 2 * 86400}
+
+
 def recebidos(dias=7):
     with _lock:
         return [dict(x) for x in _ler().get("recebidos", {}).values() if time.time() - x["ts"] < dias * 86400]
@@ -350,6 +356,87 @@ TV = re.compile(r"\btv\b|televis|smart|fire ?stick|tv ?box|roku|n[aã]o (tem|ach
 PAGOU = re.compile(r"pagu|j[aá] pag|pago\b|pagamento|comprovante|pix|transferi|renov|liber|caiu", re.I)
 
 
+def _sa(t):
+    return re.sub(r"\s+", " ", unicodedata.normalize("NFKD", str(t or "")).encode("ascii", "ignore").decode().lower())
+
+
+def _nome_bate(pagador, texto):
+    """O nome de quem pagou aparece no texto (comprovante lido pela IA, nome do contato…)? Pelo menos 2 nomes."""
+    partes = [w for w in re.findall(r"[a-z]{3,}", _sa(re.sub(r"\(.*?\)", "", pagador or ""))) if w not in ("dos", "das", "de")]
+    if len(partes) < 2:
+        return False
+    t = _sa(texto)
+    return sum(1 for w in partes if re.search(rf"\b{w}\b", t)) >= 2
+
+
+def _achar_pagamento(chat, texto):
+    """Qual pagamento é deste cliente? 1) mesmo telefone; 2) login citado; 3) pagamento SEM login cujo pagador
+    aparece no texto/comprovante ou no nome do contato; 4) único pagamento sem login das últimas 3 h com o mesmo valor
+    citado. (Muita gente paga com o celular de outra pessoa ou como anônimo.)"""
+    tel = _tel_do_chat(chat)
+    palavras = {w.lower() for w in re.findall(r"[A-Za-z0-9._@-]{3,40}", texto)}
+    with _lock:
+        rec = [x for x in _ler().get("recebidos", {}).values() if time.time() - x["ts"] < 7 * 86400]
+    achado = sorted([x for x in rec if (tel and x["tel"] == tel) or (x.get("login") and x["login"].lower() in palavras)],
+                    key=lambda x: (x["situacao"] == "sem_login", x["ts"]), reverse=True)
+    if achado:
+        return achado[0]
+    livres = [x for x in rec if x["situacao"] == "sem_login" and not x.get("chat") and time.time() - x["ts"] < 3 * 86400]
+    try:
+        import atendimento
+        contato = atendimento._ler_estado().get("nomes", {}).get(chat, "")
+    except Exception:  # noqa: BLE001
+        contato = ""
+    por_nome = [x for x in livres if _nome_bate(x.get("pagador"), texto + " " + contato)]
+    if len(por_nome) == 1:
+        return por_nome[0]
+    valores = {round(float(v.replace(",", ".")), 2) for v in re.findall(r"(?<![\d.,])(\d{2,3}(?:[.,]\d{2})?)(?![\d.,])", texto)}
+    por_valor = [x for x in livres if x.get("valor") in valores and time.time() - x["ts"] < 3 * 3600]
+    return por_valor[0] if len(por_valor) == 1 and PAGOU.search(texto) else None
+
+
+def _sem_pagamento(chat, texto):
+    """Disse que pagou e mandou um login que existe, mas o pagamento não apareceu (ainda): guarda e renova
+    sozinho quando o pagamento chegar (mesmo telefone ou nome do pagador)."""
+    if not PAGOU.search(texto):
+        return None
+    import painel_api
+    import rotinas
+    for cand in _candidatos_login(texto)[:3]:
+        try:
+            info = painel_api.consultar(cand)
+        except painel_api.ErroPainel:
+            continue
+        with _lock:
+            d = _ler()
+            d.setdefault("aguardando", {})[chat] = {"login": cand, "tel": _tel_do_chat(chat), "texto": texto[-1500:],
+                                                    "ts": time.time()}
+            _salvar(d)
+        import atendimento
+        atendimento.lembrar_login(chat, cand)
+        rotinas.avisar_telegram(f"💰 Cliente diz que pagou e mandou o login {cand} (vence {info.get('vencimento')}), mas "
+                                "ainda não há pagamento do telefone/nome dele. Se o pagamento chegar, renovo e aviso "
+                                f"sozinho. Se já chegou com outro nome: 📋 Status → 🔑 Informar login.\n“{texto[-200:]}”")
+        return _texto("pag_aguardando", None, "", login=cand)
+    return None
+
+
+def _casar_aguardando(pag):
+    """Pagamento novo SEM login: algum cliente já mandou o login esperando este pagamento? (telefone ou nome)"""
+    with _lock:
+        ag = {c: x for c, x in _ler().get("aguardando", {}).items() if time.time() - x["ts"] < 2 * 86400}
+    tel = _tel(pag.get("telefone"))
+    cands = [(c, x) for c, x in ag.items() if tel and (x.get("tel") or _tel_do_chat(c)) == tel]
+    if not cands:
+        try:
+            import atendimento
+            nomes = atendimento._ler_estado().get("nomes", {})
+        except Exception:  # noqa: BLE001
+            nomes = {}
+        cands = [(c, x) for c, x in ag.items() if _nome_bate(pag.get("pagador"), x.get("texto", "") + " " + nomes.get(c, ""))]
+    return cands[0] if len(cands) == 1 else (None, None)
+
+
 def atender_cliente(chat, texto):
     """MODO PASSIVO: o cliente chamou dizendo que pagou. Acha o pagamento pelo telefone (ou login citado) e responde.
     Devolve a resposta ao cliente, ou None (segue o atendimento normal)."""
@@ -357,15 +444,9 @@ def atender_cliente(chat, texto):
         return None
     import painel_api
     import rotinas
-    tel = _tel_do_chat(chat)
-    palavras = {w.lower() for w in re.findall(r"[A-Za-z0-9._@-]{3,40}", texto)}
-    with _lock:
-        rec = [x for x in _ler().get("recebidos", {}).values() if time.time() - x["ts"] < 7 * 86400]
-    achado = sorted([x for x in rec if (tel and x["tel"] == tel) or (x.get("login") and x["login"].lower() in palavras)],
-                    key=lambda x: (x["situacao"] == "sem_login", x["ts"]), reverse=True)
-    if not achado:
-        return None
-    p = achado[0]
+    p = _achar_pagamento(chat, texto)
+    if not p:
+        return _sem_pagamento(chat, texto)
     # sem a palavra “paguei”: só entra se há pagamento SEM LOGIN deste telefone e a mensagem traz um login (ou é TV)
     if not PAGOU.search(texto) and not (p["situacao"] == "sem_login" and (_candidatos_login(texto) or TV.search(texto))):
         return None
@@ -514,9 +595,34 @@ def processar(texto, fonte="telegram", forcar=False):
                 break
             except painel_api.ErroPainel:
                 login = None  # "Nome informado" era um nome, não um login
+    chat_ag = None
+    if not login:  # alguém já mandou o login esperando este pagamento?
+        chat_ag, ag = _casar_aguardando(pag)
+        if chat_ag:
+            try:
+                info = painel_api.consultar(ag["login"])
+                login = ag["login"]
+                with _lock:
+                    d = _ler()
+                    d.get("aguardando", {}).pop(chat_ag, None)
+                    _salvar(d)
+            except painel_api.ErroPainel:
+                chat_ag = None
     if login:
-        msg, resumo, ok = liberar(login, pag, info, chat=chat if ativo else None)
-        atendimento.lembrar_login(chat, login, pag["telefone"])
+        msg, resumo, ok = liberar(login, pag, info, chat=(chat_ag or chat) if (ativo or chat_ag) else None)
+        atendimento.lembrar_login(chat_ag or chat, login, pag["telefone"])
+        if chat_ag:  # o cliente está esperando: avisa ele mesmo no modo passivo
+            with _lock:
+                d = _ler()
+                if str(pag["id"]) in d.get("recebidos", {}):
+                    d["recebidos"][str(pag["id"])]["chat"] = chat_ag
+                    _salvar(d)
+            resumo += f" · login que o cliente mandou no WhatsApp: {login}"
+            try:
+                atendimento.caixa_registrar(chat_ag, "sistema", msg)
+                resumo += " · " + atendimento.enviar_sistema(chat_ag, msg)
+            except Exception as e:  # noqa: BLE001
+                resumo += f" · ⚠️ WhatsApp não enviado ({type(e).__name__})"
     else:
         _registrar(pag, None, "sem_login")
         if ativo:
