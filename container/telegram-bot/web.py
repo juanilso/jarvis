@@ -1839,6 +1839,37 @@ class Handler(BaseHTTPRequestHandler):
                 pass
             rotinas.avisar_telegram(f"🗑 Servidor “{nome_r}” removido do cadastro pelo painel (não será mais vigiado).")
             return self._json({"ok": True})
+        if url.path == "/api/servidores/form":  # campos para editar (sem senhas) + chave pública do Jarvis
+            import servidores as srv_mod
+            try:
+                f_s = srv_mod.formulario(str(dados.get("nome") or "")) if dados.get("nome") else {}
+            except Exception as e:  # noqa: BLE001
+                return self._json({"ok": False, "erro": str(e)}, 400)
+            try:
+                chave_p = srv_mod.chave_publica()
+            except Exception as e:  # noqa: BLE001
+                chave_p = f"(não consegui gerar a chave: {e})"
+            return self._json({"ok": True, "form": f_s, "chave": chave_p})
+        if url.path == "/api/servidores/salvar":  # cadastrar/editar pelo painel (pede a senha do painel)
+            if not self._senha_ok(dados):
+                return self._json({"ok": False, "erro": "senha do painel incorreta"}, 403)
+            import servidores as srv_mod
+            try:
+                nome_s, mud = srv_mod.salvar_painel(dados.get("servidor") or {})
+            except srv_mod.Erro as e:
+                return self._json({"ok": False, "erro": str(e)}, 400)
+            rotinas.avisar_telegram(f"🛠 Servidor “{nome_s}” alterado pelo painel: " + "; ".join(mud))
+            try:
+                teste = srv_mod.testar(nome_s)
+            except Exception as e:  # noqa: BLE001
+                teste = f"❌ {e}"
+            return self._json({"ok": True, "nome": nome_s, "mudancas": mud, "teste": teste})
+        if url.path == "/api/servidores/testar":
+            import servidores as srv_mod
+            try:
+                return self._json({"ok": True, "teste": srv_mod.testar(str(dados.get("nome") or ""))})
+            except Exception as e:  # noqa: BLE001
+                return self._json({"ok": False, "erro": str(e)}, 400)
         if url.path == "/api/servidores/verificar":
             if vigia_servidores.STATUS["rodando"]:
                 return self._json({"ok": False, "erro": "já estou verificando"}, 409)

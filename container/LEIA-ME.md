@@ -111,6 +111,17 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.5.0 — cadastrar e editar servidores pelo painel
+
+- 🧠 Cérebro → 🛠 Servidores: cada servidor agora tem **✏️ editar** e **🔌 testar**, e há o botão **➕ Cadastrar servidor**.
+  Faz pelo celular o mesmo que o `./servidores-configurar.sh`: endereço (IP público ou domínio), porta e usuário SSH,
+  ambiente, acesso por chave ou senha, pasta e banco (host, porta, nome, usuário, senha).
+- Salvar pede a **senha do painel**, testa a conexão na hora e avisa no Telegram o que mudou (sem senhas).
+- As senhas nunca voltam para a tela: campo vazio = mantém a guardada. Se o **endereço mudar**, a senha só é reaproveitada
+  marcando “é a mesma máquina, manter as senhas” (ou digitando de novo), para nenhuma senha ir para um endereço novo sem você saber.
+- Aviso quando o endereço é `localhost`/`127.0.0.1` (dentro do contêiner isso aponta para o próprio Jarvis, não para a máquina).
+- A versão anterior de cada servidor fica guardada em `servidores-historico.json` (volume dos segredos).
+
 ## Jarvis 2.4.1 — o login que o cliente manda renova mesmo quando o pagamento veio de outro telefone/nome
 
 - Causa: o robô só achava o pagamento pelo TELEFONE. Quem paga como anônimo ou pelo celular de outra pessoa não

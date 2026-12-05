@@ -809,7 +809,33 @@ main{grid-template-columns:260px minmax(0,1fr) 290px}
   <div class="lin"><button id="msVerificar">🔄 Verificar agora</button><span id="msInfo" class="waDica"></span></div>
   <div id="msAlvos"></div>
   <div class="chG">SERVIDORES CADASTRADOS</div><div id="msLista" class="waDica"></div>
-  <div class="waDica">Para cadastrar (com senha ou chave), na VPS: <code>./servidores-configurar.sh</code></div>
+  <div class="lin"><button id="msNovo">➕ Cadastrar servidor</button></div>
+  <div id="msForm" style="display:none;border:1px solid #334;border-radius:10px;padding:10px;margin:8px 0">
+    <b id="msFTit">Servidor</b>
+    <label>Nome curto<input id="sfNome" placeholder="xtream"></label>
+    <label>Endereço (IP público ou domínio)<input id="sfHost" placeholder="203.0.113.10"></label>
+    <div class="waDica" id="sfAvisoLocal" style="display:none">⚠ “localhost/127.0.0.1” aponta para dentro do próprio Jarvis, não para a sua máquina: use o IP público.</div>
+    <label>Porta SSH<input id="sfPorta" type="number" value="22"></label>
+    <label>Usuário SSH<input id="sfUsuario" placeholder="root"></label>
+    <label>Ambiente<select id="sfAmb"><option value="producao">produção (só leitura)</option><option value="homologacao">homologação (lê e altera, com backup)</option></select></label>
+    <label>Acesso<select id="sfAcesso"><option value="chave">chave do Jarvis (recomendado)</option><option value="senha">senha</option></select></label>
+    <label id="sfSenhaL">Senha SSH<input id="sfSenha" type="password" autocomplete="new-password"></label>
+    <div id="sfChave" class="waDica" style="display:none;word-break:break-all"></div>
+    <label>Pasta no servidor (opcional)<input id="sfPasta"></label>
+    <label><input type="checkbox" id="sfBanco"> Tem banco MySQL/MariaDB</label>
+    <div id="sfDb" style="display:none">
+      <label><input type="checkbox" id="sfDbSsh" checked> Conectar ao banco pelo túnel SSH</label>
+      <label>Host do banco (visto do servidor)<input id="sfDbHost" value="127.0.0.1"></label>
+      <label>Porta do banco<input id="sfDbPorta" type="number" value="3306"></label>
+      <label>Nome do banco<input id="sfDbBanco" placeholder="xtream_iptvpro"></label>
+      <label>Usuário do banco<input id="sfDbUsuario"></label>
+      <label>Senha do banco<input id="sfDbSenha" type="password" autocomplete="new-password"></label>
+    </div>
+    <label id="sfManterL" style="display:none"><input type="checkbox" id="sfManter"> É a mesma máquina, manter as senhas guardadas no endereço novo</label>
+    <div class="lin"><button id="sfSalvar">💾 Salvar e testar</button><button id="sfCancelar">Cancelar</button></div>
+    <pre id="sfMsg" class="waDica" style="white-space:pre-wrap"></pre>
+  </div>
+  <div class="waDica">Também dá para cadastrar pela VPS: <code>./servidores-configurar.sh</code></div>
   <div class="chG">SITES PARA VIGIAR</div>
   <label>Um por linha: endereço e nome (opcional)<textarea id="msSites" style="min-height:80px" placeholder="https://minhaloja.com.br Loja"></textarea></label>
   <div class="chG">QUANDO AVISAR</div>
@@ -2154,13 +2180,39 @@ document.querySelectorAll("button.pedeCod").forEach(b=>b.onclick=async()=>{b.dis
       return `<div class="alvo ${r.ok?"":"ruim"}"><b>${r.ok?"✅":"⚠️"} ${esc(n)}</b>${r.ambiente?` <span class="meta">(${esc(r.ambiente)})</span>`:""}
         <div class="meta">${esc(det)} · ${new Date(r.quando*1000).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}</div>
         ${(r.problemas||[]).map(p=>`<div class="prob">• ${esc(p)}</div>`).join("")}</div>`}).join(""):'<div class="waDica">Nenhuma verificação ainda: toque em “Verificar agora”.</div>';
-    $("msLista").innerHTML=(d.servidores||[]).length?(d.servidores||[]).map(s=>`• <b>${esc(s.nome)}</b> — ${esc(s.usuario)}@${esc(s.host)} (${esc(s.ambiente)}) <a href="#" data-rm="${esc(s.nome)}" title="Tirar do cadastro (máquina cancelada): para de vigiar e de avisar">🗑 remover</a>`).join("<br>"):"Nenhum servidor cadastrado.";
+    $("msLista").innerHTML=(d.servidores||[]).length?(d.servidores||[]).map(s=>`• <b>${esc(s.nome)}</b> — ${esc(s.usuario)}@${esc(s.host)} (${esc(s.ambiente)}) <a href="#" data-ed="${esc(s.nome)}">✏️ editar</a> · <a href="#" data-ts="${esc(s.nome)}">🔌 testar</a> · <a href="#" data-rm="${esc(s.nome)}" title="Tirar do cadastro (máquina cancelada): para de vigiar e de avisar">🗑 remover</a>`).join("<br>"):"Nenhum servidor cadastrado.";
     $("msSites").value=(c.sites||[]).map(s=>s.url+(s.nome?" "+s.nome:"")).join("\n");
     $("msDisco").value=c.disco;$("msMem").value=c.memoria;$("msCarga").value=c.carga;$("msCert").value=c.cert_dias;$("msInt").value=c.intervalo_min;
     $("msHora").value=c.resumo_hora||"";$("msIgn").value=(c.ignorar||[]).join(", ");$("msLigado").checked=c.ligado!==false;
     if(d.rodando)setTimeout(carregar,3000)}
   $("msVerificar").onclick=async()=>{const r=await (await fetch("/api/servidores/verificar",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})).json().catch(()=>({}));
     $("msInfo").textContent=r.ok?"⏳ verificando…":(r.erro||"");setTimeout(carregar,2500)};
+  let sfOrig=null;const post=(u,b)=>fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)}).then(r=>r.json()).catch(()=>({erro:"sem conexão"}));
+  const sfVis=()=>{const senha=$("sfAcesso").value==="senha";$("sfSenhaL").style.display=senha?"":"none";$("sfChave").style.display=senha?"none":"";
+    $("sfDb").style.display=$("sfBanco").checked?"":"none";const h=$("sfHost").value.trim();
+    $("sfAvisoLocal").style.display=/^(localhost|127\.|::1$|0\.0\.0\.0)/i.test(h)?"":"none";
+    $("sfManterL").style.display=sfOrig&&sfOrig.host!==h&&(sfOrig.tem_senha||sfOrig.db_tem_senha)?"":"none"};
+  ["sfAcesso","sfBanco","sfHost"].forEach(i=>$(i).addEventListener("input",sfVis));$("sfAcesso").onchange=sfVis;$("sfBanco").onchange=sfVis;
+  async function abrirForm(nome){const r=await post("/api/servidores/form",{nome:nome||""});if(!r.ok){alert("⚠ "+r.erro);return}
+    const f=r.form||{};sfOrig=nome?f:null;$("msFTit").textContent=nome?`✏️ Editar “${nome}”`:"➕ Novo servidor";
+    $("sfNome").value=f.nome||"";$("sfNome").disabled=!!nome;$("sfHost").value=f.host||"";$("sfPorta").value=f.porta||22;$("sfUsuario").value=f.usuario||"";
+    $("sfAmb").value=f.ambiente||"producao";$("sfAcesso").value=f.acesso||"chave";$("sfSenha").value="";$("sfSenha").placeholder=f.tem_senha?"guardada (deixe vazio para manter)":"";
+    $("sfPasta").value=f.pasta||"";$("sfBanco").checked=!!f.tem_banco;$("sfDbSsh").checked=f.db_via_ssh!==false;$("sfDbHost").value=f.db_host||"127.0.0.1";
+    $("sfDbPorta").value=f.db_porta||3306;$("sfDbBanco").value=f.db_banco||"";$("sfDbUsuario").value=f.db_usuario||"";$("sfDbSenha").value="";
+    $("sfDbSenha").placeholder=f.db_tem_senha?"guardada (deixe vazio para manter)":"";$("sfManter").checked=false;$("sfMsg").textContent="";
+    $("sfChave").textContent="Coloque esta chave em ~/.ssh/authorized_keys do usuário no servidor: "+(r.chave||"");
+    $("msForm").style.display="";sfVis();$("msForm").scrollIntoView({behavior:"smooth"})}
+  $("msNovo").onclick=()=>abrirForm("");$("sfCancelar").onclick=()=>{$("msForm").style.display="none"};
+  $("sfSalvar").onclick=async()=>{const senha=prompt("Senha do painel para confirmar:");if(!senha)return;$("sfMsg").textContent="⏳ salvando e testando a conexão…";
+    const s={nome:$("sfNome").value,host:$("sfHost").value.trim(),porta:$("sfPorta").value,usuario:$("sfUsuario").value.trim(),ambiente:$("sfAmb").value,
+      acesso:$("sfAcesso").value,ssh_senha:$("sfSenha").value,pasta:$("sfPasta").value,projeto:(sfOrig||{}).projeto||"",tem_banco:$("sfBanco").checked,
+      db_via_ssh:$("sfDbSsh").checked,db_host:$("sfDbHost").value.trim(),db_porta:$("sfDbPorta").value,db_banco:$("sfDbBanco").value.trim(),
+      db_usuario:$("sfDbUsuario").value.trim(),db_senha:$("sfDbSenha").value,manter_senhas:$("sfManter").checked};
+    const r=await post("/api/servidores/salvar",{senha,servidor:s});
+    $("sfMsg").textContent=r.ok?`✓ Salvo: ${(r.mudancas||[]).join("; ")}\n${r.teste||""}`:"⚠ "+r.erro;if(r.ok){$("sfSenha").value="";$("sfDbSenha").value="";carregar()}};
+  $("msLista").addEventListener("click",async ev=>{const e=ev.target.closest("[data-ed]"),t=ev.target.closest("[data-ts]");
+    if(e){ev.preventDefault();abrirForm(e.dataset.ed)}
+    if(t){ev.preventDefault();t.textContent="⏳ testando…";const r=await post("/api/servidores/testar",{nome:t.dataset.ts});alert(r.ok?r.teste:"⚠ "+r.erro);t.textContent="🔌 testar"}});
   $("msLista").onclick=async ev=>{const a=ev.target.closest("[data-rm]");if(!a)return;ev.preventDefault();
     if(!confirm(`Remover o servidor “${a.dataset.rm}” do cadastro? O Jarvis para de vigiar e de mandar alertas dele. (Dá para cadastrar de novo pelo ./servidores-configurar.sh)`))return;
     const senha=prompt("Senha do painel para confirmar:");if(!senha)return;

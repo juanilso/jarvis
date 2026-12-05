@@ -97,6 +97,116 @@ def remover(nome):
     return True
 
 
+def _host_ok(h):
+    h = str(h or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9.\-:\[\]]{1,253}", h):
+        raise Erro("endereço inválido: use o IP público (ex.: 203.0.113.10) ou o domínio, sem http:// e sem espaço")
+    return h
+
+
+def _porta_ok(v, padrao):
+    try:
+        v = int(str(v).strip() or padrao)
+    except ValueError:
+        raise Erro("porta inválida")
+    if not 1 <= v <= 65535:
+        raise Erro("porta inválida (1 a 65535)")
+    return v
+
+
+def formulario(nome):
+    """Campos para editar no painel (sem nenhuma senha: só diz se existe)."""
+    s = servidor(nome)
+    db = s.get("db") or {}
+    return {"nome": nome, "ambiente": s["ambiente"], "host": s.get("host", ""), "porta": s["porta"],
+            "usuario": s.get("usuario", ""), "acesso": "senha" if s.get("senha") else "chave",
+            "tem_senha": bool(s.get("senha")), "pasta": s.get("pasta", ""), "projeto": s.get("projeto", ""),
+            "tem_banco": bool(db), "db_via_ssh": db.get("via_ssh", True), "db_host": db.get("host", "127.0.0.1"),
+            "db_porta": db.get("porta", 3306), "db_banco": db.get("banco", ""), "db_usuario": db.get("usuario", ""),
+            "db_tem_senha": bool(db.get("senha"))}
+
+
+def salvar_painel(f):
+    """Cadastra/edita pelo painel (o mesmo que o ./servidores-configurar.sh faz). Senha vazia = mantém a atual.
+    Se o endereço mudar e houver senha guardada, só mantém a senha com confirmação explícita (manter_senhas),
+    para nenhuma senha ir para um endereço novo sem você saber. Devolve (nome, mudancas)."""
+    dados = _ler()
+    nome = re.sub(r"[^a-z0-9-]", "-", str(f.get("nome") or "").strip().lower()).strip("-")[:40]
+    if not nome:
+        raise Erro("dê um nome curto ao servidor (ex.: xtream)")
+    atual = dados.get(nome, {})
+    host = _host_ok(f.get("host") or atual.get("host"))
+    usuario = str(f.get("usuario") or atual.get("usuario") or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", usuario):
+        raise Erro("usuário SSH inválido (ex.: root)")
+    s = {"ambiente": "producao" if str(f.get("ambiente") or atual.get("ambiente") or "").startswith("p") else "homologacao",
+         "host": host, "porta": _porta_ok(f.get("porta", ""), atual.get("porta", 22)), "usuario": usuario,
+         "pasta": str(f.get("pasta", atual.get("pasta", "")) or "").strip(),
+         "projeto": str(f.get("projeto", atual.get("projeto", "")) or "").strip()}
+    mudou_host = bool(atual) and atual.get("host") != host
+    manter = bool(f.get("manter_senhas"))
+    if f.get("acesso") == "senha":
+        nova = str(f.get("ssh_senha") or "")
+        if nova:
+            s["senha"] = nova
+        elif atual.get("senha") and (not mudou_host or manter):
+            s["senha"] = atual["senha"]
+        elif atual.get("senha"):
+            raise Erro(f"o endereço mudou ({atual.get('host')} → {host}): digite a senha SSH de novo ou marque "
+                       "“é a mesma máquina, manter as senhas”")
+        else:
+            raise Erro("acesso por senha: digite a senha SSH")
+    if f.get("tem_banco"):
+        db_a = atual.get("db") or {}
+        db = {"via_ssh": bool(f.get("db_via_ssh", True)), "host": _host_ok(f.get("db_host") or db_a.get("host") or "127.0.0.1"),
+              "porta": _porta_ok(f.get("db_porta", ""), db_a.get("porta", 3306)),
+              "banco": str(f.get("db_banco") or db_a.get("banco") or "").strip(),
+              "usuario": str(f.get("db_usuario") or db_a.get("usuario") or "").strip()}
+        nova = str(f.get("db_senha") or "")
+        if nova:
+            db["senha"] = nova
+        elif db_a.get("senha"):
+            if (mudou_host or db["host"] != db_a.get("host")) and not manter:
+                raise Erro("o endereço mudou: digite a senha do banco de novo ou marque “é a mesma máquina, manter as senhas”")
+            db["senha"] = db_a["senha"]
+        s["db"] = db
+    mudancas = []
+    for k, rot in (("host", "endereço"), ("porta", "porta SSH"), ("usuario", "usuário"), ("ambiente", "ambiente"), ("pasta", "pasta")):
+        if atual and str(atual.get(k, "")) != str(s.get(k, "")):
+            mudancas.append(f"{rot}: {atual.get(k, '') or '—'} → {s.get(k) or '—'}")
+    if atual and bool(atual.get("senha")) != bool(s.get("senha")):
+        mudancas.append("acesso: " + ("senha" if s.get("senha") else "chave do Jarvis"))
+    elif atual and s.get("senha") and s["senha"] != atual.get("senha"):
+        mudancas.append("senha SSH trocada")
+    db_a, db_n = atual.get("db") or {}, s.get("db") or {}
+    for k, rot in (("host", "host do banco"), ("porta", "porta do banco"), ("banco", "banco"), ("usuario", "usuário do banco")):
+        if atual and str(db_a.get(k, "")) != str(db_n.get(k, "")):
+            mudancas.append(f"{rot}: {db_a.get(k, '') or '—'} → {db_n.get(k, '') or '—'}")
+    if atual and db_n.get("senha") and db_n.get("senha") != db_a.get("senha"):
+        mudancas.append("senha do banco trocada")
+    if atual:  # guarda a versão anterior (dá para voltar)
+        arq_h = os.path.join(DIR, "servidores-historico.json")
+        try:
+            with open(arq_h, encoding="utf-8") as fh:
+                hist = json.load(fh)
+        except (OSError, ValueError):
+            hist = {}
+        chave_h, i = f"{nome}@{datetime.datetime.now().isoformat(timespec='seconds')}", 1
+        while chave_h in hist:
+            i += 1
+            chave_h = chave_h.split("#")[0] + f"#{i}"
+        hist[chave_h] = atual
+        hist = dict(list(hist.items())[-50:])
+        fd = os.open(arq_h + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(hist, fh, ensure_ascii=False, indent=2)
+        os.replace(arq_h + ".tmp", arq_h)
+    dados[nome] = s
+    _gravar(dados)
+    _auditar({"nome": nome, **s}, "cadastro", "painel: " + ("; ".join(mudancas) if atual else "novo servidor"), True)
+    return nome, (mudancas if atual else ["cadastrado agora"])
+
+
 def listar():
     return [publico({"nome": n, "porta": 22, "ambiente": "homologacao", **s}) for n, s in _ler().items()]
 
