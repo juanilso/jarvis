@@ -111,6 +111,16 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.2.0 — 💬 Conversas do WhatsApp no painel (ver e responder os clientes)
+
+- Painel → 📱 WhatsApp → “💬 Conversas com os clientes” (ou /conversas): lista das conversas (mais recente primeiro,
+  com número de não lidas, “🙋 com você” / “⏳ esperando”), busca, e a conversa inteira: cliente, 🤖 robô (Juliana/
+  Reginaldo), 🙋 você e ⚙️ automáticas (pagamento). Atualiza sozinha a cada 4 s. Abas Número 1 / Número 2.
+- Responder pelo painel manda na hora pelo WhatsApp (precisa do QR Code conectado) e cala o robô nessa conversa,
+  igual quando você responde pelo celular (volta sozinho depois do tempo configurado). Botões 🙋 Assumir (calar o
+  robô sem mandar nada) e 🤖 Devolver ao robô. Funciona no celular também.
+- O histórico das conversas fica 60 dias (começa a contar a partir desta versão).
+
 ## Jarvis 2.1.3 — o FastFlow passou a mandar o login na linha “🔖 Login:”
 
 - Causa: o Jarvis só procurava o login em “Nome informado” (que agora traz o NOME do cliente). A mensagem nova tem a

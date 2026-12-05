@@ -1046,7 +1046,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"whatsapp": atendimento.status_whatsapp(), "atendimento": atendimento.resumo(),
                                "vigia": {"ligado": v.get("ligado", True), "ultimo": v.get("ultimo"),
                                          "min": vigia_whatsapp.INTERVALO // 60},
-                               "linhas": [{"n": n, "nome": linhas.nome(n)} for n in linhas.lista()],
+                               "linhas": [{"n": n, "nome": linhas_cx.nome(n)} for n in linhas_cx.lista()],
                                "bloqueados": atendimento.bloqueados()})
         if url.path == "/api/whatsapp/qr":
             try:
@@ -1339,6 +1339,23 @@ class Handler(BaseHTTPRequestHandler):
             if not c:
                 return self._json({"erro": "não encontrado"}, 404)
             return self._arquivo(c)
+        if url.path == "/api/whatsapp/caixa":  # 💬 lista de conversas ou uma conversa (linha=1|2, chat=…)
+            import linhas as linhas_cx
+            q = urllib.parse.parse_qs(url.query)
+            at_l = linhas_cx.modulos(q.get("linha", ["1"])[0])[0]
+            if q.get("chat"):
+                return self._json(at_l.caixa_conversa(q["chat"][0]))
+            return self._json({"conversas": at_l.caixa_lista(), "linhas": [{"n": n, "nome": linhas.nome(n)} for n in linhas.lista()],
+                               "ligado": at_l.resumo().get("ligado", True)})
+        if url.path == "/conversas":
+            caminho = os.path.join(os.path.dirname(os.path.abspath(__file__)), "conversas.html")
+            with open(caminho, "rb") as f:
+                corpo = f.read()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            return self.wfile.write(corpo)
         if url.path == "/escritorio":
             caminho = os.path.join(os.path.dirname(os.path.abspath(__file__)), "escritorio.html")
             with open(caminho, encoding="utf-8") as f:
@@ -1448,6 +1465,20 @@ class Handler(BaseHTTPRequestHandler):
             except json.JSONDecodeError:
                 return self._json({"erro": "JSON inválido"}, 400)
             a = d.get("acao")
+            if a in ("caixa_enviar", "caixa_assumir", "caixa_devolver"):  # 💬 Conversas do painel
+                import linhas as linhas_cx
+                at_l = linhas_cx.modulos(d.get("linha") or 1)[0]
+                chat = str(d.get("chat") or "")
+                try:
+                    if a == "caixa_enviar":
+                        at_l.caixa_enviar(chat, str(d.get("texto") or "")[:4000])
+                    else:
+                        at_l.caixa_assumir(chat, a == "caixa_assumir")
+                except ValueError as x:
+                    return self._json({"ok": False, "erro": str(x)}, 400)
+                except Exception as x:  # noqa: BLE001
+                    return self._json({"ok": False, "erro": f"WhatsApp não enviou ({type(x).__name__}): veja se o QR Code está conectado"}, 502)
+                return self._json({"ok": True})
             if a == "iniciar":
                 return self._json({"ok": atendimento.iniciar_sessao()})
             if a == "ligar":

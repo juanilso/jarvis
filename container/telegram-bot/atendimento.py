@@ -168,7 +168,122 @@ def _historico(chat):
     return [m for m in msgs if m.get("t", 0) > limite]
 
 
+# ------------------------------------------------------------------ 💬 caixa de conversas do painel
+CAIXA = os.path.join(DIR, "caixa")
+_trava_caixa = threading.Lock()
+
+
+def _caixa_arq(chat):
+    return os.path.join(CAIXA, hashlib.sha256(chat.encode()).hexdigest()[:24] + ".jsonl")
+
+
+def caixa_registrar(chat, papel, texto):
+    """Toda mensagem de/para cliente (cliente, robô, você, sistema) fica no 💬 Conversas do painel (60 dias)."""
+    if not chat or chat.endswith("@g.us") or chat.endswith("@broadcast"):
+        return
+    try:
+        with _trava_caixa:
+            os.makedirs(CAIXA, exist_ok=True)
+            with open(_caixa_arq(chat), "a", encoding="utf-8") as f:
+                f.write(json.dumps({"t": time.time(), "p": papel, "x": str(texto)[:4000]}, ensure_ascii=False) + "\n")
+            arq_i = os.path.join(CAIXA, "indice.json")
+            try:
+                idx = json.load(open(arq_i, encoding="utf-8"))
+            except (OSError, ValueError):
+                idx = {}
+            it = idx.get(chat, {"nao_lidas": 0})
+            it.update(t=time.time(), x=str(texto)[:120], p=papel)
+            if papel == "cliente":
+                it["nao_lidas"] = it.get("nao_lidas", 0) + 1
+            idx[chat] = it
+            corte = time.time() - 60 * 86400
+            idx = {c: v for c, v in idx.items() if v.get("t", 0) > corte}
+            tmp = arq_i + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(idx, f, ensure_ascii=False)
+            os.replace(tmp, arq_i)
+    except Exception as x:  # noqa: BLE001
+        print("caixa:", x, flush=True)
+
+
+def caixa_lista(n=80):
+    try:
+        idx = json.load(open(os.path.join(CAIXA, "indice.json"), encoding="utf-8"))
+    except (OSError, ValueError):
+        idx = {}
+    e = _ler_estado()
+    agora = time.time()
+    out = []
+    for chat, it in sorted(idx.items(), key=lambda kv: kv[1].get("t", 0), reverse=True)[:n]:
+        ate = e.get("humano", {}).get(chat, 0)
+        out.append({"chat": chat, "numero": _numero(e, chat), "nome": e.get("nomes", {}).get(chat, ""),
+                    "t": it.get("t"), "x": it.get("x", ""), "p": it.get("p"), "nao_lidas": it.get("nao_lidas", 0),
+                    "com_voce": int(ate - agora) if ate > agora else 0,
+                    "esperando": chat in e.get("esperando", {}) and ate <= agora})
+    return out
+
+
+def caixa_conversa(chat, n=300):
+    try:
+        with open(_caixa_arq(chat), encoding="utf-8") as f:
+            linhas_c = f.readlines()[-n:]
+    except OSError:
+        linhas_c = []
+    msgs = []
+    for ln in linhas_c:
+        try:
+            msgs.append(json.loads(ln))
+        except ValueError:
+            pass
+    with _trava_caixa:  # abriu = lida
+        arq_i = os.path.join(CAIXA, "indice.json")
+        try:
+            idx = json.load(open(arq_i, encoding="utf-8"))
+            if chat in idx and idx[chat].get("nao_lidas"):
+                idx[chat]["nao_lidas"] = 0
+                with open(arq_i, "w", encoding="utf-8") as f:
+                    json.dump(idx, f, ensure_ascii=False)
+        except (OSError, ValueError):
+            pass
+    e = _ler_estado()
+    ate = e.get("humano", {}).get(chat, 0)
+    return {"chat": chat, "numero": _numero(e, chat), "nome": e.get("nomes", {}).get(chat, ""), "mensagens": msgs,
+            "com_voce": int(ate - time.time()) if ate > time.time() else 0}
+
+
+def caixa_enviar(chat, texto):
+    """Você responde pelo painel: sai na hora pelo WhatsApp e o robô fica calado nessa conversa (como no celular)."""
+    texto = str(texto or "").strip()
+    if not texto:
+        raise ValueError("escreva a mensagem")
+    if not chat or "@" not in chat:
+        raise ValueError("conversa inválida")
+    enviar(chat, texto, proteger=False)  # se o WhatsApp falhar, nada muda (o erro volta para o painel)
+    with _lock:
+        e = _ler_estado()
+        e.setdefault("humano", {})[chat] = time.time() + _seg_humano()
+        e.get("esperando", {}).pop(chat, None)
+        _evento(e, chat, "🙋 você respondeu pelo painel: robô calado nessa conversa", texto)
+        _salvar_estado(e)
+    _guardar(chat, "dono", texto)
+    diario(chat, "dono", texto)
+
+
+def caixa_assumir(chat, assumir_=True):
+    with _lock:
+        e = _ler_estado()
+        if assumir_:
+            e.setdefault("humano", {})[chat] = time.time() + _seg_humano()
+            _evento(e, chat, "🙋 você assumiu pelo painel")
+        else:
+            e.get("humano", {}).pop(chat, None)
+            e.get("esperando", {}).pop(chat, None)
+            _evento(e, chat, "🤖 você devolveu ao robô pelo painel")
+        _salvar_estado(e)
+
+
 def _guardar(chat, papel, texto):
+    caixa_registrar(chat, papel, texto)
     msgs = _historico(chat) + [{"p": papel, "x": texto[:1500], "t": time.time()}]
     os.makedirs(os.path.dirname(_arq_conversa(chat)), exist_ok=True)
     with open(_arq_conversa(chat), "w", encoding="utf-8") as f:
@@ -654,6 +769,7 @@ def _salvar_fila(f):
 
 def enviar_sistema(chat, texto):
     """Mensagem que o ROBÔ inicia (pagamento): entra na fila protegida. Devolve um texto de situação."""
+    caixa_registrar(chat, "sistema", texto)
     with _fila_lock:
         f = _ler_fila()
         f["itens"].append({"chat": chat, "texto": texto, "ts": time.time()})
