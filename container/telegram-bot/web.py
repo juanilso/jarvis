@@ -1814,6 +1814,23 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": True})
         if url.path == "/api/servidores/config":
             return self._json({"ok": True, "config": vigia_servidores.salvar(dados)})
+        if url.path == "/api/servidores/remover":  # máquina cancelada: sai do cadastro e dos alertas (pede a senha)
+            if not self._senha_ok(dados):
+                return self._json({"ok": False, "erro": "senha do painel incorreta"}, 403)
+            import servidores as srv_mod
+            nome_r = str(dados.get("nome") or "")
+            try:
+                srv_mod.remover(nome_r)
+            except srv_mod.Erro as e:
+                return self._json({"ok": False, "erro": str(e)}, 400)
+            try:
+                e_v = vigia_servidores._estado()
+                e_v.get("alvos", {}).pop(nome_r, None)
+                vigia_servidores._gravar_estado(e_v)
+            except Exception:  # noqa: BLE001
+                pass
+            rotinas.avisar_telegram(f"🗑 Servidor “{nome_r}” removido do cadastro pelo painel (não será mais vigiado).")
+            return self._json({"ok": True})
         if url.path == "/api/servidores/verificar":
             if vigia_servidores.STATUS["rodando"]:
                 return self._json({"ok": False, "erro": "já estou verificando"}, 409)

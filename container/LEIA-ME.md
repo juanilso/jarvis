@@ -111,6 +111,11 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.2.1 — remover servidor cancelado pelo painel
+
+- 🧠 Cérebro › 🛠 Servidores e sites › “SERVIDORES CADASTRADOS”: cada um tem “🗑 remover” (pede a senha do painel,
+  avisa no Telegram). Sai do cadastro e dos alertas na hora; fica uma cópia em servidores-removidos.json.
+
 ## Jarvis 2.2.0 — 💬 Conversas do WhatsApp no painel (ver e responder os clientes)
 
 - Painel → 📱 WhatsApp → “💬 Conversas com os clientes” (ou /conversas): lista das conversas (mais recente primeiro,

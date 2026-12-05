@@ -2153,13 +2153,17 @@ document.querySelectorAll("button.pedeCod").forEach(b=>b.onclick=async()=>{b.dis
       return `<div class="alvo ${r.ok?"":"ruim"}"><b>${r.ok?"✅":"⚠️"} ${esc(n)}</b>${r.ambiente?` <span class="meta">(${esc(r.ambiente)})</span>`:""}
         <div class="meta">${esc(det)} · ${new Date(r.quando*1000).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}</div>
         ${(r.problemas||[]).map(p=>`<div class="prob">• ${esc(p)}</div>`).join("")}</div>`}).join(""):'<div class="waDica">Nenhuma verificação ainda: toque em “Verificar agora”.</div>';
-    $("msLista").innerHTML=(d.servidores||[]).length?(d.servidores||[]).map(s=>`• <b>${esc(s.nome)}</b> — ${esc(s.usuario)}@${esc(s.host)} (${esc(s.ambiente)})`).join("<br>"):"Nenhum servidor cadastrado.";
+    $("msLista").innerHTML=(d.servidores||[]).length?(d.servidores||[]).map(s=>`• <b>${esc(s.nome)}</b> — ${esc(s.usuario)}@${esc(s.host)} (${esc(s.ambiente)}) <a href="#" data-rm="${esc(s.nome)}" title="Tirar do cadastro (máquina cancelada): para de vigiar e de avisar">🗑 remover</a>`).join("<br>"):"Nenhum servidor cadastrado.";
     $("msSites").value=(c.sites||[]).map(s=>s.url+(s.nome?" "+s.nome:"")).join("\n");
     $("msDisco").value=c.disco;$("msMem").value=c.memoria;$("msCarga").value=c.carga;$("msCert").value=c.cert_dias;$("msInt").value=c.intervalo_min;
     $("msHora").value=c.resumo_hora||"";$("msIgn").value=(c.ignorar||[]).join(", ");$("msLigado").checked=c.ligado!==false;
     if(d.rodando)setTimeout(carregar,3000)}
   $("msVerificar").onclick=async()=>{const r=await (await fetch("/api/servidores/verificar",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})).json().catch(()=>({}));
     $("msInfo").textContent=r.ok?"⏳ verificando…":(r.erro||"");setTimeout(carregar,2500)};
+  $("msLista").onclick=async ev=>{const a=ev.target.closest("[data-rm]");if(!a)return;ev.preventDefault();
+    if(!confirm(`Remover o servidor “${a.dataset.rm}” do cadastro? O Jarvis para de vigiar e de mandar alertas dele. (Dá para cadastrar de novo pelo ./servidores-configurar.sh)`))return;
+    const senha=prompt("Senha do painel para confirmar:");if(!senha)return;
+    const r=await (await fetch("/api/servidores/remover",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({nome:a.dataset.rm,senha})})).json().catch(()=>({erro:"sem conexão"}));alert(r.ok?"🗑 Removido. Não vai mais receber alertas dele.":"⚠ "+r.erro);if(r.ok)carregar()};
   $("msSalvar").onclick=async()=>{const corpo={ligado:$("msLigado").checked,disco:+$("msDisco").value,memoria:+$("msMem").value,carga:+$("msCarga").value,
       cert_dias:+$("msCert").value,intervalo_min:+$("msInt").value,resumo_hora:$("msHora").value,
       ignorar:$("msIgn").value.split(",").map(x=>x.trim()).filter(Boolean),

@@ -76,6 +76,27 @@ def publico(s):
                       f"{', por túnel SSH' if db.get('via_ssh', True) else ''})") if db else ""}
 
 
+def remover(nome):
+    """Tira um servidor do cadastro (máquina cancelada). Guarda uma cópia em servidores-removidos.json (dá para
+    recadastrar pelo ./servidores-configurar.sh)."""
+    dados = _ler()
+    if nome not in dados:
+        raise Erro(f"servidor “{nome}” não está cadastrado")
+    arq_r = os.path.join(DIR, "servidores-removidos.json")
+    try:
+        with open(arq_r, encoding="utf-8") as f:
+            removidos = json.load(f)
+    except (OSError, ValueError):
+        removidos = {}
+    removidos[f"{nome}@{datetime.datetime.now().isoformat(timespec='seconds')}"] = dados.pop(nome)
+    fd = os.open(arq_r + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(removidos, f, ensure_ascii=False, indent=2)
+    os.replace(arq_r + ".tmp", arq_r)
+    _gravar(dados)
+    return True
+
+
 def listar():
     return [publico({"nome": n, "porta": 22, "ambiente": "homologacao", **s}) for n, s in _ler().items()]
 
