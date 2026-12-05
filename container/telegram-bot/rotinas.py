@@ -322,6 +322,13 @@ def executar(dados, publicar, pool, estado):
         t = str(dados.get("texto") or "").strip()
         if t.lower().startswith("refazer"):
             return 200, {"ok": True, "texto": pagamentos.refazer(t[7:])}
+        if t.lower().startswith("pendentes"):
+            return 200, {"ok": True, "texto": pagamentos.pendentes_texto()}
+        if t.lower().startswith("varrer"):
+            return 200, {"ok": True, "texto": pagamentos.varrer()}
+        m_l = re.match(r"login\s+#?(\d+)\s+(\S+)", t, re.I)
+        if m_l:
+            return 200, {"ok": True, "texto": pagamentos.completar_login(m_l.group(1), m_l.group(2))}
         return 200, {"ok": True, "texto": pagamentos.simular(t) if t else pagamentos.status_texto()}
     if acao in ("painel_consultar", "painel_teste"):  # para fluxos do n8n
         import painel_api

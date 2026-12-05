@@ -24,6 +24,12 @@ MENSAGENS = {
                         "*login (usuário)* do aplicativo, por favor."
                         " || Oi {nome}, tudo bem? Seu pagamento de {valor} chegou! ✅ Me passa o seu *usuário* do app "
                         "para eu liberar?"),
+    "pag_login_nao_achado": ("Não encontrei esse login. 🤔 No aplicativo (Android), toque em *Perfil*: o seu login "
+                             "aparece lá — me manda exatamente como está escrito. Se você usa o aplicativo da *TV* "
+                             "(outro app), me avisa que o atendente já te ajuda."),
+    "pag_login_desisto": "Não consegui achar esse login. 😕 Já avisei o atendente, ele te chama em instantes!",
+    "pag_tv_aguardar": ("Entendi, no aplicativo da TV o login não aparece. 👍 Já avisei o atendente: ele vai te "
+                        "chamar aqui para concluir a renovação, só aguarda um pouquinho."),
     "pag_ja_renovado": ("Seu pagamento de {valor} já foi confirmado e o acesso *{login}* já está renovado até "
                         "*{vencimento}*{telas}. ✅ É só usar normalmente!"
                         " || Tudo certo, {nome}! O acesso *{login}* já foi renovado: vale até *{vencimento}*{telas}. 🙌"),
@@ -39,6 +45,9 @@ NOMES_MENSAGENS = {
     "pag_liberando": "Pagamento recebido, renovação manual (você renova)",
     "pag_pedir_login": "Pagamento recebido sem login: pedir o login",
     "pag_ja_renovado": "Cliente avisa que pagou e o Jarvis já tinha renovado",
+    "pag_login_nao_achado": "Login do pagamento não existe: ensinar a achar no app (Perfil)",
+    "pag_login_desisto": "Login inválido 3 vezes: chamar o atendente",
+    "pag_tv_aguardar": "Cliente usa o app da TV (sem login visível): pedir para aguardar você",
     "login_nao_encontrado": "Login informado não existe",
     "consulta_ativo": "Consulta: acesso ativo",
     "consulta_vencido": "Consulta: acesso vencido",

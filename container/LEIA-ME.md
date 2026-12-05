@@ -111,6 +111,21 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.3.0 — pagamento sem login: o cliente manda o login e o robô renova
+
+- Cliente manda o login no WhatsApp (mesmo sem dizer “paguei”, e mesmo quando o WhatsApp esconde o número com um
+  ID “@lid”): o robô procura pagamento SEM login do mesmo telefone (7 dias), confere o login no painel e renova
+  aquele login — não importa o vencimento — e responde que foi renovado.
+- Login que não existe: explica onde achar (aplicativo Android → *Perfil*) e que, se usa o app da TV, é só avisar.
+  Usa o app da TV (sem login visível): pede para aguardar, marca a conversa como “esperando” e te avisa no Telegram.
+  3 logins inválidos: chama você.
+- **Telegram (para os que já ficaram para trás):**
+  - `/pagamentos pendentes` — pagamentos sem login ou com falha (7 dias), e se o cliente já chamou.
+  - `/pagamentos varrer` — procura nas conversas do WhatsApp (pelo telefone) o login que o cliente mandou; achando UM
+    login válido, renova e avisa o cliente.
+  - `/pagamentos login 172685 90045297` — você informa o login daquele pagamento: renova e avisa o cliente.
+- Mensagens novas editáveis em Configurar atendimento (login não achado / app da TV / chamar atendente).
+
 ## Jarvis 2.2.1 — remover servidor cancelado pelo painel
 
 - 🧠 Cérebro › 🛠 Servidores e sites › “SERVIDORES CADASTRADOS”: cada um tem “🗑 remover” (pede a senha do painel,
