@@ -1046,7 +1046,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"whatsapp": atendimento.status_whatsapp(), "atendimento": atendimento.resumo(),
                                "vigia": {"ligado": v.get("ligado", True), "ultimo": v.get("ultimo"),
                                          "min": vigia_whatsapp.INTERVALO // 60},
-                               "linhas": [{"n": n, "nome": linhas_cx.nome(n)} for n in linhas_cx.lista()],
+                               "linhas": [{"n": n, "nome": linhas.nome(n)} for n in linhas.lista()],
                                "bloqueados": atendimento.bloqueados()})
         if url.path == "/api/whatsapp/qr":
             try:
@@ -1340,9 +1340,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"erro": "não encontrado"}, 404)
             return self._arquivo(c)
         if url.path == "/api/whatsapp/caixa":  # 💬 lista de conversas ou uma conversa (linha=1|2, chat=…)
-            import linhas as linhas_cx
             q = urllib.parse.parse_qs(url.query)
-            at_l = linhas_cx.modulos(q.get("linha", ["1"])[0])[0]
+            at_l = linhas.modulos(q.get("linha", ["1"])[0])[0]
             if q.get("chat"):
                 return self._json(at_l.caixa_conversa(q["chat"][0]))
             return self._json({"conversas": at_l.caixa_lista(), "linhas": [{"n": n, "nome": linhas.nome(n)} for n in linhas.lista()],
@@ -1466,8 +1465,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"erro": "JSON inválido"}, 400)
             a = d.get("acao")
             if a in ("caixa_enviar", "caixa_assumir", "caixa_devolver"):  # 💬 Conversas do painel
-                import linhas as linhas_cx
-                at_l = linhas_cx.modulos(d.get("linha") or 1)[0]
+                at_l = linhas.modulos(d.get("linha") or 1)[0]
                 chat = str(d.get("chat") or "")
                 try:
                     if a == "caixa_enviar":
