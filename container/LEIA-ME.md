@@ -111,6 +111,15 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.12.1 — Telegram no painel com cara de WhatsApp
+
+- O botão 📨 Telegram do painel abre direto as suas contas (`/tgpessoal`): conversas e grupos à esquerda (com foto
+  de iniciais, não lidas e hora), mensagens à direita ao clicar. Até 150 conversas.
+- ⭐ Favoritar (estrela no topo da conversa): os grupos importantes que ficam lá embaixo sobem para “⭐ Favoritas”.
+- Filtros: Todas · Não lidas · Favoritas · Grupos · Pessoas · Bots e canais. Abre sozinha a última conversa vista.
+- “🤖 Jarvis (bot do painel)” aparece na mesma lista (avisos, renovações e conversa com o Jarvis), com envio.
+- 📰 (ao lado da busca): tudo das últimas horas de todas as conversas, para auditoria.
+
 ## Jarvis 2.12.0 — Juliana volta nas pendências e organiza o WhatsApp
 
 - **🔁 Revisão das pendências** (sozinha a cada 30 min, botão “🔁 Revisar pendências” no 📋 Status ou

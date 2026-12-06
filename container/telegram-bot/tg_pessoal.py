@@ -337,7 +337,7 @@ def _nome(ent):
                                                     if x) or getattr(ent, "username", None) or ""
 
 
-def conversas(limite=60, conta="pessoal"):
+def conversas(limite=150, conta="pessoal"):
     cli = _usar(conta)
 
     async def _c():
@@ -345,7 +345,8 @@ def conversas(limite=60, conta="pessoal"):
         for d in await cli.get_dialogs(limit=min(int(limite), 150)):
             m = d.message
             out.append({"id": str(d.id), "nome": d.name or "(sem nome)", "nao_lidas": d.unread_count or 0,
-                        "tipo": "grupo" if d.is_group else "canal" if d.is_channel else "pessoa",
+                        "tipo": "grupo" if d.is_group else "canal" if d.is_channel else
+                        "bot" if getattr(getattr(d, "entity", None), "bot", False) else "pessoa",
                         "x": _texto_msg(m)[:120] if m else "", "eu": bool(m and m.out),
                         "t": m.date.timestamp() if m and m.date else 0, "fixada": bool(getattr(d, "pinned", False))})
         return out
