@@ -8,5 +8,7 @@ __pycache__/
 .env.whatsapp
 .env.atendimento
 .env.pagamentos
+.env.telegramweb
+container/.env.telegramweb
 container/.env.ajudantes
 .env.ajudantes

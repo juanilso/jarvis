@@ -1,0 +1,7 @@
+# Segredos e coisas locais nunca entram na imagem (o build copia a pasta do repositório)
+.git
+**/.env
+**/.env.*
+!**/.env.*.exemplo
+**/__pycache__
+**/*.bak.*

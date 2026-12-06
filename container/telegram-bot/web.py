@@ -1360,9 +1360,10 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 desde = 0
             return self._json({"mensagens": telegram_espelho.listar(desde, 400, q.get("busca", [""])[0])})
-        if url.path in ("/conversas", "/telegram", "/tgpessoal"):
+        if url.path in ("/conversas", "/telegram", "/tgpessoal", "/tgweb"):
             caminho = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                   {"/conversas": "conversas.html", "/telegram": "telegram.html"}.get(url.path, "tgpessoal.html"))
+                                   {"/conversas": "conversas.html", "/telegram": "telegram.html",
+                                    "/tgweb": "tgweb.html"}.get(url.path, "tgpessoal.html"))
             with open(caminho, "rb") as f:
                 corpo = f.read()
             self.send_response(200)

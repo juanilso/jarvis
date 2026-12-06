@@ -295,7 +295,34 @@ services:
     mem_limit: 1g   # o navegador do cofre (portais) só abre quando usado e fecha sozinho depois de 10 min
     restart: unless-stopped
 
+  telegramweb:   # 🌐 Telegram Web num navegador NO SERVIDOR, visto pelo painel (./telegramweb-configurar.sh)
+    image: lscr.io/linuxserver/chromium:latest
+    container_name: jarvis-telegram-web
+    profiles: ["telegramweb"]
+    env_file:
+      - path: .env.telegramweb   # só CUSTOM_USER e PASSWORD (login do navegador); nenhum outro contêiner lê
+        required: false
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: America/Sao_Paulo
+      LC_ALL: pt_BR.UTF-8
+      TITLE: Telegram · Jarvis
+      CHROME_CLI: --app=https://web.telegram.org/k/ --lang=pt-BR
+    volumes:
+      - telegramweb-config:/config   # perfil do navegador: a sessão do Telegram Web fica aqui (QR Code uma vez)
+    ports:
+      - "127.0.0.1:3101:3000"   # só pelo Tailscale (tailscale serve --https=8443), nunca aberto na internet
+    networks: [telegramweb]   # rede só dele: os agentes e os outros contêineres não alcançam este navegador
+    shm_size: "1gb"
+    mem_limit: 1536m
+    restart: unless-stopped
+
+networks:
+  telegramweb:
+
 volumes:
+  telegramweb-config:
   cofre-dados:
   cofre-broker:
   claude-config:

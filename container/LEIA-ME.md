@@ -111,6 +111,18 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.13.0 — 🌐 Telegram Web dentro do painel (navegador no servidor)
+
+- Novo contêiner `telegramweb` (perfil `telegramweb`): Chromium da LinuxServer rodando NO SERVIDOR com o Telegram
+  Web aberto. Ligue com `./telegramweb-configurar.sh` (cria usuário/senha em `.env.telegramweb`, sobe o navegador e
+  publica pelo Tailscale em https://<sua-vps>.ts.net:8443). Conecte UMA vez pelo QR Code (Telegram → Dispositivos →
+  Conectar dispositivo); a sessão fica no servidor e o celular pode ficar desligado.
+- No painel: 📨 Telegram → **🌐 Telegram Web** (`/tgweb`) mostra o Telegram Web numa janela; “↗ Abrir em tela cheia”
+  para celulares que bloqueiam login dentro de janela.
+- Segurança: escuta só em 127.0.0.1 (sai pelo Tailscale, nunca na internet), com usuário e senha próprios; numa
+  rede Docker só dele (os agentes e os outros contêineres não o alcançam). Desligar: `./telegramweb-configurar.sh desligar`.
+- `.dockerignore` novo: arquivos `.env*` (senhas) e `.git` não entram mais na imagem durante o build.
+
 ## Jarvis 2.12.2 — Telegram: botão “➕ Conectar outra conta” mais claro
 
 - O botão para a segunda conta (ex.: a que recebe os pagamentos) ficou explícito e já sugere o nome “pagamentos”.
