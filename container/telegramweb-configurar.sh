@@ -2,6 +2,7 @@
 # 🌐 Liga o Telegram Web num navegador que roda NO SERVIDOR, para você usar pelo painel (📨 Telegram → 🌐 Telegram Web)
 # de qualquer aparelho, com o celular desligado. Rode na VPS, dentro da pasta container/:   ./telegramweb-configurar.sh
 # Pode rodar de novo (mantém a senha e a sessão do Telegram). Para desligar: ./telegramweb-configurar.sh desligar
+# Diagnóstico (não mostra a senha):  ./telegramweb-configurar.sh status
 #
 # Segurança: o navegador só escuta em 127.0.0.1 e sai para você pelo Tailscale (como o cofre), com usuário e senha
 # próprios (.env.telegramweb, que só este contêiner lê). Fica numa rede Docker só dele: os agentes não o alcançam.
@@ -9,6 +10,18 @@ set -euo pipefail
 cd "$(dirname "$0")"
 ENV=.env.telegramweb
 PORTA_TS=8443
+
+if [ "${1:-}" = "status" ]; then   # diagnóstico: mande a saída inteira para o Jarvis
+  echo "== contêiner =="; docker ps -a --filter name=jarvis-telegram-web --format '{{.Names}}  {{.Status}}' || true
+  echo "== últimas linhas do log =="; docker logs --tail 40 jarvis-telegram-web 2>&1 | sed -E 's/(PASSWORD=)[^ ]+/\1***/' || true
+  echo "== resposta local (127.0.0.1:3101) =="
+  curl -s -o /dev/null -w 'sem senha: HTTP %{http_code}\n' http://127.0.0.1:3101/ || echo "não respondeu"
+  U="$(grep -E '^CUSTOM_USER=' "$ENV" 2>/dev/null | cut -d= -f2-)"; S="$(grep -E '^PASSWORD=' "$ENV" 2>/dev/null | cut -d= -f2-)"
+  curl -s -D - -o /dev/null -u "$U:$S" http://127.0.0.1:3101/ 2>/dev/null | grep -iE '^(HTTP|x-frame-options|content-security-policy)' || echo "com senha: não respondeu"
+  echo "== tailscale serve =="; tailscale serve status 2>&1 | head -20 || sudo tailscale serve status 2>&1 | head -20 || true
+  echo "== memória livre =="; free -m | head -2
+  exit 0
+fi
 
 if [ "${1:-}" = "desligar" ]; then
   docker compose --profile telegramweb stop telegramweb || true
