@@ -30,6 +30,12 @@ MENSAGENS = {
     "pag_login_desisto": "Não consegui achar esse login. 😕 Já avisei o atendente, ele te chama em instantes!",
     "pag_aguardando": ("Achei o seu login *{login}* aqui. 👍 O pagamento ainda não apareceu no sistema; assim que ele "
                        "cair eu renovo na hora e te aviso aqui. Se puder, me manda o comprovante."),
+    "pag_pedir_comprovante": ("Achei o seu login *{login}* aqui. 👍 O pagamento ainda não apareceu no sistema: me manda "
+                              "o *comprovante* (print do PIX) que eu já libero o seu acesso na hora."),
+    "pag_comprovante_pedir_login": ("Recebi o seu comprovante. ✅ Agora me manda o seu *login (usuário)* do aplicativo "
+                                    "(no app Android fica em *Perfil*) que eu já renovo."),
+    "pag_comprovante_conferir": ("Recebi o seu comprovante. 🙏 Preciso só conferir um detalhe dele e já te confirmo por "
+                                 "aqui, em instantes."),
     "pag_tv_aguardar": ("Entendi, no aplicativo da TV o login não aparece. 👍 Já avisei o atendente: ele vai te "
                         "chamar aqui para concluir a renovação, só aguarda um pouquinho."),
     "pag_ja_renovado": ("Seu pagamento de {valor} já foi confirmado e o acesso *{login}* já está renovado até "
@@ -50,6 +56,9 @@ NOMES_MENSAGENS = {
     "pag_login_nao_achado": "Login do pagamento não existe: ensinar a achar no app (Perfil)",
     "pag_login_desisto": "Login inválido 3 vezes: chamar o atendente",
     "pag_aguardando": "Cliente mandou o login, mas o pagamento ainda não apareceu",
+    "pag_pedir_comprovante": "Cliente mandou o login, pagamento não apareceu: pedir o comprovante",
+    "pag_comprovante_pedir_login": "Comprovante válido, falta o login: pedir o login",
+    "pag_comprovante_conferir": "Comprovante não passou nas regras: dizer que vai conferir",
     "pag_tv_aguardar": "Cliente usa o app da TV (sem login visível): pedir para aguardar você",
     "login_nao_encontrado": "Login informado não existe",
     "consulta_ativo": "Consulta: acesso ativo",

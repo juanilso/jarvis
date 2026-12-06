@@ -613,6 +613,8 @@ def tratar(msg):
         texto = texto.partition(" ")[2].strip()
     if texto.split()[0].split("@")[0].lower() == "/pagina":  # atalho: criar uma página (skill criar-pagina)
         texto = "/jarvis:pagina" + texto[len(texto.split()[0]):]
+    if texto.split()[0].split("@")[0].lower() == "/resumo":  # 📋 resumo do atendimento agora
+        texto = "/pagamentos resumo"
     if texto.split()[0].split("@")[0].lower() == "/pagamentos":  # 💰 últimos pagamentos e o que o Jarvis fez
         import urllib.request
         try:

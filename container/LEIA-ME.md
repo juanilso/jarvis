@@ -111,6 +111,20 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.7.0 — Juliana renova pelo comprovante, diz que já está ativo e te manda só resumo
+
+- **Login sem pagamento no Telegram → pede o comprovante.** Comprovante + login (em qualquer ordem) → renova na hora,
+  se passar nas regras fixas: valor de um plano, data dos últimos 3 dias, recebedor = você (painel: “Recebedor do
+  PIX”), comprovante nunca usado antes (ID da transação). Não passou → diz ao cliente que vai conferir e entra no
+  resumo como “precisa de você”. Desligável no painel.
+- **Conciliação:** quando o pagamento aparece depois no FastFlow, é ligado à renovação do comprovante e NÃO renova de
+  novo. Não apareceu em 24 h → o resumo pede para você conferir no banco.
+- **“Já foi ativado”:** renovado no modo passivo e o cliente chama (com qualquer mensagem) → a resposta começa dizendo
+  que o acesso já está renovado e até quando; a IA nunca mais diz que alguém “vai verificar” um pagamento confirmado.
+- **📋 Resumo da Juliana:** os avisos de pagamentos e de “cliente precisa de você” viram um resumo (padrão a cada 3 h;
+  o que precisa de você sai em até 15 min, agrupado; de madrugada só o urgente). Também no WhatsApp quando a Juliana
+  fala com você. `/resumo` manda na hora. Painel → Painel do IPTV: intervalo, minutos do urgente, comprovante, recebedor.
+
 ## Jarvis 2.6.0 — 🏋️ Coach com material visual e avaliação corporal por foto
 
 - **Canva no Coach:** ele recebe as mesmas contas do Canva do Estúdio (com a dica de procurar as ferramentas

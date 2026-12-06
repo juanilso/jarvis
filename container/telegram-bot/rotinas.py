@@ -322,6 +322,9 @@ def executar(dados, publicar, pool, estado):
         t = str(dados.get("texto") or "").strip()
         if t.lower().startswith("refazer"):
             return 200, {"ok": True, "texto": pagamentos.refazer(t[7:])}
+        if t.lower().startswith("resumo"):  # /resumo: o resumo da Juliana agora
+            import resumo_atend
+            return 200, {"ok": True, "texto": resumo_atend.enviar_se_hora(forcar=True, mandar=False)}
         if t.lower().startswith("pendentes"):
             return 200, {"ok": True, "texto": pagamentos.pendentes_texto()}
         if t.lower().startswith("varrer"):

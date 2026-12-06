@@ -2250,6 +2250,8 @@ def main():
     kb.iniciar_sincronizacao_periodica(10)
     import site_previa
     site_previa.vigiar_previa(lambda: estado.ler()["projeto"])  # prévia sempre ligada no projeto atual
+    import resumo_atend
+    resumo_atend.iniciar()  # 📋 avisos da Juliana em resumo
     ThreadingHTTPServer(("0.0.0.0", PORTA), Handler).serve_forever()
 
 

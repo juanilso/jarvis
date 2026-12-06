@@ -765,6 +765,7 @@ def texto_modelos_gateway(forcar=False):
 COMANDOS = [
     ("/ajuda", "Lista os comandos"),
     ("/guia", "Como usar o Jarvis, com exemplos"),
+    ("/resumo", "Resumo do atendimento e dos pagamentos agora"),
     ("/ideia", "Guarda uma ideia na base de conhecimento"),
     ("/lembrar", "Procura na base de conhecimento"),
     ("/juliana", "Conversa com a Juliana (agente de atendimento do WhatsApp), por áudio ou texto; /juliana sair volta ao Jarvis"),

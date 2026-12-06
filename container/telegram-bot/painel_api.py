@@ -33,7 +33,11 @@ PADRAO = {"url": os.environ.get("PAINEL_API_URL", "https://pg.tvdc.site/api.php"
           "planos": os.environ.get("PAINEL_PLANOS", "25=1,30=1"),  # valor=meses[:telas] (ex.: 70=3:2, 35=30d:1)
           "avisar_cliente": os.environ.get("PAINEL_AVISAR_CLIENTE", "nao"),  # sim = manda mensagem ao receber o pagamento
           "linha_aviso": os.environ.get("PAINEL_LINHA_AVISO", "1"),  # 1 | 2 | alternar (de qual número sai o aviso)
-          "minutos_humano": os.environ.get("ATENDIMENTO_MINUTOS_HUMANO", "30")}
+          "minutos_humano": os.environ.get("ATENDIMENTO_MINUTOS_HUMANO", "30"),
+          "comprovante_renovar": os.environ.get("PAINEL_COMPROVANTE_RENOVAR", "sim"),  # sim = renova pelo comprovante válido
+          "recebedor_pix": os.environ.get("PAINEL_RECEBEDOR_PIX", ""),  # nomes/chaves PIX seus, separados por vírgula
+          "resumo_min": os.environ.get("ATENDIMENTO_RESUMO_MIN", "180"),  # avisos da Juliana: resumo a cada N min (0 = na hora)
+          "urgente_min": os.environ.get("ATENDIMENTO_URGENTE_MIN", "15")}  # “precisa de você”: resumo sai em até N min
 
 
 def config():
