@@ -5,8 +5,8 @@ eventos vão para uma fila e saem juntos, num resumo.
 - tipo "info"    → para você saber (aguardando pagamento, comprovante conferido…): resumo periódico;
 - tipo "precisa" → precisa de você (cliente esperando): adianta o resumo (sai em até `urgente_min` minutos,
                    juntando o que mais acontecer nesse tempo).
-Intervalo (painel → Painel do IPTV → “Resumo da Juliana”): `resumo_min` (padrão 180 min; 0 = desligado: manda na
-hora, como antes). Na madrugada (0h–7h) só sai o que precisa de você. /resumo no Telegram manda o resumo na hora.
+Modo (painel → Painel do IPTV → “Avisos da Juliana”): `avisos_juliana` = "painel" (padrão: nada é enviado sozinho; o
+resumo fica no painel e sai só quando você pede), N minutos (resumo periódico) ou 0 (um aviso por evento). Na madrugada (0h–7h) só sai o que precisa de você. /resumo no Telegram manda o resumo na hora.
 Vários processos (web e Telegram) escrevem na mesma fila: trava de arquivo (fcntl) evita resumo duplicado.
 """
 import fcntl
@@ -21,13 +21,18 @@ ARQ = os.path.join(core.CONFIG_DIR, "atendimento", "resumo.json")
 ICONE = {"ok": "✅", "info": "ℹ️", "precisa": "⚠️"}
 
 
+PAINEL = -1  # resumo_min = "painel": nada é enviado sozinho; você vê no painel ou pede (/resumo, “Juliana, resumo”)
+
+
 def _cfg():
     try:
         import painel_api
         c = painel_api.config()
-        return max(0, int(str(c.get("resumo_min", "180")) or 0)), max(1, int(str(c.get("urgente_min", "15")) or 15))
+        bruto = str(c.get("avisos_juliana", "painel") or "painel").strip().lower()
+        intervalo = PAINEL if bruto == "painel" else max(0, int(bruto))
+        return intervalo, max(1, int(str(c.get("urgente_min", "15")) or 15))
     except Exception:  # noqa: BLE001
-        return 180, 15
+        return PAINEL, 15
 
 
 class _Trava:
@@ -66,10 +71,43 @@ def registrar(texto, tipo="info", chave=None):
         if chave:
             d["eventos"] = [e for e in d["eventos"] if e.get("chave") != chave]
         d["eventos"].append({"t": time.time(), "tipo": tipo, "x": str(texto)[:700], "chave": chave})
-        d["eventos"] = d["eventos"][-400:]
+        if intervalo == PAINEL:  # guarda 7 dias para o painel
+            d["eventos"] = [e for e in d["eventos"] if e["t"] > time.time() - 7 * 86400]
+        d["eventos"] = d["eventos"][-600:]
         _salvar(d)
-    enviar_se_hora()
+    if intervalo != PAINEL:
+        enviar_se_hora()
     return True
+
+
+def eventos(dias=7):
+    """Para o painel: do mais novo para o mais antigo, com marca de “novo” (depois do último resumo pedido)."""
+    with _Trava():
+        d = _ler()
+    visto = d.get("visto", 0)
+    return [dict(e, novo=e["t"] > visto) for e in reversed(d.get("eventos", [])) if e["t"] > time.time() - dias * 86400], visto
+
+
+def marcar_visto():
+    with _Trava():
+        d = _ler()
+        d["visto"] = time.time()
+        _salvar(d)
+
+
+def pedido():
+    """Você pediu o resumo (/resumo no Telegram ou “Juliana, resumo” no WhatsApp): o que é novo desde o último
+    pedido (ou das últimas 24 h), sem apagar nada do painel."""
+    intervalo, _ = _cfg()
+    if intervalo != PAINEL:
+        return enviar_se_hora(forcar=True, mandar=False) or "Nada novo desde o último resumo. ✅"
+    with _Trava():
+        d = _ler()
+        desde = max(d.get("visto", 0), time.time() - 86400) if d.get("visto") else time.time() - 86400
+        novos = [e for e in d.get("eventos", []) if e["t"] > desde]
+        d["visto"] = time.time()
+        _salvar(d)
+    return texto_resumo(novos) or "Nada novo desde o último resumo. ✅ (o histórico completo fica no painel → 💬 Conversas → 🗒 Resumo da Juliana)"
 
 
 def texto_resumo(eventos):
@@ -93,6 +131,8 @@ def texto_resumo(eventos):
 def enviar_se_hora(forcar=False, mandar=True):
     """Manda o resumo se já deu o intervalo (ou se há algo que precisa de você há `urgente_min`)."""
     intervalo, urgente = _cfg()
+    if intervalo == PAINEL and not forcar:
+        return None
     agora = time.time()
     with _Trava():
         d = _ler()

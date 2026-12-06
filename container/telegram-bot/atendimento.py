@@ -1537,6 +1537,12 @@ def _dono_para_juliana(chat, texto, de_mim, dados, agente="juliana"):
     if voz:
         m = re.match(r"\[ÁUDIO[^:]*:\s*(.*)\]\s*$", texto, re.S)
         texto = (m.group(1) if m else texto).strip()
+    if re.search(r"\bresumo\b", texto, re.I) and len(texto) < 140 and \
+            re.search(r"atendimento|juliana|clientes?|pagamentos?|^\W*(me\s+)?(manda|mande|envia|envie|quero|ver|qual|o)?\W*\w*\W*resumo",
+                      texto, re.I):  # “Juliana, me manda o resumo”: o resumo do atendimento (só quando você pede)
+        import resumo_atend
+        enviar(chat, f"{JULIANA}\n{resumo_atend.pedido()}", proteger=False)
+        return {"responder": False, "motivo": "resumo pedido pelo dono"}
     if agente == "reginaldo":
         return _para_reginaldo(chat, texto, voz)
     try:  # 🔀 conversa fixa e 🏋️ "Coach, …" também quando quem te responde aqui é a Juliana
@@ -1678,7 +1684,7 @@ def _chamar_dono(e, chat, nome, motivo):
         intervalo, _ = resumo_atend._cfg()
     except Exception:  # noqa: BLE001
         intervalo = 0
-    if intervalo:
+    if intervalo:  # modo painel ou resumo periódico: não manda uma mensagem por cliente
         ultima = next((m["x"][:160] for m in reversed(_historico(chat)) if m["p"] == "cliente"), "")
         resumo_atend.registrar(f"📞 {nome or numero} ({numero}): {motivo.replace(chr(10), ' ')}"
                                + (f" · “{ultima}”" if ultima else "") + f" · /assumir {CMD_LINHA}{numero}",

@@ -18,7 +18,8 @@ import urllib.request
 import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import jarvis_core as core  # noqa: E402
+import jarvis_core as core
+import telegram_espelho  # noqa: E402
 import kb  # noqa: E402
 
 TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
@@ -46,7 +47,10 @@ AJUDA = (
 def tg(method, **params):
     data = urllib.parse.urlencode(params).encode()
     with urllib.request.urlopen(API + method, data=data, timeout=70) as r:
-        return json.loads(r.read().decode())
+        res = json.loads(r.read().decode())
+    if method == "sendMessage" and params.get("text"):  # 📨 Telegram no painel (só texto)
+        telegram_espelho.registrar("jarvis", params["text"], params.get("chat_id", ""))
+    return res
 
 
 def tg_upload(method, campo, caminho, **params):
@@ -63,7 +67,10 @@ def tg_upload(method, campo, caminho, **params):
     req = urllib.request.Request(API + method, data=b"".join(partes),
                                  headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
     with urllib.request.urlopen(req, timeout=120) as r:
-        return json.loads(r.read().decode())
+        res = json.loads(r.read().decode())
+    rot = {"photo": "[foto]", "video": "[vídeo]", "voice": "[áudio]", "audio": "[áudio]"}.get(campo, "[arquivo]")
+    telegram_espelho.registrar("jarvis", f"{rot} {params.get('caption') or os.path.basename(caminho)}", params.get("chat_id", ""))
+    return res
 
 
 def enviar(chat_id, texto):
@@ -196,6 +203,8 @@ class Progresso:
         self.ativo = False
         s = int(time.time() - self.inicio)
         self._editar(self._texto(f"{'✅ Concluído' if ok else '⚠️ Terminou com problema'} em {s // 60}m{s % 60:02d}s"))
+        telegram_espelho.registrar("jarvis", f"{'✅ Concluído' if ok else '⚠️ Terminou com problema'} em {s // 60}m{s % 60:02d}s"
+                                   f" · {self.projeto}", self.chat_id)
 
 
 def rodar(chat_id, texto, responder_audio, compactar=False, proj=None):
@@ -721,6 +730,22 @@ def tratar(msg):
         iniciar_pedido(chat_id, texto, veio_de_audio=False)
 
 
+def _fila_do_painel():
+    """📨 O que você escreveu no Telegram do painel é tratado como se tivesse escrito no app (no seu chat)."""
+    while True:
+        time.sleep(2)
+        try:
+            if not ALLOWED:
+                continue
+            chat = sorted(ALLOWED)[0]
+            for texto in telegram_espelho.pegar_fila():
+                telegram_espelho.registrar("voce", texto, chat, "painel")
+                threading.Thread(target=tratar, args=({"chat": {"id": chat}, "text": texto, "do_painel": True},),
+                                 daemon=True).start()
+        except Exception as e:  # noqa: BLE001
+            print("fila do painel (Telegram):", e, flush=True)
+
+
 def main():
     if not TOKEN:
         raise SystemExit("Defina TELEGRAM_BOT_TOKEN no .env.claude")
@@ -731,6 +756,7 @@ def main():
     except Exception as e:  # noqa: BLE001
         print("não consegui registrar o menu de comandos:", e, flush=True)
     print("Jarvis Telegram iniciado. Autorizados:", ALLOWED or "nenhum (configure TELEGRAM_CHAT_ID)", flush=True)
+    threading.Thread(target=_fila_do_painel, daemon=True).start()
     offset = 0
     while True:
         try:
@@ -738,8 +764,12 @@ def main():
             for upd in r.get("result", []):
                 offset = upd["update_id"] + 1
                 if "channel_post" in upd:  # canal de pagamentos (o bot precisa ser admin do canal)
+                    telegram_espelho.mensagem_recebida(upd["channel_post"], canal=True)
                     tratar_pagamento(upd["channel_post"])
                 elif "message" in upd:
+                    c_id = str(upd["message"]["chat"]["id"])
+                    if c_id in ALLOWED or c_id in PAGAMENTOS_CHATS:
+                        telegram_espelho.mensagem_recebida(upd["message"], canal=c_id not in ALLOWED)
                     if not tratar_pagamento(upd["message"]):
                         if str(upd["message"]["chat"]["id"]) in PAGAMENTOS_CHATS and \
                                 str(upd["message"]["chat"]["id"]) not in ALLOWED:

@@ -1348,8 +1348,21 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"casos": at_l.casos()})
             return self._json({"conversas": at_l.caixa_lista(), "linhas": [{"n": n, "nome": linhas.nome(n)} for n in linhas.lista()],
                                "ligado": at_l.resumo().get("ligado", True)})
-        if url.path == "/conversas":
-            caminho = os.path.join(os.path.dirname(os.path.abspath(__file__)), "conversas.html")
+        if url.path == "/api/resumo":  # 🗒 resumo da Juliana (eventos dos últimos 7 dias)
+            import resumo_atend
+            ev, visto = resumo_atend.eventos()
+            return self._json({"eventos": ev, "visto": visto})
+        if url.path == "/api/telegram":  # 📨 Telegram no painel (textos)
+            import telegram_espelho
+            q = urllib.parse.parse_qs(url.query)
+            try:
+                desde = float(q.get("desde", ["0"])[0] or 0)
+            except ValueError:
+                desde = 0
+            return self._json({"mensagens": telegram_espelho.listar(desde, 400, q.get("busca", [""])[0])})
+        if url.path in ("/conversas", "/telegram"):
+            caminho = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                   "conversas.html" if url.path == "/conversas" else "telegram.html")
             with open(caminho, "rb") as f:
                 corpo = f.read()
             self.send_response(200)
@@ -1838,6 +1851,17 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:  # noqa: BLE001
                 pass
             rotinas.avisar_telegram(f"🗑 Servidor “{nome_r}” removido do cadastro pelo painel (não será mais vigiado).")
+            return self._json({"ok": True})
+        if url.path == "/api/resumo/visto":
+            import resumo_atend
+            resumo_atend.marcar_visto()
+            return self._json({"ok": True})
+        if url.path == "/api/telegram/enviar":  # escreve no Telegram do Jarvis como se fosse você no app
+            import telegram_espelho
+            try:
+                telegram_espelho.do_painel(dados.get("texto"))
+            except ValueError as e:
+                return self._json({"ok": False, "erro": str(e)}, 400)
             return self._json({"ok": True})
         if url.path == "/api/servidores/form":  # campos para editar (sem senhas) + chave pública do Jarvis
             import servidores as srv_mod

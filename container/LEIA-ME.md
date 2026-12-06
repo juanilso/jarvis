@@ -111,6 +111,19 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.8.0 — Juliana só fala quando você pede + 📨 Telegram no painel
+
+- **Avisos da Juliana = “Só no painel” (novo padrão):** pagamentos, renovações, “cliente precisa de você” e
+  comprovantes NÃO viram mensagem. Ficam em 💬 Conversas → **🗒 Resumo da Juliana** (7 dias, filtros, marca de novo).
+  Resumo por mensagem só quando você pede: **/resumo** no Telegram ou “Juliana, me manda o resumo” no WhatsApp (traz
+  o que é novo desde o último pedido). Alertas de falha de comunicação (WhatsApp caiu, servidor fora) continuam na hora.
+  Dá para voltar ao resumo periódico ou a um aviso por evento em Painel do IPTV → “Avisos da Juliana”.
+- **📨 Telegram no painel** (botão 📨 no topo, `/telegram`): o texto de tudo que passa pelo bot — o que você manda, as
+  respostas e avisos do Jarvis e o canal de pagamentos — atualizando sozinho, com busca e filtro. Foto/áudio/vídeo
+  aparecem só como rótulo. Dá para escrever para o Jarvis por ali (inclusive comandos), como se fosse no app.
+  Códigos de confirmação e mensagens com chaves nunca são guardados (continuam só no app). Começa a encher a partir
+  desta versão (o Telegram não deixa o bot ler o histórico antigo).
+
 ## Jarvis 2.7.0 — Juliana renova pelo comprovante, diz que já está ativo e te manda só resumo
 
 - **Login sem pagamento no Telegram → pede o comprovante.** Comprovante + login (em qualquer ordem) → renova na hora,

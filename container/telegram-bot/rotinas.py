@@ -96,6 +96,11 @@ def avisar_telegram(texto):
     chats = [c.strip() for c in os.environ.get("TELEGRAM_CHAT_ID", "").split(",") if c.strip()]
     if not token or not chats:
         return False
+    try:  # 📨 Telegram no painel
+        import telegram_espelho
+        telegram_espelho.registrar("jarvis", texto, chats[0], "aviso")
+    except Exception:  # noqa: BLE001
+        pass
     ok = False
     for chat in chats:
         for i in range(0, len(texto), 3900):
@@ -134,6 +139,12 @@ def avisar_telegram_album(itens):
         if len(lote) == 1:
             ok = avisar_telegram_foto(lote[0][0], lote[0][2], tipo=lote[0][1]) and ok
             continue
+        try:
+            import telegram_espelho
+            telegram_espelho.registrar("jarvis", f"[{len(lote)} fotos/vídeos] " + " · ".join(x[2] for x in lote if x[2])[:500],
+                                       chats[0], "aviso")
+        except Exception:  # noqa: BLE001
+            pass
         midia = [{"type": t, "media": f"attach://f{n}", **({"caption": leg[:1000]} if leg else {}),
                   **({"supports_streaming": True} if t == "video" else {})} for n, (_, t, leg) in enumerate(lote)]
         for chat in chats:
@@ -169,6 +180,12 @@ def avisar_telegram_foto(caminho, legenda="", tipo="photo"):
     if not token or not chats or not os.path.isfile(caminho) or os.path.getsize(caminho) > 49 * 1024 * 1024:
         return False
     dados = open(caminho, "rb").read()
+    try:
+        import telegram_espelho
+        telegram_espelho.registrar("jarvis", f"[{ {'photo': 'foto', 'video': 'vídeo'}.get(tipo, 'arquivo') }] "
+                                             f"{legenda or os.path.basename(caminho)}", chats[0], "aviso")
+    except Exception:  # noqa: BLE001
+        pass
     ok = False
     for chat in chats:
         b = uuid.uuid4().hex
@@ -324,7 +341,7 @@ def executar(dados, publicar, pool, estado):
             return 200, {"ok": True, "texto": pagamentos.refazer(t[7:])}
         if t.lower().startswith("resumo"):  # /resumo: o resumo da Juliana agora
             import resumo_atend
-            return 200, {"ok": True, "texto": resumo_atend.enviar_se_hora(forcar=True, mandar=False)}
+            return 200, {"ok": True, "texto": resumo_atend.pedido()}
         if t.lower().startswith("pendentes"):
             return 200, {"ok": True, "texto": pagamentos.pendentes_texto()}
         if t.lower().startswith("varrer"):
