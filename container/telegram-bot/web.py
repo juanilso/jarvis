@@ -1858,30 +1858,35 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 if ac in ("conectar", "desconectar") and not self._senha_ok(dados):
                     return self._json({"ok": False, "erro": "senha do painel incorreta"}, 403)
+                cta = str(dados.get("conta") or "pessoal")
                 if ac == "estado":
-                    return self._json(dict(tgp.estado(), ok=True))
+                    return self._json(dict(tgp.estado(cta), ok=True))
                 if ac == "conectar":
                     return self._json({"ok": True, "msg": tgp.iniciar_login(dados.get("api_id"), dados.get("api_hash"),
-                                                                            dados.get("telefone"), dados.get("senha_local"))})
+                                                                            dados.get("telefone"), dados.get("senha_local"),
+                                                                            cta, dados.get("rotulo") or "")})
                 if ac == "codigo":
-                    return self._json({"ok": True, "msg": tgp.confirmar_codigo(dados.get("codigo"))})
+                    return self._json({"ok": True, "msg": tgp.confirmar_codigo(dados.get("codigo"), cta)})
                 if ac == "2fa":
-                    return self._json({"ok": True, "msg": tgp.confirmar_2fa(dados.get("senha_tg"))})
+                    return self._json({"ok": True, "msg": tgp.confirmar_2fa(dados.get("senha_tg"), cta)})
                 if ac == "cancelar":
-                    tgp.cancelar_login()
+                    tgp.cancelar_login(cta)
                     return self._json({"ok": True})
                 if ac == "abrir":
-                    return self._json({"ok": True, "msg": tgp.abrir(dados.get("senha_local") or "")})
+                    return self._json({"ok": True, "msg": tgp.abrir(dados.get("senha_local") or "", cta)})
                 if ac == "fechar":
-                    return self._json({"ok": True, "msg": tgp.fechar()})
+                    return self._json({"ok": True, "msg": tgp.fechar(cta)})
                 if ac == "desconectar":
-                    return self._json({"ok": True, "msg": tgp.desconectar(dados.get("senha_local") or "")})
+                    return self._json({"ok": True, "msg": tgp.desconectar(dados.get("senha_local") or "", cta)})
                 if ac == "conversas":
-                    return self._json({"ok": True, "conversas": tgp.conversas()})
+                    return self._json({"ok": True, "conversas": tgp.conversas(conta=cta)})
                 if ac == "mensagens":
-                    return self._json({"ok": True, "mensagens": tgp.mensagens(dados.get("chat"), marcar_lido=bool(dados.get("lido", True)))})
+                    return self._json({"ok": True, "mensagens": tgp.mensagens(dados.get("chat"), int(dados.get("limite") or 20),
+                                                                         bool(dados.get("lido", True)), float(dados.get("horas") or 0), cta)})
+                if ac == "recentes":
+                    return self._json({"ok": True, "mensagens": tgp.recentes(float(dados.get("horas") or 6), cta)})
                 if ac == "enviar":
-                    return self._json({"ok": True, "msg": tgp.enviar(dados.get("chat"), dados.get("texto"))})
+                    return self._json({"ok": True, "msg": tgp.enviar(dados.get("chat"), dados.get("texto"), cta)})
                 return self._json({"ok": False, "erro": "ação desconhecida"}, 400)
             except tgp.Erro as e:
                 return self._json({"ok": False, "erro": str(e)}, 400)

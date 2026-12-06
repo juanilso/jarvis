@@ -111,6 +111,16 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.10.0 — várias contas do Telegram + 📰 últimas horas (auditoria)
+
+- 🔒 Telegram (`/tgpessoal`) agora aceita **várias contas** (abas: Pessoal, Notificações…), cada uma com a sua senha;
+  “➕ outra conta” conecta a conta que recebe as notificações de pagamento/renovação e os alertas. A conta da 2.9.0
+  vira a aba “Pessoal” sozinha.
+- **📰 Últimas horas:** linha do tempo de TODAS as conversas da conta nas últimas 6 h ou 24 h (sem marcar como lido),
+  com o nome da conversa em cada mensagem — para auditar renovações, ativações e alertas. Toque no nome para abrir.
+- Em cada conversa, escolha quanto carregar: últimas 20 (padrão), 50, 100, últimas 6 h ou 24 h.
+- Mesmo sigilo da 2.9.0: cifrado, fecha sozinho, nada gravado, nenhuma IA lê.
+
 ## Jarvis 2.9.0 — 🔒 Telegram pessoal no painel
 
 - A SUA conta do Telegram no painel (`/tgpessoal`, link em 📨 Telegram): todas as conversas (pessoas e grupos), com
