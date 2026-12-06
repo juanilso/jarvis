@@ -111,6 +111,12 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.12.2 — Telegram: botão “➕ Conectar outra conta” mais claro
+
+- O botão para a segunda conta (ex.: a que recebe os pagamentos) ficou explícito e já sugere o nome “pagamentos”.
+- A tela de conexão explica que a conta do leitor de pagamentos precisa ser conectada aqui uma vez (o painel não usa
+  a conexão do leitor, que fica isolada no contêiner dele).
+
 ## Jarvis 2.12.1 — Telegram no painel com cara de WhatsApp
 
 - O botão 📨 Telegram do painel abre direto as suas contas (`/tgpessoal`): conversas e grupos à esquerda (com foto

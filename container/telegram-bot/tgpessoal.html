@@ -51,9 +51,9 @@ const api=async(acao,b={})=>{try{return await (await fetch("/api/tgp",{method:"P
 function trocarConta(c){conta=c;localStorage.setItem("tgp-conta",c);clearInterval(timer);sel=null;conv=[];nUlt="";modo="conversa";document.body.classList.remove("aberto");iniciar()}
 function desenharContas(s){const cs=s.contas||[];const tem=cs.some(c=>c.conta===conta);
   $("contas").innerHTML=cs.map(c=>`<button class="${c.conta===conta?"on":""}" data-ct="${esc(c.conta)}">${c.aberto?"🔓":"🔒"} ${esc(c.rotulo)}</button>`).join("")
-   +(!tem&&cs.length?`<button class="on">➕ nova</button>`:"")+(cs.length?`<button data-nova="1" title="Conectar outra conta do Telegram">➕ outra conta</button>`:"");
+   +(!tem&&cs.length?`<button class="on">➕ nova</button>`:"")+(cs.length?`<button data-nova="1" title="Conectar outra conta do Telegram (ex.: a que recebe os pagamentos)">➕ Conectar outra conta</button>`:"");
   $("contas").querySelectorAll("[data-ct]").forEach(b=>b.onclick=()=>trocarConta(b.dataset.ct));
-  $("contas").querySelectorAll("[data-nova]").forEach(b=>b.onclick=()=>{const n=(prompt("Nome curto para a outra conta (ex.: notificacoes, trabalho):")||"").trim().toLowerCase().replace(/[^a-z0-9-]/g,"-");if(n)trocarConta(n)})}
+  $("contas").querySelectorAll("[data-nova]").forEach(b=>b.onclick=()=>{const n=(prompt("Nome curto para a outra conta (ex.: pagamentos, principal):","pagamentos")||"").trim().toLowerCase().replace(/[^a-z0-9-]/g,"-");if(n)trocarConta(n)})}
 const hora=t=>{if(!t)return"";const d=new Date(t*1000),h=new Date();return d.toDateString()===h.toDateString()?d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}):d.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})+" "+d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})};
 let conv=[],sel=null,nUlt="",timer=null;
 function tela(h){$("app").hidden=true;$("tela").hidden=false;$("tela").innerHTML=`<div class="cx">${h}<div class="erro" id="err"></div></div>`}
@@ -64,7 +64,8 @@ async function iniciar(){const s=await api("estado");desenharContas(s);$("bFecha
   $("info").textContent=`${s.nome} · fecha após 20 min sem uso`;$("tela").hidden=true;$("app").hidden=false;carregarConv();
   clearInterval(timer);timer=setInterval(()=>{carregarConv();if(sel)carregarMsgs()},6000)}
 function telaConectar(){tela(`<h3 style="margin-top:0">Conectar uma conta do Telegram${conta!=="pessoal"?" · "+esc(conta):""}</h3>
- <div class="dica">Entra como um aparelho a mais (aparece em Telegram → Configurações → Dispositivos como “Jarvis · painel”).<br>
+ <div class="dica">Entra como um aparelho a mais (aparece em Telegram → Configurações → Dispositivos como “Jarvis · painel”).
+ Pode conectar quantas contas quiser (cada uma vira uma aba): a conta que o leitor de pagamentos usa também precisa ser conectada aqui uma vez — o painel não usa a conexão do leitor (ela fica isolada no contêiner dele).<br>
  1) Em <b>my.telegram.org</b> → API development tools, pegue o <b>api_id</b> e o <b>api_hash</b> (se você já configurou o leitor de pagamentos, são os mesmos do .env.pagamentos).<br>
  2) Crie uma <b>senha só para abrir esta tela</b>: a conexão fica cifrada com ela (sem ela, ninguém usa — nem os agentes).</div>
  <label>Nome que aparece na aba</label><input id="fRot" value="${esc(conta==="pessoal"?"Pessoal":conta)}">
