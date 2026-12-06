@@ -10,25 +10,19 @@ header a{color:var(--m);text-decoration:none}h1{font-size:16px;margin:0}
 #quadro{flex:1;border:0;width:100%;background:#000}
 #ajuda{padding:16px;max-width:720px;margin:0 auto;line-height:1.55;color:var(--m)}#ajuda b{color:var(--t)}#ajuda code{background:var(--p2);padding:2px 6px;border-radius:6px;color:var(--t)}
 </style></head><body>
-<header><a href="/">← Painel</a><a href="/tgpessoal">📨 Telegram</a><h1>🌐 Telegram Web (navegador no servidor)</h1>
- <span style="margin-left:auto;display:flex;gap:6px"><a class="btn" id="nova" target="_blank" rel="noopener">↗ Abrir em tela cheia</a><button class="btn" id="recarregar">⟳</button><button class="btn" id="endereco" title="Trocar o endereço do navegador">⚙</button></span></header>
-<iframe id="quadro" allow="clipboard-read; clipboard-write; fullscreen; autoplay" referrerpolicy="no-referrer"></iframe>
-<div id="ajuda" hidden>
- <p><b>O navegador do Telegram ainda não respondeu neste endereço.</b></p>
- <p>1) Na VPS, dentro de <code>~/jarvis/container</code>, rode uma vez: <code>./telegramweb-configurar.sh</code><br>
- 2) Abra de novo esta tela, entre com o usuário <b>jarvis</b> e a senha que o script mostrou (fica em <code>.env.telegramweb</code>).<br>
- 3) Aparece o QR Code do Telegram: no celular, Telegram → Configurações → Dispositivos → <b>Conectar dispositivo</b>. Só desta vez — depois o celular pode ficar desligado.</p>
- <p>Se a janela abaixo ficar em branco ou pedir a senha várias vezes (alguns celulares bloqueiam login dentro de janela), use <b>↗ Abrir em tela cheia</b>.</p>
+<header><a href="/">← Painel</a><a href="/tgpessoal">📨 Telegram</a><h1>🌐 Telegram Web (navegador no servidor)</h1></header>
+<div id="ajuda">
+ <p style="text-align:center;margin:28px 0"><a class="btn" id="abrir" target="_blank" rel="noopener" style="background:var(--c);color:#04201c;font-weight:700;font-size:17px;padding:14px 26px">🌐 Abrir o Telegram Web</a></p>
+ <p>Ele abre numa aba própria (o navegador do servidor não pode ficar dentro de uma janela do painel, por segurança dele). Na primeira vez em cada aparelho, entre com o usuário <b>jarvis</b> e a senha do <code>.env.telegramweb</code> — o navegador do aparelho pode guardar.</p>
+ <p><b>Primeira vez de todas:</b> vai aparecer o QR Code do Telegram. No celular: Telegram → Configurações → Dispositivos → <b>Conectar dispositivo</b>. Depois o celular pode ficar desligado.</p>
+ <p>Ainda não ligou o navegador no servidor? Na VPS, em <code>~/jarvis/container</code>: <code>./telegramweb-configurar.sh</code> · diagnóstico: <code>./telegramweb-configurar.sh status</code></p>
+ <p style="font-size:12.5px">Endereço: <span id="url"></span> · <a href="#" id="endereco" style="color:var(--c)">trocar</a></p>
 </div>
 <script>
 const padrao=`https://${location.hostname}:8443/`;
 let url=localStorage.getItem("tgweb-url")||padrao;
 const $=i=>document.getElementById(i);
-function abrir(){ $("quadro").src=url; $("nova").href=url; }
-$("recarregar").onclick=()=>{$("quadro").src="about:blank";setTimeout(abrir,100)};
-$("endereco").onclick=()=>{const n=prompt("Endereço do navegador do Telegram (o script mostra no fim):",url);if(n){url=n.trim();localStorage.setItem("tgweb-url",url);abrir()}};
-abrir();
-// se em 12 s a janela não carregou nada, mostra como ligar
-let carregou=false;$("quadro").onload=()=>{carregou=true;$("ajuda").hidden=true};
-setTimeout(()=>{if(!carregou)$("ajuda").hidden=false},12000);
+function mostrar(){$("abrir").href=url;$("url").textContent=url}
+$("endereco").onclick=e=>{e.preventDefault();const n=prompt("Endereço do navegador do Telegram (o script mostra no fim):",url);if(n){url=n.trim();localStorage.setItem("tgweb-url",url);mostrar()}};
+mostrar();
 </script></body></html>

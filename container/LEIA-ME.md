@@ -111,6 +111,11 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.13.1 — Telegram Web abre numa aba própria
+
+- O navegador do servidor (Selkies) recusa ficar dentro de uma janela de outro site (`frame-ancestors 'self'`), por
+  isso a janela do painel ficava em branco. Agora o botão 🌐 Telegram Web ↗ abre direto numa aba própria.
+
 ## Jarvis 2.13.0 — 🌐 Telegram Web dentro do painel (navegador no servidor)
 
 - Novo contêiner `telegramweb` (perfil `telegramweb`): Chromium da LinuxServer rodando NO SERVIDOR com o Telegram
