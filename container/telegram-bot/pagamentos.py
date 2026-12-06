@@ -347,6 +347,17 @@ def _tel_do_chat(chat):
     return _tel(numero) if re.fullmatch(r"\+?\d{10,15}", str(numero or "")) else ""
 
 
+def _tel_completo(chat):
+    """Número completo (com DDI) desta conversa, para o painel (teste)."""
+    try:
+        import atendimento
+        numero = atendimento._numero(atendimento._ler_estado(), chat)
+    except Exception:  # noqa: BLE001
+        numero = chat.split("@")[0]
+    n = re.sub(r"\D", "", str(numero or ""))
+    return n if 10 <= len(n) <= 15 else ""
+
+
 def _candidatos_login(texto):
     apos = re.findall(r"(?:login|usu[aá]rio|user|acesso)\s*(?:[eé]|:|=|-)?\s*([A-Za-z0-9._@-]{3,40})", texto or "", re.I)
     out = [t for t in apos if t.lower() not in ("meu", "minha", "o", "é", "e", "do", "de")]
@@ -362,6 +373,13 @@ def _candidatos_login(texto):
 
 TV = re.compile(r"\btv\b|televis|smart|fire ?stick|tv ?box|roku|n[aã]o (tem|acho|encontro|aparece|vejo)[^.]*perfil|"
                 r"outro (app|aplicativo)|n[aã]o tem (essa|esta) op", re.I)
+
+
+NAO_SEI = re.compile(r"n[aã]o (sei|lembro|me lembro|acho|encontr\w*|consigo (achar|encontrar|ver|lembrar)|tenho|sei qual)[^.?!]{0,40}"
+                     r"(login|usu[aá]rio|senha|acesso|dados)|esqueci[^.?!]{0,30}(login|usu[aá]rio|senha)|"
+                     r"qual (é |e )?(o )?(meu|o meu) (login|usu[aá]rio)|perdi[^.?!]{0,25}(login|senha|usu[aá]rio)|"
+                     r"(login|usu[aá]rio)[^.?!]{0,25}n[aã]o (sei|lembro|acho|encontro|aparece)", re.I)
+UNITV = re.compile(r"\buni ?tv\b", re.I)
 
 
 PAGOU = re.compile(r"pagu|j[aá] pag|pago\b|pagamento|comprovante|pix|transferi|renov|liber|caiu", re.I)
@@ -549,6 +567,27 @@ def _sem_pagamento(chat, texto):
             _guardar_aguardando(chat, login, texto, None)
             return _texto("pag_comprovante_conferir", None, "", login=login or "")
         if not login:
+            sem_img = re.sub(r"\[(?:IMAGEM|V[IÍ]DEO|ARQUIVO) DO CLIENTE:[^\]]*\]", " ", texto)
+            if NAO_SEI.search(sem_img) or TV.search(sem_img):  # pagou (comprovante ok) e não sabe/não tem login
+                if TV.search(sem_img) and not ag.get("unitv"):
+                    _guardar_aguardando(chat, None, texto, c)
+                    with _lock:
+                        d = _ler()
+                        d["aguardando"][chat]["unitv"] = time.time()
+                        _salvar(d)
+                    return _texto("pag_unitv", None, "")
+                imp = _impressao(c)
+                pag = {"id": "comp-" + imp[:8], "telefone": re.sub(r"\D", "", _tel_do_chat(chat)) or "", "valor": c["valor"],
+                       "pagador": c.get("pagador") or ""}
+                with _lock:
+                    d = _ler()
+                    d.setdefault("comprovantes", {})[imp] = {"login": "(acesso novo)", "chat": chat, "valor": c["valor"],
+                                                             "tel": _tel_do_chat(chat), "pagador": c.get("pagador"),
+                                                             "data": c.get("data"), "id": c.get("id"), "ts": time.time(),
+                                                             "conciliado": None}
+                    d.get("aguardando", {}).pop(chat, None)
+                    _salvar(d)
+                return _teste_e_ativar(chat, pag, "comprovante válido e o cliente não sabe o login")
             _guardar_aguardando(chat, None, texto, c)
             return _texto("pag_comprovante_pedir_login", None, "")
         msg = _renovar_por_comprovante(chat, login, info, c, texto)
@@ -661,6 +700,9 @@ def atender_cliente(chat, texto):
     Devolve a resposta ao cliente, ou None (segue o atendimento normal)."""
     if not texto:
         return None
+    troca = _trocar_para_unitv(chat, texto)
+    if troca:
+        return troca
     import painel_api
     import rotinas
     p = _achar_pagamento(chat, texto)
@@ -888,6 +930,80 @@ def processar(texto, fonte="telegram", forcar=False):
     return {"ok": ok, "id": pag["id"], "login": login, "resumo": resumo, "whatsapp": enviado}
 
 
+def _teste_e_ativar(chat, pag, motivo):
+    """O cliente pagou mas não sabe o login (ou não acha): cria um teste no painel para o telefone dele e ativa esse
+    mesmo login com o plano do pagamento. Manda usuário + senha + validade e a dica do UniTV Brasil."""
+    import painel_api
+    import atendimento
+    tel = _tel_completo(chat) or re.sub(r"\D", "", pag.get("telefone") or "")
+    try:
+        if len(tel) < 10:
+            raise painel_api.ErroPainel("sem telefone do cliente")
+        teste = painel_api.criar_teste(tel)
+        login = teste.get("login")
+        if not login:
+            raise painel_api.ErroPainel("o painel não devolveu o login do teste")
+        msg_ren, resumo, ok = liberar(login, pag, None, chat=chat)
+    except painel_api.ErroPainel as e:
+        with _lock:
+            d = _ler()
+            d.get("pendentes", {}).pop(chat, None)
+            _salvar(d)
+        _relatar(f"#{pag['id']} (+{pag.get('telefone') or tel}): {motivo}; tentei criar um acesso novo e falhou "
+                 f"({str(e)[:100]}). Responda em 💬 Conversas.", "precisa", f"teste-{chat}")
+        return _texto("pag_login_desisto", None, _primeiro_nome(pag.get("pagador")))
+    with _lock:
+        d = _ler()
+        d.get("pendentes", {}).pop(chat, None)
+        d.setdefault("acesso_novo", {})[chat] = {"login": login, "pag": pag, "ts": time.time(), "trocado": None}
+        _salvar(d)
+    atendimento.lembrar_login(chat, login, pag.get("telefone"))
+    _relatar(f"#{pag['id']} · {motivo}: criei o acesso {login} e ativei com o pagamento · {resumo}",
+             "ok" if ok else "precisa", f"teste-{chat}")
+    if not ok:
+        return msg_ren
+    m_v = re.search(r"até \*?(\d{1,2}/\d{1,2}/\d{2,4}[^*\n]*)", msg_ren or "")
+    venc = m_v.group(1).strip() if m_v else ""
+    texto = _texto("pag_acesso_novo", None, _primeiro_nome(pag.get("pagador")), login=login, vencimento=venc,
+                   ate=f" (até *{venc}*)" if venc else "")
+    cred = teste.get("mensagem") or f"Usuário: {login}"
+    # usuário e senha vão do jeito que o painel mandou (não passam pelo texto variado), com a validade nova
+    cred = re.sub(r"(?im)^(?!.*(usu[aá]rio|senha|login|user|pass)).*(v[aá]lid|vence|expira|teste).*$\n?", "", cred).strip()
+    return f"{texto}\n\n{cred}" + (f"\n📅 Válido até: {venc}" if venc else "")
+
+
+def _trocar_para_unitv(chat, texto):
+    """Depois de ganhar um acesso novo, o cliente diz que o app não tem login e manda o login do UniTV Brasil:
+    ativa o login do UniTV com o mesmo pagamento (uma vez só, até 3 dias) e avisa você para bloquear o acesso novo."""
+    import painel_api
+    with _lock:
+        a = dict((_ler().get("acesso_novo", {}) or {}).get(chat) or {})
+    if not a or a.get("trocado") or time.time() - a["ts"] > 3 * 86400:
+        return None
+    sem_img = re.sub(r"\[(?:IMAGEM|V[IÍ]DEO|ARQUIVO) DO CLIENTE:[^\]]*\]", " ", texto or "")
+    if TV.search(texto or "") and not _candidatos_login(sem_img)[:1]:
+        return _texto("pag_unitv", None, _primeiro_nome(a["pag"].get("pagador")))
+    for cand in _candidatos_login(sem_img)[:3]:
+        if cand.lower() == a["login"].lower():
+            continue
+        try:
+            info = painel_api.consultar(cand)
+        except painel_api.ErroPainel:
+            continue
+        pag = dict(a["pag"], id=f"{a['pag']['id']}-unitv")
+        msg, resumo, ok = liberar(cand, pag, info, chat=chat)
+        with _lock:
+            d = _ler()
+            d["acesso_novo"][chat]["trocado"] = cand
+            _salvar(d)
+        import atendimento
+        atendimento.lembrar_login(chat, cand, a["pag"].get("telefone"))
+        _relatar(f"#{a['pag']['id']}: o cliente trocou o acesso novo {a['login']} pelo login do UniTV {cand} · {resumo}. "
+                 f"⚠️ Bloqueie/apague o acesso {a['login']} no painel (ele também ficou ativo).", "precisa", f"troca-{chat}")
+        return msg
+    return None
+
+
 def concluir_pendente(chat, texto):
     """Cliente respondeu enquanto esperamos o login. Devolve a resposta ao cliente, ou None se não havia pendência."""
     import painel_api
@@ -895,22 +1011,19 @@ def concluir_pendente(chat, texto):
     p = pendente(chat)
     if not p:
         return None
-    if TV.search(texto or ""):  # usa o app da TV (outro aplicativo): o login não aparece lá → você atende
+    sem_img0 = re.sub(r"\[(?:IMAGEM|V[IÍ]DEO|ARQUIVO) DO CLIENTE:[^\]]*\]", " ", texto or "")
+    if TV.search(texto or "") and not UNITV.search(texto or "") and not p.get("unitv"):
+        # o app dele não tem onde pôr login/senha → baixa o UniTV Brasil e manda o login que aparece lá
         with _lock:
             d = _ler()
-            d["pendentes"].pop(chat, None)
-            _salvar(d)
-        _relatar(f"#{p['id']} (R$ {p.get('valor')}, +{p.get('telefone')}): pago sem login e o cliente usa o app da TV. "
-                 f"Responda em 💬 Conversas e depois: /pagamentos login {p['id']} LOGIN · “{texto[:150]}”", "precisa")
-        try:
-            import atendimento
-            with atendimento._lock:
-                e = atendimento._ler_estado()
-                e.setdefault("esperando", {})[chat] = time.time()
-                atendimento._salvar_estado(e)
-        except Exception:  # noqa: BLE001
-            pass
-        return _texto("pag_tv_aguardar", None, _primeiro_nome(p.get("pagador")))
+            if chat in d["pendentes"]:
+                d["pendentes"][chat].update({"unitv": time.time(), "tentativas": 0})
+                _salvar(d)
+        _relatar(f"#{p['id']} (R$ {p.get('valor')}, +{p.get('telefone')}): o app do cliente não tem login; pedi para "
+                 "baixar o UniTV Brasil e mandar o login de lá.", "info", f"unitv-{chat}")
+        return _texto("pag_unitv", None, _primeiro_nome(p.get("pagador")))
+    if NAO_SEI.search(sem_img0) and not _candidatos_login(sem_img0)[:1]:
+        return _teste_e_ativar(chat, p, "o cliente não sabe o login")
     sem_img = re.sub(r"\[(?:IMAGEM|V[IÍ]DEO|ARQUIVO) DO CLIENTE:[^\]]*\]", " ", texto or "")
     candidatos = _candidatos_login(sem_img)
     if not candidatos and _ler_comprovante(texto):  # mandou o comprovante: o pagamento já está aqui, falta o login
@@ -938,12 +1051,6 @@ def concluir_pendente(chat, texto):
             _salvar(d)
         else:
             tent = 0
-    if tent >= 3:
-        with _lock:
-            d = _ler()
-            d["pendentes"].pop(chat, None)  # para de insistir; a conversa segue normal e você foi avisado
-            _salvar(d)
-        _relatar(f"#{p['id']}: o cliente (+{p.get('telefone')}) não informou um login válido em 3 tentativas. "
-                 f"Última mensagem: {texto[:150]}", "precisa")
-        return _texto("pag_login_desisto", None, _primeiro_nome(p.get("pagador")))
+    if tent >= 3:  # 3 logins que não existem: cria um acesso novo e já ativa com o pagamento
+        return _teste_e_ativar(chat, p, f"3 logins que não existem (último: {texto[:60]})")
     return _texto("pag_login_nao_achado", None, _primeiro_nome(p.get("pagador")))

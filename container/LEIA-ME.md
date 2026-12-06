@@ -111,6 +111,18 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.11.0 — Juliana resolve quem não sabe o login (acesso novo ativado ou UniTV Brasil)
+
+- **Pagou e não sabe/não acha o login** (“não lembro meu usuário”, “esqueci a senha”…) ou mandou 3 logins que não
+  existem: a Juliana cria um teste no painel para o telefone dele e ATIVA esse mesmo login com o plano do pagamento,
+  mandando usuário + senha (do jeito que o painel gerou, sem passar pelo texto variado) + a nova validade.
+  Vale também sem pagamento no Telegram quando o comprovante é válido (regras da 2.7.0).
+- **O app dele não tem onde pôr login/senha** (app da TV etc.): em vez de esperar você, a Juliana orienta a baixar o
+  **UniTV Brasil** e mandar o login que aparece nele — e ativa esse login assim que ele mandar.
+- Ganhou o acesso novo e depois manda o login do UniTV (até 3 dias): ativa o do UniTV com o mesmo pagamento (uma vez
+  só) e o resumo pede para você bloquear o acesso novo. Textos novos editáveis: `pag_unitv`, `pag_acesso_novo`.
+- Ativar sempre exige um pagamento achado (FastFlow) ou um comprovante válido; sem isso, nada é ativado.
+
 ## Jarvis 2.10.0 — várias contas do Telegram + 📰 últimas horas (auditoria)
 
 - 🔒 Telegram (`/tgpessoal`) agora aceita **várias contas** (abas: Pessoal, Notificações…), cada uma com a sua senha;
