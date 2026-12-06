@@ -111,6 +111,13 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.11.1 — Juliana: aplicativo só no Android
+
+- Regra fixa (acima da BASE, sem chamar você): o app só funciona em aparelho ANDROID (TV Android/Google TV, TV Box
+  Android, celular/tablet Android). Samsung, LG, Roku ou TV sem Android → “para esse sistema o aplicativo está em
+  manutenção, sem previsão de volta; hoje só no Android” (sugere TV Box Android ou o celular). Na dúvida, pergunta a
+  marca/modelo ou se a TV tem Play Store. O texto do UniTV Brasil também diz que é só no Android.
+
 ## Jarvis 2.11.0 — Juliana resolve quem não sabe o login (acesso novo ativado ou UniTV Brasil)
 
 - **Pagou e não sabe/não acha o login** (“não lembro meu usuário”, “esqueci a senha”…) ou mandou 3 logins que não

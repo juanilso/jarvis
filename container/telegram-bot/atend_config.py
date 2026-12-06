@@ -36,8 +36,10 @@ MENSAGENS = {
                                     "(no app Android fica em *Perfil*) que eu já renovo."),
     "pag_comprovante_conferir": ("Recebi o seu comprovante. 🙏 Preciso só conferir um detalhe dele e já te confirmo por "
                                  "aqui, em instantes."),
-    "pag_unitv": ("Entendi! 👍 Então faz assim: baixe o aplicativo *UniTV Brasil* (na loja de apps da TV ou do "
-                  "celular), abra e me mande aqui o *login* que aparece nele. Assim que você mandar, eu já ativo. ✅"),
+    "pag_unitv": ("Entendi! 👍 Então faz assim: baixe o aplicativo *UniTV Brasil* no seu aparelho *Android* (TV "
+                  "Android, TV Box Android ou celular), abra e me mande aqui o *login* que aparece nele. Assim que você "
+                  "mandar, eu já ativo. ✅ (Em TV Samsung, LG ou Roku o aplicativo está em manutenção, ainda sem "
+                  "previsão de volta: hoje funciona só no Android.)"),
     "pag_acesso_novo": ("Pronto {nome}! ✅ Criei um acesso novo para você e já ativei com o seu pagamento{ate}. "
                         "Os dados estão logo abaixo: é só colocar esse *usuário* e *senha* no aplicativo. "
                         "Se o seu aplicativo não tiver onde digitar usuário e senha, baixe o *UniTV Brasil* e me mande o "
