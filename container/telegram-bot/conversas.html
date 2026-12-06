@@ -47,7 +47,10 @@ main{flex:1;display:flex;min-height:0}
  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px" class="abas" id="filtros">
   <button class="on" data-f="aberto">🔴 Em aberto</button><button data-f="andamento">💬 Com você</button><button data-f="resolvido">✅ Resolvidos</button><button data-f="">Todos</button>
   <input id="sBusca" placeholder="🔎 telefone, nome, login, assunto" style="padding:6px 8px;border-radius:8px;border:1px solid var(--ln);background:var(--p);color:var(--t);min-width:220px">
-  <span id="sCont" style="color:var(--m);font-size:12.5px"></span></div>
+  <span id="sCont" style="color:var(--m);font-size:12.5px"></span>
+  <button class="btn" id="sRevisar" title="A Juliana volta nos pagamentos em aberto: confere o login no painel e renova o que ficou para trás">🔁 Revisar pendências</button>
+  <button class="btn" id="sOrganizar" title="Tira da lista do WhatsApp as conversas já resolvidas (arquivar ou apagar, conforme o Painel do IPTV)">🗂 Organizar WhatsApp</button></div>
+ <pre id="sSaida" style="display:none;white-space:pre-wrap;background:var(--p);border:1px solid var(--ln);border-radius:8px;padding:10px;font:12.5px system-ui;margin:0 0 10px"></pre>
  <div id="sLista"></div>
 </section>
 <main>
@@ -91,6 +94,11 @@ $("vista").querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>mudarVista(b.da
 function mudarVista(v){vista=v;$("vista").querySelectorAll("[data-v]").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
   document.querySelector("main").style.display=v==="conversas"?"flex":"none";$("status").style.display=v==="status"?"block":"none";
   $("resumo").style.display=v==="resumo"?"block":"none";if(v==="status")carregarCasos();if(v==="resumo")carregarResumo()}
+async function acaoStatus(acao,botao){const b=$(botao),txt=b.textContent;b.disabled=true;b.textContent="⏳ …";let r;
+  try{r=await (await fetch("/api/whatsapp/acao",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({acao})})).json()}catch(e){r={erro:"sem conexão"}}
+  b.disabled=false;b.textContent=txt;$("sSaida").style.display="block";$("sSaida").textContent=r.texto||("⚠ "+(r.erro||"falhou"));carregarCasos()}
+$("sRevisar").onclick=()=>acaoStatus("revisar_pendencias","sRevisar");
+$("sOrganizar").onclick=()=>{if(confirm("Tirar da lista do WhatsApp as conversas já resolvidas agora?"))acaoStatus("organizar_whatsapp","sOrganizar")};
 let rTipo="",rEv=[];
 $("rFiltros").querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{rTipo=b.dataset.r;$("rFiltros").querySelectorAll("[data-r]").forEach(x=>x.classList.toggle("on",x===b));desenharResumo()});
 $("rBusca").oninput=()=>desenharResumo();

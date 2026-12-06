@@ -182,6 +182,28 @@ def _laco():
             enviar_se_hora()
         except Exception as e:  # noqa: BLE001
             print("resumo do atendimento:", e, flush=True)
+        _tarefas()
+
+
+_ultima = {"revisar": 0}
+
+
+def _tarefas():
+    """🔁 A cada 30 min a Juliana volta nos pagamentos em aberto; a cada 5 min organiza o WhatsApp (casos resolvidos)."""
+    import painel_api
+    cfg = painel_api.config()
+    if str(cfg.get("revisar_auto", "sim")).lower() in ("sim", "1", "true", "on") and time.time() - _ultima["revisar"] > 1800:
+        _ultima["revisar"] = time.time()
+        try:
+            import pagamentos
+            pagamentos.revisar(7, auto=True)
+        except Exception as e:  # noqa: BLE001
+            print("revisão dos pagamentos:", e, flush=True)
+    try:
+        import atendimento
+        atendimento.organizar_whatsapp()
+    except Exception as e:  # noqa: BLE001
+        print("organizar WhatsApp:", e, flush=True)
 
 
 _iniciado = {"ok": False}

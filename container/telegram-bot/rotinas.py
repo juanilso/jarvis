@@ -339,6 +339,13 @@ def executar(dados, publicar, pool, estado):
         t = str(dados.get("texto") or "").strip()
         if t.lower().startswith("refazer"):
             return 200, {"ok": True, "texto": pagamentos.refazer(t[7:])}
+        if t.lower().startswith("revisar"):  # /pagamentos revisar: volta nos pagamentos em aberto agora
+            return 200, {"ok": True, "texto": pagamentos.revisar(7)}
+        if t.lower().startswith("organizar"):  # /pagamentos organizar: tira do WhatsApp as conversas resolvidas
+            import atendimento
+            f = atendimento.organizar_whatsapp(forcar=True)
+            return 200, {"ok": True, "texto": f"🗂 {len(f)} conversa(s) resolvida(s) tirada(s) da lista do WhatsApp."
+                         + ("".join(f"\n• {x[2]} ({x[1]})" for x in f[:30]))}
         if t.lower().startswith("resumo"):  # /resumo: o resumo da Juliana agora
             import resumo_atend
             return 200, {"ok": True, "texto": resumo_atend.pedido()}

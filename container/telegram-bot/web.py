@@ -1482,6 +1482,13 @@ class Handler(BaseHTTPRequestHandler):
             if a in ("caso_resolver", "caso_reabrir"):  # 📋 status dos atendimentos
                 linhas.modulos(d.get("linha") or 1)[0].caso_marcar(str(d.get("id") or ""), "resolvido" if a == "caso_resolver" else "aberto")
                 return self._json({"ok": True})
+            if a == "revisar_pendencias":  # 🔁 a Juliana volta nos pagamentos em aberto agora
+                import pagamentos
+                return self._json({"ok": True, "texto": pagamentos.revisar(7)})
+            if a == "organizar_whatsapp":  # 🗂 tira do WhatsApp as conversas resolvidas agora
+                f = linhas.modulos(1)[0].organizar_whatsapp(forcar=True)
+                return self._json({"ok": True, "texto": f"🗂 {len(f)} conversa(s) resolvida(s) tirada(s) da lista do WhatsApp."
+                                   + "".join(f"\n• {x[2]} ({x[1]})" for x in f[:40])})
             if a == "pagamento_login":  # completar um pagamento sem login pelo painel (renova e avisa o cliente)
                 import pagamentos
                 return self._json({"ok": True, "texto": pagamentos.completar_login(str(d.get("id") or ""), str(d.get("login") or "").strip())})

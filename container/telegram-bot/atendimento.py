@@ -299,6 +299,8 @@ def casos(dias=7):
             st, rot = "andamento", "💬 com você"
         elif chat in ags:
             st, rot = "aberto", f"⏳ mandou o login {ags[chat]['login']}, pagamento não achado (outro nome/telefone?)"
+        elif pg and pg["situacao"] == "sem_login" and (pagamentos.pendente(chat) or {}).get("unitv"):
+            st, rot = "resolvido", "📲 orientado a baixar o UniTV Brasil (ativa quando ele mandar o login)"
         elif pg and pg["situacao"] in ("sem_login", "falhou"):
             st, rot = "aberto", "💰 pagou, falta o login" if pg["situacao"] == "sem_login" else "⚠️ renovação falhou"
         elif marca.get("status") == "aberto":
@@ -329,6 +331,58 @@ def casos(dias=7):
                                                                "vencimento": pg.get("vencimento")}})
     ordem = {"aberto": 0, "andamento": 1, "resolvido": 2}
     return sorted(out, key=lambda x: (ordem[x["status"]], -x["t"]))
+
+
+def organizar_whatsapp(forcar=False):
+    """🗂 Como você faz no celular: caso RESOLVIDO (pago, reconhecido e ativado; acesso novo criado; orientado a usar o
+    UniTV…) e sem conversa nova há `organizar_min` minutos → tira a conversa da lista do WhatsApp.
+    Modo (Painel do IPTV → “Organizar o WhatsApp”): arquivar (padrão: some da lista, as mensagens ficam e a conversa
+    volta sozinha quando o cliente escrever), apagar (apaga a conversa do WhatsApp; o histórico continua no painel)
+    ou nao. Nunca mexe na sua conversa, em grupos, em números bloqueados, em conversa com você ou esperando você."""
+    import painel_api
+    cfg = painel_api.config()
+    modo = str(cfg.get("organizar_whatsapp", "arquivar") or "arquivar").lower()
+    if modo not in ("arquivar", "apagar") or LINHA != 1:
+        return []
+    espera = max(10, int(str(cfg.get("organizar_min", "60")) or 60)) * 60
+    agora = time.time()
+    e = _ler_estado()
+    feitos = []
+    for c in casos(7):
+        chat = c.get("chat")
+        if not chat or c["status"] != "resolvido" or chat.endswith("@g.us") or e_dono(chat, _numero(e, chat), e):
+            continue
+        if bloqueado(chat, _numero(e, chat), e) or e.get("humano", {}).get(chat, 0) > agora or chat in e.get("esperando", {}):
+            continue
+        ult = max([x["t"] for x in _historico(chat)] + [c.get("t") or 0])
+        if not forcar and agora - ult < espera:
+            continue
+        if e.get("organizados", {}).get(chat, 0) >= ult:
+            continue  # já tirei da lista depois da última mensagem
+        caminho = f"/api/{SESSAO}/chats/{urllib.parse.quote(chat, safe='@.')}"
+        try:
+            if modo == "apagar":
+                try:
+                    waha(caminho, metodo="DELETE")
+                    feito = "apagada"
+                except Exception:  # noqa: BLE001  (só o motor WEBJS apaga; nos outros, arquiva)
+                    waha(caminho + "/archive", {})
+                    feito = "arquivada"
+            else:
+                waha(caminho + "/archive", {})
+                feito = "arquivada"
+        except Exception as erro:  # noqa: BLE001
+            print("organizar WhatsApp:", chat, type(erro).__name__, str(erro)[:120], flush=True)
+            continue
+        with _lock:
+            e2 = _ler_estado()
+            e2.setdefault("organizados", {})[chat] = time.time()
+            if len(e2["organizados"]) > 3000:
+                e2["organizados"] = dict(sorted(e2["organizados"].items(), key=lambda kv: kv[1])[-2000:])
+            _evento(e2, chat, f"🗂 conversa {feito} (caso resolvido)")
+            _salvar_estado(e2)
+        feitos.append((chat, feito, c.get("nome") or c.get("numero")))
+    return feitos
 
 
 def caso_marcar(caso_id, status):

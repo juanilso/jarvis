@@ -111,6 +111,20 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.12.0 — Juliana volta nas pendências e organiza o WhatsApp
+
+- **🔁 Revisão das pendências** (sozinha a cada 30 min, botão “🔁 Revisar pendências” no 📋 Status ou
+  `/pagamentos revisar`): pagamentos dos últimos 7 dias sem login ou com renovação falha → acha o login (do
+  pagamento, da conversa ou o que o robô já sabe) e confere no painel:
+  vencimento ≥ plano + 10 dias depois do pagamento = já renovado (por você) → marca resolvido;
+  vencimento ainda perto = renova com aquele pagamento e avisa o cliente; no meio = “confira” no resumo.
+- **🗂 Organizar o WhatsApp** (padrão: arquivar): caso RESOLVIDO e sem conversa nova há 60 min → a conversa sai da
+  lista do WhatsApp (arquivada: as mensagens ficam e ela volta sozinha quando o cliente escrever). Opção “apagar a
+  conversa” (só no motor WEBJS; nos outros, arquiva) ou “não mexer”. Nunca mexe na sua conversa, em grupos,
+  bloqueados, conversas com você ou esperando você. Botão “🗂 Organizar WhatsApp” no 📋 Status e
+  `/pagamentos organizar`. O histórico continua no painel.
+- Orientado a baixar o UniTV Brasil conta como resolvido (ativa sozinho quando ele mandar o login).
+
 ## Jarvis 2.11.1 — Juliana: aplicativo só no Android
 
 - Regra fixa (acima da BASE, sem chamar você): o app só funciona em aparelho ANDROID (TV Android/Google TV, TV Box

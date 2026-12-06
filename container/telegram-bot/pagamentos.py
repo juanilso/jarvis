@@ -310,6 +310,101 @@ def varrer():
     return "🔎 Procurei o login nas conversas:\n" + "\n".join(linhas_r)
 
 
+def revisar(dias=7, auto=False):
+    """🔁 A Juliana volta nos pagamentos que ficaram em aberto (sem login ou com renovação que falhou) e resolve:
+    acha o login (do pagamento, o que o cliente mandou na conversa ou o que o robô já sabe), confere no painel e
+    - vencimento bem à frente (≥ plano + 10 dias depois do pagamento) → já foi renovado (por você): marca resolvido;
+    - vencimento ainda perto → renova com aquele pagamento e avisa o cliente;
+    - no meio do caminho → não mexe e põe no resumo para você conferir.
+    Devolve o texto do que fez (e registra no resumo)."""
+    import painel_api
+    import atendimento
+    with _lock:
+        rec = [dict(x) for x in _ler().get("recebidos", {}).values()
+               if x["situacao"] in ("sem_login", "falhou") and time.time() - x["ts"] < dias * 86400]
+    if not rec:
+        return "🔁 Nada em aberto nos pagamentos dos últimos dias. ✅"
+    e = atendimento._ler_estado()
+    por_tel = {}
+    for c in atendimento.caixa_lista(600):
+        tl = _tel(atendimento._numero(e, c["chat"]))
+        if tl:
+            por_tel.setdefault(tl, c["chat"])
+    feitos, conferir, faltam = [], [], []
+    for r in sorted(rec, key=lambda x: x["ts"]):
+        chat = r.get("chat") or por_tel.get(r["tel"])
+        cands = [r.get("login")] if r.get("login") else []
+        if chat:
+            cands += [e.get("logins", {}).get(chat), (e.get("fichas", {}).get(chat, {}).get("f", {}) or {}).get("login")]
+            texto_cli = " \n ".join(m["x"] for m in atendimento.caixa_conversa(chat)["mensagens"]
+                                    if m["p"] == "cliente" and m["t"] >= r["ts"] - 3 * 86400)
+            cands += _candidatos_login(re.sub(r"\[(?:IMAGEM|V[IÍ]DEO|ARQUIVO) DO CLIENTE:[^\]]*\]", " ", texto_cli))[:6]
+        validos, vistos = [], set()
+        for cand in [c for c in cands if c]:
+            if cand.lower() in vistos:
+                continue
+            vistos.add(cand.lower())
+            try:
+                validos.append((cand, painel_api.consultar(cand)))
+            except painel_api.ErroPainel:
+                continue
+        rotulo = f"#{r['id']} (+{r.get('telefone') or '?'}, R$ {r.get('valor')})"
+        if len(validos) != 1:
+            faltam.append(f"{rotulo}: " + ("nenhum login válido (cliente ainda não mandou)" if not validos else
+                                            "mais de um login: " + ", ".join(v[0] for v in validos)))
+            continue
+        login, info = validos[0]
+        meses = (planos_detalhe().get(r.get("valor")) or (1, None))[0] or 1
+        exp = float(info.get("exp") or 0)
+        ja = r["ts"] + (meses * 30 + 10) * 86400
+        perto = r["ts"] + (meses * 30 - 5) * 86400
+        if exp and exp >= ja:  # bem à frente: já foi renovado (por você ou antes)
+            with _lock:
+                d = _ler()
+                x = d["recebidos"].get(str(r["id"]))
+                if x:
+                    x.update({"situacao": "renovado", "login": login, "vencimento": info.get("vencimento"),
+                              "origem": "já estava renovado (revisão)", "avisado": True, "chat": chat or x.get("chat")})
+                d.get("pendentes", {}).pop(chat or "", None)
+                _salvar(d)
+            if chat:
+                atendimento.caso_marcar(chat, "resolvido")
+            feitos.append(f"{rotulo} · {login}: já estava renovado até {info.get('vencimento')} → resolvido")
+            continue
+        if exp and exp >= perto:  # nem claramente renovado, nem claramente vencendo: você confere
+            conferir.append(f"{rotulo} · {login} vence {info.get('vencimento')}: pode já ter sido renovado — confira")
+            continue
+        pag = {"id": r["id"], "telefone": r.get("telefone"), "valor": r.get("valor"), "pagador": r.get("pagador")}
+        msg, resumo, ok = liberar(login, pag, info, chat=chat)
+        with _lock:
+            d = _ler()
+            if chat:
+                d.get("pendentes", {}).pop(chat, None)
+                if str(r["id"]) in d["recebidos"]:
+                    d["recebidos"][str(r["id"])]["chat"] = chat
+            _salvar(d)
+        aviso = _avisar_cliente_recebido(dict(r, chat=chat), msg) if ok else "cliente não avisado"
+        if ok and chat:
+            atendimento.lembrar_login(chat, login, r.get("telefone"))
+            atendimento.caso_marcar(chat, "resolvido")
+        (feitos if ok else conferir).append(f"{rotulo} · {login}: {resumo} · {aviso}")
+    for x in feitos:
+        _relatar("🔁 revisão: " + x, "ok")
+    for x in conferir:
+        _relatar("🔁 revisão: " + x, "precisa", "rev-" + x.split(" ")[0])
+    if not auto:
+        for x in faltam:
+            _relatar("🔁 revisão: " + x, "info", "rev-" + x.split(" ")[0])
+    partes = ["🔁 Revisão dos pagamentos em aberto (últimos %d dias):" % dias]
+    if feitos:
+        partes.append("✅ Resolvidos agora:\n" + "\n".join("• " + x for x in feitos))
+    if conferir:
+        partes.append("⚠️ Para você conferir:\n" + "\n".join("• " + x for x in conferir))
+    if faltam:
+        partes.append("⏳ Ainda sem login:\n" + "\n".join("• " + x for x in faltam))
+    return "\n\n".join(partes)
+
+
 def status_texto(n=10):
     """Últimos pagamentos e o que o Jarvis fez (para /pagamentos no Telegram)."""
     with _lock:
