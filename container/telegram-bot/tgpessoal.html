@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>🔒 Telegram pessoal · Jarvis</title>
+<style>
+:root{--f:#0b1220;--p:#111a2e;--p2:#16223a;--ln:#24314f;--t:#e6edf7;--m:#8a99b8;--c:#2dd4bf}
+[hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;font:14px system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--f);color:var(--t);height:100vh;display:flex;flex-direction:column}
+header{display:flex;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--ln);flex-wrap:wrap}
+header a{color:var(--m);text-decoration:none}h1{font-size:16px;margin:0}#info{font-size:12.5px;color:var(--m)}
+.btn{background:var(--p2);color:var(--t);border:1px solid var(--ln);border-radius:8px;padding:8px 12px;cursor:pointer;font:inherit}.btn.pri{background:var(--c);color:#04201c;border-color:var(--c);font-weight:600}
+input,textarea{padding:9px;border-radius:8px;border:1px solid var(--ln);background:var(--p);color:var(--t);font:inherit;width:100%}
+label{display:block;margin:10px 0 4px;color:var(--m);font-size:13px}
+.cx{max-width:460px;margin:24px auto;padding:18px;border:1px solid var(--ln);border-radius:12px;background:var(--p)}
+.dica{color:var(--m);font-size:12.5px;line-height:1.45}.erro{color:#f87171;margin-top:8px;white-space:pre-wrap}
+main{flex:1;display:flex;min-height:0}
+#lista{width:330px;border-right:1px solid var(--ln);display:flex;flex-direction:column;min-height:0}#busca{margin:8px;width:auto}
+#itens{overflow:auto;flex:1}.it{padding:9px 12px;border-bottom:1px solid var(--ln);cursor:pointer;display:flex;gap:8px}.it:hover,.it.sel{background:var(--p2)}
+.it .nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.it .ul{color:var(--m);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it .dir{margin-left:auto;text-align:right;font-size:11.5px;color:var(--m);white-space:nowrap}
+.bd{display:inline-block;min-width:18px;padding:1px 6px;border-radius:10px;background:#3b82f6;color:#fff;font-weight:700;font-size:11px;margin-top:3px}
+#chat{flex:1;display:flex;flex-direction:column;min-width:0}#topo{padding:10px 14px;border-bottom:1px solid var(--ln);display:flex;gap:8px;align-items:center}
+#msgs{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:6px;background:#0a1020}
+.b{max-width:78%;padding:7px 10px;border-radius:10px;white-space:pre-wrap;word-wrap:break-word;font-size:13.5px;line-height:1.35;align-self:flex-start;background:var(--p2)}
+.b.eu{align-self:flex-end;background:#1f4f86}.b small{display:block;font-size:10.5px;color:var(--m);margin-top:3px}.b .de{font-size:11.5px;color:var(--c);font-weight:600}
+#rod{border-top:1px solid var(--ln);padding:8px;display:flex;gap:6px;align-items:flex-end}#txt{min-height:42px;max-height:160px;resize:vertical}
+.vazio{color:var(--m);padding:20px;text-align:center}#voltar{display:none}
+@media(max-width:760px){#lista{width:100%}#chat{display:none}body.aberto #lista{display:none}body.aberto #chat{display:flex}#voltar{display:inline-block}}
+</style></head><body>
+<header><a href="/">← Painel</a><h1>🔒 Telegram pessoal</h1><span id="info"></span>
+ <span style="margin-left:auto;display:flex;gap:6px"><button class="btn" id="bFechar" hidden>🔒 Fechar</button><button class="btn" id="bDesc" hidden>⏏ Desconectar</button></span></header>
+<div id="tela" style="flex:1;overflow:auto"></div>
+<main id="app" hidden>
+ <section id="lista"><input id="busca" placeholder="🔎 buscar conversa"><div id="itens"><div class="vazio">carregando…</div></div></section>
+ <section id="chat"><div id="topo"><button class="btn" id="voltar">←</button><b id="cNome">Escolha uma conversa</b></div>
+  <div id="msgs"><div class="vazio">As mensagens são buscadas no Telegram na hora e não ficam gravadas aqui.</div></div>
+  <div id="rod"><textarea id="txt" placeholder="Escreva (Enter envia, Shift+Enter quebra linha)"></textarea><button class="btn pri" id="bEnv">Enviar</button></div></section>
+</main>
+<script>
+const $=i=>document.getElementById(i);const esc=t=>String(t??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const api=async(acao,b={})=>{try{return await (await fetch("/api/tgp",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({acao,...b})})).json()}catch(e){return{ok:false,erro:"sem conexão com o painel"}}};
+const hora=t=>{if(!t)return"";const d=new Date(t*1000),h=new Date();return d.toDateString()===h.toDateString()?d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}):d.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})+" "+d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})};
+let conv=[],sel=null,nUlt="",timer=null;
+function tela(h){$("app").hidden=true;$("tela").hidden=false;$("tela").innerHTML=`<div class="cx">${h}<div class="erro" id="err"></div></div>`}
+const erro=r=>{const e=$("err");if(e)e.textContent=r.erro?"⚠ "+r.erro:""};
+async function iniciar(){const s=await api("estado");$("bFechar").hidden=!s.aberto;$("bDesc").hidden=!s.configurado;
+  if(!s.configurado&&s.login_passo)return passo(s.login_passo);
+  if(!s.configurado)return telaConectar();if(!s.aberto)return telaAbrir(s.nome);
+  $("info").textContent=`${s.nome} · fecha sozinho após ${20} min sem uso`;$("tela").hidden=true;$("app").hidden=false;carregarConv();
+  clearInterval(timer);timer=setInterval(()=>{carregarConv();if(sel)carregarMsgs()},6000)}
+function telaConectar(){tela(`<h3 style="margin-top:0">Conectar a sua conta do Telegram</h3>
+ <div class="dica">Entra como um aparelho a mais (aparece em Telegram → Configurações → Dispositivos como “Jarvis · painel”).<br>
+ 1) Em <b>my.telegram.org</b> → API development tools, pegue o <b>api_id</b> e o <b>api_hash</b> (se você já configurou o leitor de pagamentos, são os mesmos do .env.pagamentos).<br>
+ 2) Crie uma <b>senha só para abrir esta tela</b>: a conexão fica cifrada com ela (sem ela, ninguém usa — nem os agentes).</div>
+ <label>api_id</label><input id="fId" inputmode="numeric"><label>api_hash</label><input id="fHash" autocomplete="off">
+ <label>Seu telefone do Telegram</label><input id="fTel" placeholder="+55 11 99999-8888" inputmode="tel">
+ <label>Nova senha para abrir o Telegram pessoal (mín. 8)</label><input id="fS1" type="password" autocomplete="new-password">
+ <label>Repita a senha</label><input id="fS2" type="password" autocomplete="new-password">
+ <label>Senha do painel (confirmação)</label><input id="fP" type="password" autocomplete="current-password">
+ <div style="margin-top:12px"><button class="btn pri" id="bCon">Enviar código</button></div>`);
+ $("bCon").onclick=async()=>{if($("fS1").value!==$("fS2").value)return erro({erro:"as senhas não são iguais"});$("bCon").disabled=true;
+  const r=await api("conectar",{api_id:$("fId").value,api_hash:$("fHash").value,telefone:$("fTel").value,senha_local:$("fS1").value,senha:$("fP").value});
+  $("bCon").disabled=false;if(!r.ok)return erro(r);passo("codigo",r.msg)}}
+function passo(p,msg=""){const cod=p==="codigo";
+ tela(`<h3 style="margin-top:0">${cod?"Código do Telegram":"Verificação em duas etapas"}</h3><div class="dica">${esc(msg)||(cod?"Veja o código no seu app do Telegram (mensagem do “Telegram”) ou SMS.":"Digite a senha de duas etapas do Telegram (usada só agora, não fica guardada).")}</div>
+ <label>${cod?"Código":"Senha de duas etapas"}</label><input id="fC" ${cod?'inputmode="numeric" autocomplete="one-time-code"':'type="password"'}>
+ <div style="margin-top:12px;display:flex;gap:6px"><button class="btn pri" id="bOk">Confirmar</button><button class="btn" id="bCan">Cancelar</button></div>`);
+ $("bOk").onclick=async()=>{$("bOk").disabled=true;const r=cod?await api("codigo",{codigo:$("fC").value}):await api("2fa",{senha_tg:$("fC").value});$("bOk").disabled=false;
+  if(!r.ok)return erro(r);if(/duas etapas/.test(r.msg||""))return passo("2fa",r.msg);iniciar()};
+ $("bCan").onclick=async()=>{await api("cancelar");iniciar()};$("fC").focus()}
+function telaAbrir(nome){tela(`<h3 style="margin-top:0">🔒 Telegram pessoal${nome?" · "+esc(nome):""}</h3><div class="dica">Digite a sua senha do Telegram pessoal. Ele fecha sozinho após 20 min sem uso.</div>
+ <label>Senha</label><input id="fA" type="password" autocomplete="current-password"><div style="margin-top:12px"><button class="btn pri" id="bAb">Abrir</button></div>`);
+ const ir=async()=>{$("bAb").disabled=true;$("bAb").textContent="abrindo…";const r=await api("abrir",{senha_local:$("fA").value});$("bAb").disabled=false;$("bAb").textContent="Abrir";if(!r.ok)return erro(r);iniciar()};
+ $("bAb").onclick=ir;$("fA").onkeydown=e=>{if(e.key==="Enter")ir()};$("fA").focus()}
+async function carregarConv(){const r=await api("conversas");if(!r.ok){if(/fech|abra/.test(r.erro||""))return iniciar();return}
+ conv=r.conversas||[];desenharConv()}
+function desenharConv(){const f=$("busca").value.trim().toLowerCase();const ls=conv.filter(c=>!f||(c.nome+" "+c.x).toLowerCase().includes(f));
+ $("itens").innerHTML=ls.length?ls.map(c=>`<div class="it${c.id===sel?" sel":""}" data-c="${esc(c.id)}"><div style="min-width:0;flex:1"><div class="nm">${c.fixada?"📌 ":""}${c.tipo==="grupo"?"👥 ":c.tipo==="canal"?"📢 ":""}${esc(c.nome)}</div><div class="ul">${c.eu?"você: ":""}${esc(c.x)}</div></div><div class="dir">${hora(c.t)}${c.nao_lidas?`<br><span class="bd">${c.nao_lidas}</span>`:""}</div></div>`).join(""):'<div class="vazio">Nenhuma conversa.</div>';
+ $("itens").querySelectorAll("[data-c]").forEach(d=>d.onclick=()=>abrirConv(d.dataset.c))}
+async function abrirConv(id){sel=id;nUlt="";document.body.classList.add("aberto");const c=conv.find(x=>x.id===id);$("cNome").textContent=c?c.nome:"";desenharConv();await carregarMsgs()}
+async function carregarMsgs(){if(!sel)return;const id=sel;const r=await api("mensagens",{chat:id});if(id!==sel)return;if(!r.ok){$("msgs").innerHTML=`<div class="vazio">⚠ ${esc(r.erro)}</div>`;return}
+ const ms=r.mensagens||[];const chave=ms.length?ms[ms.length-1].id+":"+ms.length:"0";if(chave===nUlt)return;nUlt=chave;const box=$("msgs");
+ box.innerHTML=ms.length?ms.map(m=>`<div class="b${m.eu?" eu":""}">${m.de?`<div class="de">${esc(m.de)}</div>`:""}${esc(m.x)}<small>${hora(m.t)}</small></div>`).join(""):'<div class="vazio">Sem mensagens.</div>';box.scrollTop=1e9}
+$("busca").oninput=desenharConv;$("voltar").onclick=()=>{sel=null;document.body.classList.remove("aberto");desenharConv()};
+$("bEnv").onclick=async()=>{const t=$("txt").value.trim();if(!t||!sel)return;$("bEnv").disabled=true;const r=await api("enviar",{chat:sel,texto:t});$("bEnv").disabled=false;
+ if(!r.ok)return alert("⚠ "+r.erro);$("txt").value="";nUlt="";carregarMsgs();carregarConv()};
+$("txt").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&innerWidth>760){e.preventDefault();$("bEnv").click()}};
+$("bFechar").onclick=async()=>{await api("fechar");clearInterval(timer);sel=null;conv=[];$("msgs").innerHTML="";iniciar()};
+$("bDesc").onclick=async()=>{if(!confirm("Desconectar a sua conta do Telegram do painel? A sessão “Jarvis · painel” é encerrada no Telegram e apagada daqui."))return;
+ const p=prompt("Senha do painel:");if(!p)return;const s=prompt("Sua senha do Telegram pessoal (para encerrar a sessão no Telegram; deixe vazio se esqueceu):")||"";
+ const r=await api("desconectar",{senha:p,senha_local:s});alert(r.ok?"✓ "+r.msg:"⚠ "+r.erro);clearInterval(timer);iniciar()};
+iniciar();
+</script></body></html>

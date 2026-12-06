@@ -111,6 +111,19 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.9.0 — 🔒 Telegram pessoal no painel
+
+- A SUA conta do Telegram no painel (`/tgpessoal`, link em 📨 Telegram): todas as conversas (pessoas e grupos), com
+  não lidas, ler e responder — só texto (mídia aparece como rótulo). Entra como um aparelho a mais (“Jarvis ·
+  painel” em Telegram → Configurações → Dispositivos), pela API oficial (Telethon).
+- Conectar: api_id e api_hash de my.telegram.org (os mesmos do leitor de pagamentos servem), seu telefone, o código
+  que o Telegram manda e, se tiver, a senha de duas etapas (usada uma vez, não fica guardada) + senha do painel.
+- Sigilo: a conexão fica CIFRADA com uma senha só sua (scrypt + Fernet; sem ela o arquivo não serve para nada, nem
+  para os agentes); aberta só na memória e fecha sozinha após 20 min sem uso; 5 senhas erradas = 15 min bloqueado.
+  Mensagens nunca são gravadas (buscadas na hora), não passam por nenhuma IA e não entram no 📨 Telegram do Jarvis,
+  no resumo nem em logs. ⏏ Desconectar encerra a sessão no Telegram e apaga daqui. Chat secreto não aparece.
+- Dockerfile: + `cryptography` (precisa do `docker compose build`).
+
 ## Jarvis 2.8.0 — Juliana só fala quando você pede + 📨 Telegram no painel
 
 - **Avisos da Juliana = “Só no painel” (novo padrão):** pagamentos, renovações, “cliente precisa de você” e

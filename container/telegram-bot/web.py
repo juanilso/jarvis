@@ -1360,9 +1360,9 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 desde = 0
             return self._json({"mensagens": telegram_espelho.listar(desde, 400, q.get("busca", [""])[0])})
-        if url.path in ("/conversas", "/telegram"):
+        if url.path in ("/conversas", "/telegram", "/tgpessoal"):
             caminho = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                   "conversas.html" if url.path == "/conversas" else "telegram.html")
+                                   {"/conversas": "conversas.html", "/telegram": "telegram.html"}.get(url.path, "tgpessoal.html"))
             with open(caminho, "rb") as f:
                 corpo = f.read()
             self.send_response(200)
@@ -1852,6 +1852,41 @@ class Handler(BaseHTTPRequestHandler):
                 pass
             rotinas.avisar_telegram(f"🗑 Servidor “{nome_r}” removido do cadastro pelo painel (não será mais vigiado).")
             return self._json({"ok": True})
+        if url.path == "/api/tgp":  # 🔒 Telegram pessoal (sua conta): nada é gravado nem passa por IA
+            import tg_pessoal as tgp
+            ac = str(dados.get("acao") or "")
+            try:
+                if ac in ("conectar", "desconectar") and not self._senha_ok(dados):
+                    return self._json({"ok": False, "erro": "senha do painel incorreta"}, 403)
+                if ac == "estado":
+                    return self._json(dict(tgp.estado(), ok=True))
+                if ac == "conectar":
+                    return self._json({"ok": True, "msg": tgp.iniciar_login(dados.get("api_id"), dados.get("api_hash"),
+                                                                            dados.get("telefone"), dados.get("senha_local"))})
+                if ac == "codigo":
+                    return self._json({"ok": True, "msg": tgp.confirmar_codigo(dados.get("codigo"))})
+                if ac == "2fa":
+                    return self._json({"ok": True, "msg": tgp.confirmar_2fa(dados.get("senha_tg"))})
+                if ac == "cancelar":
+                    tgp.cancelar_login()
+                    return self._json({"ok": True})
+                if ac == "abrir":
+                    return self._json({"ok": True, "msg": tgp.abrir(dados.get("senha_local") or "")})
+                if ac == "fechar":
+                    return self._json({"ok": True, "msg": tgp.fechar()})
+                if ac == "desconectar":
+                    return self._json({"ok": True, "msg": tgp.desconectar(dados.get("senha_local") or "")})
+                if ac == "conversas":
+                    return self._json({"ok": True, "conversas": tgp.conversas()})
+                if ac == "mensagens":
+                    return self._json({"ok": True, "mensagens": tgp.mensagens(dados.get("chat"), marcar_lido=bool(dados.get("lido", True)))})
+                if ac == "enviar":
+                    return self._json({"ok": True, "msg": tgp.enviar(dados.get("chat"), dados.get("texto"))})
+                return self._json({"ok": False, "erro": "ação desconhecida"}, 400)
+            except tgp.Erro as e:
+                return self._json({"ok": False, "erro": str(e)}, 400)
+            except Exception as e:  # noqa: BLE001
+                return self._json({"ok": False, "erro": f"{type(e).__name__}"}, 500)
         if url.path == "/api/resumo/visto":
             import resumo_atend
             resumo_atend.marcar_visto()
