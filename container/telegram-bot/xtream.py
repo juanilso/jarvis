@@ -616,8 +616,14 @@ def iniciar():
 
 REGRA = """XTREAM UI (servidor de streaming do dono): `jarvis-xtream situacao` (canais e servidores agora),
 `jarvis-xtream linha <login>` (situação da linha de um cliente), `jarvis-xtream canal <nome>` e
-`jarvis-xtream diagnostico <login> [canal]` (é geral ou só do cliente?). Só leitura: para reiniciar canal ou mexer
-em linha, passe ao dono o que fazer no painel do Xtream UI."""
+`jarvis-xtream diagnostico <login> [canal]` (é geral ou só do cliente?).
+BASE DE CLIENTES (leia antes /opt/jarvis-bots/referencias/xtream-banco.md — tabelas, o que é teste/vencido/bloqueado/
+desativado/ativo, datas em UNIX timestamp): `jarvis-xtream base esquema` · `jarvis-xtream base contar <tipo> --de AAAA-MM
+--ate AAAA-MM [--por-mes] [--campo vence]` · `jarvis-xtream base backup` (banco inteiro, pode fazer quando o dono
+pedir) · `jarvis-xtream base limpar <tipo> --de … --ate … --motivo "…"` (proposta: o dono aprova; backup e desfazer).
+Alteração pontual em login: `jarvis-servidor propor`. O dono QUER que você faça essas tarefas quando ele pedir
+(recorrentes, por voz): siga esse caminho com aprovação em vez de dizer que é produção. Canais/servidores do Xtream:
+só leitura (passe ao dono o que fazer no painel do Xtream UI)."""
 
 
 def main(argv=None):

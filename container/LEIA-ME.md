@@ -111,6 +111,14 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.19.1 — o Jarvis passa a saber que pode alterar produção (por proposta)
+
+- As instruções de “propor” (banco, limpeza em lote, configuração do sistema) estavam só na skill do plugin, que não
+  é atualizada pelo `git pull`/`docker compose build`; o núcleo ainda dizia “PRODUÇÃO só leitura” e o Jarvis
+  respondia que não podia. Agora vão no próprio núcleo (regras de servidores e do Xtream UI) e os manuais ficam no
+  contêiner (`/opt/jarvis-bots/referencias/`). Ele não responde mais “não é possível por ser produção”: propõe e
+  você aprova.
+
 ## Jarvis 2.19.0 — 🛠 Jarvis configura o sistema do servidor (Ubuntu/Debian) com a sua aprovação
 
 - `jarvis-servidor propor-comando <srv> --motivo … --script faz.sh --desfazer volta.sh [--testes confere.sh]

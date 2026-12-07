@@ -656,7 +656,7 @@ def texto(arg=""):
 REGRA = """SERVIDORES (homologação na hora): `jarvis-servidor` acessa os servidores cadastrados. `jarvis-servidor saude [srv]`
 mostra a saúde (disco, memória, carga, serviços e contêineres com falha, sites e SSL); o agente de servidores roda isso
 sozinho e avisa o dono. Ao investigar um alerta: leia logs (journalctl, docker logs, tail) e explique a causa provável;
-em homologação corrija com backup; em PRODUÇÃO você só lê: entregue ao dono os comandos exatos para ele rodar. Use para reproduzir o
+em homologação corrija com backup; em PRODUÇÃO você não executa alteração direto: PROPÕE e o dono aprova (abaixo). Use para reproduzir o
 problema, ler logs, consultar o banco, corrigir e validar no mesmo instante:
   jarvis-servidor listar                         jarvis-servidor ssh <srv> "tail -n 100 storage/logs/laravel.log"
   jarvis-servidor sql <srv> "SELECT … LIMIT 50"  jarvis-servidor baixar <srv> <caminho> [destino]
@@ -664,7 +664,14 @@ problema, ler logs, consultar o banco, corrigir e validar no mesmo instante:
 Fluxo: reproduza → ache a causa (logs, banco, código do servidor) → corrija no repositório do projeto → teste
 local → aplique na homologação (enviar/sql, com backup automático) → valide de novo no servidor → mostre a prova.
 O código corrigido SEMPRE vai também para o repositório (o servidor nunca fica diferente do git sem avisar).
-PRODUÇÃO é só leitura (a ferramenta bloqueia). Nunca leia /segredos-servidores nem mostre senhas."""
+PRODUÇÃO: comando direto de alteração é bloqueado, MAS o dono quer que você ALTERE quando ele pedir (inclusive por voz),
+pelo caminho com aprovação — nunca responda que "não é possível por ser produção":
+  dados do banco:  jarvis-servidor propor <srv> --motivo "…" "UPDATE <tabela> SET … WHERE …" (ou DELETE … WHERE …)
+  sistema (firewall, MySQL, serviços): jarvis-servidor propor-comando <srv> --motivo "…" --script a.sh --desfazer b.sh
+                   [--testes c.sh] [--arquivos /etc/…] [--rede-min 5]  (manual: /opt/jarvis-bots/referencias/servidor-sistema.md)
+Você explora com leitura, propõe, e diz ao dono o que vai mudar; ele aprova (/aprovar_sql ID CÓDIGO no Telegram ou
+painel 🗄); o painel faz backup, executa, registra e permite desfazer. Você nunca aprova nem executa a proposta.
+Nunca leia /segredos-servidores nem mostre senhas."""
 
 
 def main(argv=None):

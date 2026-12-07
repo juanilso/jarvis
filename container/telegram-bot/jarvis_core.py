@@ -310,7 +310,7 @@ class Execucao:
                 lst = servidores.listar()
                 if lst and orquestrador:
                     sistema += "\n\n" + servidores.REGRA + "\nCadastrados: " + "; ".join(
-                        f"{s['nome']} ({'PRODUÇÃO só leitura' if s['ambiente'] == 'producao' else 'homologação'}"
+                        f"{s['nome']} ({'PRODUÇÃO: altera só por proposta aprovada' if s['ambiente'] == 'producao' else 'homologação'}"
                         + (f", projeto {s['projeto']}" if s["projeto"] else "") + (f", pasta {s['pasta']}" if s["pasta"] else "")
                         + (", com banco" if s["banco"] else "") + ")" for s in lst)
             except Exception as e:  # noqa: BLE001
