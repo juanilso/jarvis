@@ -27,7 +27,8 @@ select{padding:6px;border-radius:8px;border:1px solid var(--ln);background:var(-
 #chat{flex:1;display:flex;flex-direction:column;min-width:0}#topo{padding:8px 14px;border-bottom:1px solid var(--ln);display:flex;gap:10px;align-items:center;background:var(--p)}#topo .av{width:38px;height:38px;font-size:13px}
 #msgs{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:6px;background:#0a1020}
 .b{max-width:78%;padding:7px 10px;border-radius:10px;white-space:pre-wrap;word-wrap:break-word;font-size:13.5px;line-height:1.35;align-self:flex-start;background:var(--p2)}
-.b.eu{align-self:flex-end;background:#1f4f86}.b small{display:block;font-size:10.5px;color:var(--m);margin-top:3px}.b .de{font-size:11.5px;color:var(--c);font-weight:600}
+.b.eu{align-self:flex-end;background:#1f4f86}
+.kb{display:flex;flex-direction:column;gap:4px;margin-top:6px}.kb div{display:flex;gap:4px}.kb button,.kb a{flex:1;background:#24406b;color:#e6edf7;border:1px solid #33578f;border-radius:8px;padding:6px 8px;cursor:pointer;font:inherit;font-size:12.5px;text-align:center;text-decoration:none}.kb button:hover{background:#2d5085}.b small{display:block;font-size:10.5px;color:var(--m);margin-top:3px}.b .de{font-size:11.5px;color:var(--c);font-weight:600}
 #rod{border-top:1px solid var(--ln);padding:8px;display:flex;gap:6px;align-items:flex-end}#txt{min-height:42px;max-height:160px;resize:vertical}
 .vazio{color:var(--m);padding:20px;text-align:center}#voltar{display:none}
 @media(max-width:760px){#lista{width:100%}#chat{display:none}body.aberto #lista{display:none}body.aberto #chat{display:flex}#voltar{display:inline-block}}
@@ -63,7 +64,7 @@ async function iniciar(){const s=await api("estado");desenharContas(s);$("bFecha
   if(!s.configurado&&s.login_passo)return passo(s.login_passo);
   if(!s.configurado)return telaConectar();if(!s.aberto)return telaAbrir(s.nome);
   $("info").textContent=`${s.nome} · fecha após 20 min sem uso`;$("tela").hidden=true;$("app").hidden=false;carregarConv();
-  clearInterval(timer);timer=setInterval(()=>{carregarConv();if(sel)carregarMsgs()},6000)}
+  clearInterval(timer);let volta=0;timer=setInterval(()=>{if(++volta%3===0)carregarConv();if(sel)carregarMsgs()},5000)}
 function telaConectar(){tela(`<h3 style="margin-top:0">Conectar uma conta do Telegram${conta!=="pessoal"?" · "+esc(conta):""}</h3>
  <div class="dica">Entra como um aparelho a mais (aparece em Telegram → Configurações → Dispositivos como “Jarvis · painel”).
  Pode conectar quantas contas quiser (cada uma vira uma aba): a conta que o leitor de pagamentos usa também precisa ser conectada aqui uma vez — o painel não usa a conexão do leitor (ela fica isolada no contêiner dele).<br>
@@ -120,7 +121,10 @@ async function carregarBot(){let r;try{r=await (await fetch("/api/telegram?desde
 function opQtd(){const v=$("qtd").value;return v[0]==="h"?{horas:+v.slice(1)}:{limite:+v.slice(1)}}
 async function carregarMsgs(){if(modo==="feed")return carregarFeed();if(modo==="bot")return carregarBot();if(!sel)return;const id=sel;const r=await api("mensagens",{chat:id,...opQtd()});if(id!==sel)return;if(!r.ok){$("msgs").innerHTML=`<div class="vazio">⚠ ${esc(r.erro)}</div>`;return}
  const ms=r.mensagens||[];const chave=ms.length?ms[ms.length-1].id+":"+ms.length:"0";if(chave===nUlt)return;nUlt=chave;const box=$("msgs");
- box.innerHTML=ms.length?ms.map(m=>`<div class="b${m.eu?" eu":""}">${m.de?`<div class="de">${esc(m.de)}</div>`:""}${esc(m.x)}<small>${hora(m.t)}</small></div>`).join(""):'<div class="vazio">Sem mensagens.</div>';box.scrollTop=1e9}
+ const kb=m=>(m.botoes&&m.botoes.length)?`<div class="kb">${m.botoes.map((l,i)=>`<div>${l.map((b,j)=>b.url?`<a href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.t)} ↗</a>`:`<button data-k="${m.id}:${i}:${j}">${esc(b.t)}</button>`).join("")}</div>`).join("")}</div>`:"";
+ box.innerHTML=ms.length?ms.map(m=>`<div class="b${m.eu?" eu":""}">${m.de?`<div class="de">${esc(m.de)}</div>`:""}${esc(m.x)}${kb(m)}<small>${hora(m.t)}</small></div>`).join(""):'<div class="vazio">Sem mensagens.</div>';box.scrollTop=1e9;
+ box.querySelectorAll("[data-k]").forEach(bt=>bt.onclick=async()=>{const [mid,i,j]=bt.dataset.k.split(":");bt.disabled=true;bt.textContent="⏳ "+bt.textContent;
+   const r=await api("clicar",{chat:id,msg:+mid,linha:+i,coluna:+j});if(!r.ok)alert("⚠ "+r.erro);else if(r.msg&&r.msg!=="tocado")alert(r.msg);setTimeout(()=>{nUlt="";carregarMsgs()},1200)})}
 $("busca").oninput=desenharConv;$("qtd").onchange=()=>{nUlt="";carregarMsgs()};
 $("bFeed").onclick=()=>{modo="feed";sel="__feed";nUlt="";document.body.classList.add("aberto");$("cNome").textContent="📰 Últimas horas (todas as conversas)";$("cAv").innerHTML="";marcarEstrela();$("rod").hidden=true;$("qtd").hidden=false;
   if(!$("qtd").value.startsWith("h"))$("qtd").value="h6";desenharConv();carregarFeed()};

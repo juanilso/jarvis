@@ -1891,6 +1891,9 @@ class Handler(BaseHTTPRequestHandler):
                 if ac == "mensagens":
                     return self._json({"ok": True, "mensagens": tgp.mensagens(dados.get("chat"), int(dados.get("limite") or 20),
                                                                          bool(dados.get("lido", True)), float(dados.get("horas") or 0), cta)})
+                if ac == "clicar":
+                    return self._json({"ok": True, "msg": tgp.clicar(dados.get("chat"), dados.get("msg"), dados.get("linha", 0),
+                                                                     dados.get("coluna", 0), cta)})
                 if ac == "recentes":
                     return self._json({"ok": True, "mensagens": tgp.recentes(float(dados.get("horas") or 6), cta)})
                 if ac == "enviar":

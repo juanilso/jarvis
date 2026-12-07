@@ -337,6 +337,37 @@ def _nome(ent):
                                                     if x) or getattr(ent, "username", None) or ""
 
 
+def _botoes(m):
+    """Botões dos bots (teclado embaixo da mensagem): [[{"t": texto, "url": link ou ""}]] por linha."""
+    try:
+        linhas = getattr(m, "buttons", None) or []
+    except Exception:  # noqa: BLE001
+        return []
+    out = []
+    for linha in linhas[:12]:
+        out.append([{"t": str(getattr(b, "text", "") or "")[:60], "url": str(getattr(b, "url", "") or "")} for b in linha[:8]])
+    return out
+
+
+def clicar(chat_id, msg_id, linha, coluna, conta="pessoal"):
+    """Toca num botão de bot (como no app). Devolve o aviso que o bot mostrar, se houver."""
+    cli = _usar(conta)
+
+    async def _c():
+        m = await cli.get_messages(int(chat_id), ids=int(msg_id))
+        if not m or not getattr(m, "buttons", None):
+            raise Erro("essa mensagem não tem mais botões")
+        r = await m.click(int(linha), int(coluna))
+        return str(getattr(r, "message", "") or "") if r is not None and not isinstance(r, (list, tuple)) else ""
+
+    try:
+        return _rodar(_c(), 30) or "tocado"
+    except Erro:
+        raise
+    except Exception as e:  # noqa: BLE001
+        raise Erro(f"o bot não respondeu ao botão: {type(e).__name__}"[:200])
+
+
 def conversas(limite=150, conta="pessoal"):
     cli = _usar(conta)
 
@@ -380,7 +411,7 @@ def mensagens(chat_id, limite=20, marcar_lido=True, horas=0, conta="pessoal"):
             if getattr(m, "action", None):  # “fulano entrou no grupo” etc.
                 continue
             out.append({"id": m.id, "x": _texto_msg(m), "eu": bool(m.out), "t": m.date.timestamp() if m.date else 0,
-                        "de": "" if m.out else _nome(getattr(m, "sender", None))})
+                        "de": "" if m.out else _nome(getattr(m, "sender", None)), "botoes": _botoes(m)})
         return out
 
     return _rodar(_c())

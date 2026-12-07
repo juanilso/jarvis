@@ -111,6 +111,15 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.14.0 — Telegram pela API: botões dos bots clicáveis
+
+- Na tela 🔒 Telegram (sessão pela API, rápida: só texto), os botões dos bots aparecem embaixo da mensagem e dá para
+  tocar (ex.: “Renovar”, “Status” do bot de renovação); o aviso que o bot devolver aparece na hora. Botões de link
+  abrem numa aba.
+- Lista de conversas atualiza a cada 15 s e a conversa aberta a cada 5 s (mais leve).
+- O 🌐 Telegram Web (navegador no servidor) é pesado numa VPS sem placa de vídeo; para liberar ~1,5 GB de memória:
+  `./telegramweb-configurar.sh desligar`.
+
 ## Jarvis 2.13.1 — Telegram Web abre numa aba própria
 
 - O navegador do servidor (Selkies) recusa ficar dentro de uma janela de outro site (`frame-ancestors 'self'`), por
