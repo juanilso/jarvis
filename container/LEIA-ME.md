@@ -111,6 +111,19 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.19.0 — 🛠 Jarvis configura o sistema do servidor (Ubuntu/Debian) com a sua aprovação
+
+- `jarvis-servidor propor-comando <srv> --motivo … --script faz.sh --desfazer volta.sh [--testes confere.sh]
+  [--arquivos /etc/…] [--rede-min 5]`: o Jarvis propõe (firewall, MySQL só para IPs conhecidos, serviços…); você
+  aprova no 🗄 (senha/📲 código) ou com `/aprovar_sql ID CÓDIGO` no Telegram.
+- Execução: backup dos arquivos no servidor (~/.jarvis-backup/<id>/), roda o script (erro → desfaz na hora), roda os
+  testes (falhou → desfaz), e se mexe em rede/firewall/SSH agenda um DESFAZER AUTOMÁTICO: o Jarvis abre uma conexão
+  nova (SSH e banco); entrou → cancela; não entrou → o servidor volta sozinho em N minutos (nunca fica trancado).
+- ⟲ Desfazer no 🗄 restaura os arquivos e roda o script de desfazer. Bloqueado sempre: desligar/reiniciar, formatar,
+  apagar o sistema, usuários/senhas, authorized_keys, parar o SSH, `curl … | sh`.
+- Manual para o Jarvis: `skills/orquestrador/referencias/servidor-sistema.md` (inclui o passo a passo de “banco só
+  para IPs conhecidos” com ufw, sem fechar as portas do Xtream). O usuário SSH precisa ser root ou ter `sudo` sem senha.
+
 ## Jarvis 2.18.0 — 🗃 Jarvis conhece a base do Xtream UI: contar, backup e limpeza em lote
 
 - **Manual do banco do Xtream** para o Jarvis (`skills/orquestrador/referencias/xtream-banco.md`): para que serve

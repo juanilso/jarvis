@@ -672,7 +672,8 @@ def main(argv=None):
     uso = __doc__.split("\n\n")[0] + "\n\nUso: jarvis-servidor listar | testar <srv> | ssh <srv> \"cmd\" | sql <srv> \"SQL\" (ou pela entrada) |\n" \
         "  baixar <srv> <remoto> [local] | enviar <srv> <local> <remoto> | restaurar-sql <srv> <backup.sql.gz> |\n" \
         "  saude [srv] | auditoria | chave | configurar |\n" \
-        "  propor <srv> --motivo \"...\" \"UPDATE users SET ... WHERE ...\"  (produção: o dono aprova; backup e desfazer)"
+        "  propor <srv> --motivo \"...\" \"UPDATE users SET ... WHERE ...\"  (produção: o dono aprova; backup e desfazer)\n" \
+        "  propor-comando <srv> --motivo \"...\" --script a.sh --desfazer b.sh [--testes c.sh] [--arquivos /etc/x,/etc/y] [--rede-min 5]"
     if not a or a[0] in ("-h", "--help", "ajuda"):
         print(uso)
         return 0
@@ -693,6 +694,9 @@ def main(argv=None):
             if backup:
                 print(f"\n[backup antes de alterar: {backup}]")
             return code
+        elif acao == "propor-comando":  # 🛠 configuração do sistema (firewall, MySQL, serviços) com aprovação do dono
+            import servidor_mudancas
+            return servidor_mudancas.cli(a[1:])
         elif acao == "propor" and len(a) > 2:  # 🗄 alteração em PRODUÇÃO: só propõe; o dono aprova e o painel executa
             import banco_mudancas as bm
             motivo = ""

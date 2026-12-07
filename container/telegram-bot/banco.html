@@ -15,7 +15,7 @@ table{border-collapse:collapse;font-size:12px;display:block;overflow:auto;max-he
 input{padding:7px;border-radius:8px;border:1px solid var(--ln);background:var(--f);color:var(--t);font:inherit}
 .abas button{background:var(--p2);color:var(--t);border:1px solid var(--ln);border-radius:14px;padding:3px 11px;cursor:pointer;font:inherit;font-size:13px}.abas button.on{background:var(--c);color:#04201c}
 </style></head><body>
-<header><a href="/">← Painel</a><h1>🗄 Alterações no banco de produção</h1>
+<header><a href="/">← Painel</a><h1>🗄 Alterações no banco e no sistema (produção)</h1>
  <span style="margin-left:auto;display:flex;gap:6px"><a class="btn" href="/api/banco/relatorio.csv">⬇ Relatório (planilha)</a><button class="btn" id="bCod">📲 Código no Telegram</button></span></header>
 <main>
  <div class="cx dica">O Jarvis <b>propõe</b> (só UPDATE/DELETE com WHERE, numa tabela liberada abaixo) e mostra quantas linhas e uma amostra.
@@ -44,7 +44,9 @@ function amostra(p){const a=p.amostra||[];if(!a.length)return"";const cols=Objec
 function desenhar(){const ls=itens.filter(p=>!filtro||(filtro==="outras"?!["aguardando","nova","executada"].includes(p.status):filtro==="aguardando"?["aguardando","nova"].includes(p.status):p.status===filtro));
  $("lista").innerHTML=ls.length?ls.map(p=>`<div class="cx"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>#${esc(p.id)}</b><span class="st" style="background:${COR[p.status]||"#555"}33;color:${COR[p.status]||"#ccc"}">${NOME[p.status]||esc(p.status)}</span>
   <span class="dica">${esc(p.servidor)} · ${esc(p.tipo)} em <code>${esc(p.tabela)}</code> · ${p.linhas} linha(s)${p.total_tabela?` de ${p.total_tabela}`:""} · proposta ${data(p.criada)}${p.executada?` · executada ${data(p.executada)} por ${esc(p.quem)} (${p.afetadas} afetadas)`:""}${p.desfeita?` · desfeita ${data(p.desfeita)}`:""}</span></div>
-  <div style="margin-top:6px"><b>Motivo:</b> ${esc(p.motivo)}</div><pre>${esc(p.sql)}</pre>${p.erro?`<div style="color:#fca5a5">⚠ ${esc(p.erro)}</div>`:""}${amostra(p)}
+  <div style="margin-top:6px"><b>Motivo:</b> ${esc(p.motivo)}</div><pre>${esc(p.tipo==="SISTEMA"?p.script:p.sql)}</pre>
+  ${p.tipo==="SISTEMA"?`<details><summary class="dica">Desfazer${p.testes?" · testes":""}${p.arquivos&&p.arquivos.length?" · backup de "+esc(p.arquivos.join(", ")):""}${p.rede_min?` · desfazer automático em ${p.rede_min} min se perder o acesso`:""}</summary><pre>${esc(p.desfazer)}</pre>${p.testes?`<pre>${esc(p.testes)}</pre>`:""}</details>`:""}
+  ${p.saida?`<details><summary class="dica">Saída da execução</summary><pre>${esc(p.saida)}</pre></details>`:""}${p.erro?`<div style="color:#fca5a5">⚠ ${esc(p.erro)}</div>`:""}${amostra(p)}
   ${p.backup_linhas?`<div class="dica">Backups: ${esc(p.backup_linhas)} · ${esc(p.backup_tabela)}</div>`:""}
   <div class="acoes">${["aguardando","nova"].includes(p.status)?`<button class="btn pri" data-a="aprovar" data-id="${p.id}" data-h="${p.hash}">✅ Aprovar e executar</button><button class="btn" data-a="recusar" data-id="${p.id}">❌ Recusar</button>`:""}
   ${p.status==="executada"?`<button class="btn perigo" data-a="desfazer" data-id="${p.id}">⟲ Desfazer</button>`:""}</div><pre class="saida" id="s-${p.id}" style="display:none"></pre></div>`).join(""):'<div class="dica">Nenhuma alteração por aqui ainda. Peça ao Jarvis (por voz no Telegram, por exemplo): “apague os logins de teste vencidos há mais de 1 ano”.</div>';

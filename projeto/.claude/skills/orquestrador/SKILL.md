@@ -102,6 +102,9 @@ aprova (painel 🗄 ou /aprovar_sql no Telegram), o painel faz backup das linhas
 (dá para desfazer). Você nunca aprova nem executa. Tabela `reg_users` (administradores) nunca.
 BASE DE CLIENTES DO XTREAM UI (contar testes/vencidos por período, backup do banco, limpeza em lote): leia
 `referencias/xtream-banco.md` (nesta pasta da skill) e use `jarvis-xtream base esquema|contar|backup|limpar`.
+CONFIGURAR O SISTEMA DO SERVIDOR (firewall, MySQL só para IPs conhecidos, serviços): leia
+`referencias/servidor-sistema.md` e use `jarvis-servidor propor-comando` (o dono aprova; backup, testes e desfazer
+automático se perder o acesso).
 
 ## Base de conhecimento (memória permanente)
 Fica em `/workspace/.jarvis-conhecimento` (repositório privado `jarvis-conhecimento` no GitHub, sincronizado

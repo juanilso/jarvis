@@ -130,6 +130,12 @@ def propor(servidor, sql, motivo, origem="jarvis"):
 
 
 def texto_proposta(p, codigo=None):
+    if p.get("tipo") == "SISTEMA":
+        import servidor_mudancas
+        t = servidor_mudancas.texto(p)
+        if codigo:
+            t += (f"\n🔐 Para executar: /aprovar_sql {p['id']} {codigo}\n(ou aprove no painel → 🗄 Alterações no banco).")
+        return t
     pct = f" ({p['linhas'] * 100 / p['total_tabela']:.1f}% da tabela)" if p.get("total_tabela") else ""
     t = (f"🗄 Proposta de alteração #{p['id']} — {p['servidor']} ({p['ambiente']})\n"
          f"Motivo: {p['motivo']}\n{p['tipo']} em `{p['tabela']}`: {p['linhas']} linha(s){pct}\n"
@@ -172,7 +178,10 @@ def _conferir(pid, codigo=None, senha_ok=False, hash_visto=None):
         _gravar(p)
         raise Erro("proposta expirada (24 h): peça ao Jarvis para propor de novo")
     mem = _codigos.get(pid)
-    if p["tipo"] == "LIMPEZA":
+    if p["tipo"] == "SISTEMA":
+        import servidor_mudancas
+        ok_h = p["hash"] == servidor_mudancas._hash(p)
+    elif p["tipo"] == "LIMPEZA":
         import xtream_base
         ok_h = p["hash"] == hashlib.sha256(json.dumps([p["params"], xtream_base.condicao(**p["params"]) +
                                                        " AND u.id NOT IN (SELECT user_id FROM user_activity_now)"],
@@ -209,6 +218,9 @@ def aprovar(pid, codigo=None, senha_ok=False, quem="dono", hash_visto=None):
         s = servidores.servidor(p["servidor"])
         if p["tipo"] == "LIMPEZA":
             return _executar_limpeza(p, s, quem)
+        if p["tipo"] == "SISTEMA":
+            import servidor_mudancas
+            return servidor_mudancas.executar(p, quem)
         n = int(servidores.sql_dados(p["servidor"], f"SELECT COUNT(*) AS n FROM `{p['tabela']}` WHERE {p['where']}")[0]["n"])
         if abs(n - p["linhas"]) > max(5, p["linhas"] * TOLERANCIA):
             raise Erro(f"o WHERE agora pega {n} linhas (na proposta eram {p['linhas']}): não executei; peça de novo")
@@ -288,6 +300,12 @@ def desfazer(pid, quem="dono"):
     p = _ler(pid)
     if p["status"] != "executada":
         raise Erro(f"a alteração #{pid} está {p['status']}: só dá para desfazer uma executada")
+    if p["tipo"] == "SISTEMA":
+        import servidor_mudancas
+        msg = servidor_mudancas.desfazer(p)
+        p.update({"status": "desfeita", "desfeita": time.time(), "quem_desfez": quem})
+        _gravar(p)
+        return msg
     s = servidores.servidor(p["servidor"])
     arquivos = [p["backup_linhas"]] + list(p.get("backups_ligadas") or [])  # users primeiro, depois o que é dele
     with servidores._Banco(s) as b:
