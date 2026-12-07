@@ -30,8 +30,9 @@ MENSAGENS = {
     "pag_login_desisto": "Não consegui achar esse login. 😕 Já avisei o atendente, ele te chama em instantes!",
     "pag_aguardando": ("Achei o seu login *{login}* aqui. 👍 O pagamento ainda não apareceu no sistema; assim que ele "
                        "cair eu renovo na hora e te aviso aqui. Se puder, me manda o comprovante."),
-    "pag_pedir_comprovante": ("Achei o seu login *{login}* aqui. 👍 O pagamento ainda não apareceu no sistema: me manda "
-                              "o *comprovante* (print do PIX) que eu já libero o seu acesso na hora."),
+    "pag_pedir_comprovante": ("Achei o seu login *{login}* aqui. 👍 O pagamento ainda não apareceu no sistema: se você "
+                              "já pagou, me manda o *comprovante* (print ou PDF do PIX) que eu libero na hora. Se ainda "
+                              "não pagou, me avisa que eu te passo como fazer."),
     "pag_comprovante_pedir_login": ("Recebi o seu comprovante. ✅ Agora me manda o seu *login (usuário)* do aplicativo "
                                     "(no app Android fica em *Perfil*) que eu já renovo."),
     "pag_comprovante_conferir": ("Recebi o seu comprovante. 🙏 Preciso só conferir um detalhe dele e já te confirmo por "

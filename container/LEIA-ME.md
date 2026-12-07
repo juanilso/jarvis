@@ -111,6 +111,20 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.17.0 — Juliana: login no print, ativa sem passar para você, relata dificuldades e libera pacote adulto
+
+- **Login em print do app:** a leitura da imagem marca `LOGIN_NA_TELA: <usuário>` e esse login passa a valer em
+  todos os fluxos (antes o conteúdo das imagens era descartado na busca do login).
+- **“Preciso ativar / renovar / liberar”** com login (escrito ou no print) agora entra no fluxo de pagamento: acha o
+  pagamento e renova, ou pede o comprovante (foto/PDF) — nunca “o atendente vai ativar” quando o login está confirmado.
+- **🧩 Dificuldades:** quando algo de ativação trava, a Juliana escreve [[DIFICULDADE: …]] → aparece no 🗒 Resumo
+  (filtro “🧩 Dificuldades da Juliana”) com o que o cliente pediu, mandou e o que faltou.
+- **🔞 Pacote adulto:** cliente pede conteúdo adulto → a Juliana confirma uma vez (titular, maior de 18) e inclui os
+  pacotes configurados (canais + filmes) no campo `bouquet` do cadastro dele no Xtream UI, sozinha (só no login da
+  própria conversa). Configure em 📡 Xtream UI → “🔞 Pacote adulto” (🔎 lista os pacotes do servidor e marca os que
+  parecem adultos). Cada alteração fica em 🗄 Alterações no banco → “Alterações automáticas” com ⟲ Desfazer.
+  É a ÚNICA escrita automática no Xtream (o usuário do MySQL precisa de UPDATE na tabela `users`).
+
 ## Jarvis 2.16.0 — 🗄 Jarvis altera o banco de produção com a sua aprovação (backup, relatório e desfazer)
 
 - Produção continua só leitura para os agentes; o caminho para alterar é a PROPOSTA:

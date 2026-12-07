@@ -1350,7 +1350,12 @@ class Handler(BaseHTTPRequestHandler):
                                "ligado": at_l.resumo().get("ligado", True)})
         if url.path == "/api/banco":  # 🗄 propostas e alterações no banco de produção
             import banco_mudancas as bm
-            return self._json({"itens": bm.listar(), "tabelas": ", ".join(bm._cfg())})
+            try:
+                import xtream
+                auto = xtream.alteracoes(100)
+            except Exception:  # noqa: BLE001
+                auto = []
+            return self._json({"itens": bm.listar(), "tabelas": ", ".join(bm._cfg()), "automaticas": auto})
         if url.path == "/api/banco/relatorio.csv":
             import banco_mudancas as bm
             corpo = bm.relatorio_csv().encode("utf-8-sig")
@@ -1944,6 +1949,12 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"ok": False, "erro": ERRO_SENHA}, 403)
                 if ac == "desfazer":
                     return self._json({"ok": True, "texto": bm.desfazer(pid, "dono (painel)")})
+                if ac == "desfazer_auto":  # ⟲ alteração automática da Juliana (pacote adulto)
+                    import xtream
+                    try:
+                        return self._json({"ok": True, "texto": xtream.desfazer_alteracao(pid)})
+                    except xtream.Erro as e:
+                        return self._json({"ok": False, "erro": str(e)}, 400)
                 if ac == "tabelas":
                     import painel_api
                     tabs = ",".join(x for x in re.findall(r"\w+", str(dados.get("tabelas") or "")) if x.lower() != "reg_users")
@@ -2126,6 +2137,8 @@ class Handler(BaseHTTPRequestHandler):
                     if r.get("erro"):
                         return self._json({"ok": False, "erro": r["erro"], "resumo": xtream.resumo_texto()})
                     return self._json({"ok": True, "resumo": xtream.resumo_texto()})
+                if acao == "bouquets":
+                    return self._json({"ok": True, "bouquets": xtream.bouquets()})
                 if acao == "diagnostico":
                     r = xtream.diagnostico(str(dados.get("login") or ""), str(dados.get("canal") or ""),
                                            avisar=False, registrar=False)

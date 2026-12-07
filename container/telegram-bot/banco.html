@@ -26,6 +26,8 @@ input{padding:7px;border-radius:8px;border:1px solid var(--ln);background:var(--
   <span>(padrão <code>users</code> = clientes; <code>reg_users</code>, os administradores, nunca)</span></div></div>
  <div class="abas" id="filtro" style="margin-bottom:10px"><button class="on" data-f="">Todas</button> <button data-f="aguardando">⏳ Aguardando você</button> <button data-f="executada">✅ Executadas</button> <button data-f="outras">Recusadas / desfeitas / falhas</button></div>
  <div id="lista"><div class="dica">carregando…</div></div>
+ <h3 style="margin:18px 0 8px;font-size:15px">🤖 Alterações automáticas da Juliana (pacote adulto)</h3>
+ <div id="auto" class="dica">—</div>
 </main>
 <script>
 const $=i=>document.getElementById(i);const esc=t=>String(t??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -34,7 +36,9 @@ const COR={aguardando:"#f59e0b",nova:"#f59e0b",executada:"#22c55e",executando:"#
 const NOME={aguardando:"⏳ aguardando você",nova:"⏳ nova",executada:"✅ executada",executando:"⚙ executando",recusada:"❌ recusada",desfeita:"⟲ desfeita",falhou:"⚠ falhou",expirada:"⌛ expirada"};
 let itens=[],filtro="";
 const post=b=>fetch("/api/banco",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)}).then(r=>r.json()).catch(()=>({erro:"sem conexão"}));
-async function carregar(){const r=await (await fetch("/api/banco")).json().catch(()=>({}));itens=r.itens||[];if(document.activeElement!==$("tabs"))$("tabs").value=r.tabelas||"";desenhar()}
+function desenharAuto(a){$("auto").innerHTML=a.length?`<table style="max-height:none"><tr><th>Quando</th><th>Login</th><th>O quê</th><th>Por</th><th>Antes → depois</th><th></th></tr>${a.map(x=>`<tr><td>${data(x.t)}</td><td>${esc(x.login)}</td><td>${esc(x.acao)}</td><td>${esc(x.quem||"")}</td><td><code>${esc(x.antes)}</code> → <code>${esc(x.depois)}</code></td><td>${/^desfez/.test(x.acao)?"":`<button class="btn" data-auto="${x.id}">⟲ Desfazer</button>`}</td></tr>`).join("")}</table>`:"Nenhuma ainda.";
+ $("auto").querySelectorAll("[data-auto]").forEach(b=>b.onclick=async()=>{const senha=prompt("Desfazer esta alteração? Senha do painel (ou 📲 código):");if(!senha)return;const r=await post({acao:"desfazer_auto",id:b.dataset.auto,senha});alert(r.ok?r.texto:"⚠ "+r.erro);carregar()})}
+async function carregar(){const r=await (await fetch("/api/banco")).json().catch(()=>({}));itens=r.itens||[];desenharAuto(r.automaticas||[]);if(document.activeElement!==$("tabs"))$("tabs").value=r.tabelas||"";desenhar()}
 function amostra(p){const a=p.amostra||[];if(!a.length)return"";const cols=Object.keys(a[0]).slice(0,10);
  return `<table><tr>${cols.map(c=>`<th>${esc(c)}</th>`).join("")}</tr>${a.map(r=>`<tr>${cols.map(c=>`<td>${esc(r[c])}</td>`).join("")}</tr>`).join("")}</table><div class="dica">amostra de até 12 linhas (sem colunas de senha)</div>`}
 function desenhar(){const ls=itens.filter(p=>!filtro||(filtro==="outras"?!["aguardando","nova","executada"].includes(p.status):filtro==="aguardando"?["aguardando","nova"].includes(p.status):p.status===filtro));

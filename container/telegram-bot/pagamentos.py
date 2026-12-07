@@ -338,7 +338,7 @@ def revisar(dias=7, auto=False):
             cands += [e.get("logins", {}).get(chat), (e.get("fichas", {}).get(chat, {}).get("f", {}) or {}).get("login")]
             texto_cli = " \n ".join(m["x"] for m in atendimento.caixa_conversa(chat)["mensagens"]
                                     if m["p"] == "cliente" and m["t"] >= r["ts"] - 3 * 86400)
-            cands += _candidatos_login(re.sub(r"\[(?:IMAGEM|V[IÍ]DEO|ARQUIVO|PDF) DO CLIENTE:[^\]]*\]", " ", texto_cli))[:6]
+            cands += _candidatos_login(_sem_midia(texto_cli))[:6]
         validos, vistos = [], set()
         for cand in [c for c in cands if c]:
             if cand.lower() in vistos:
@@ -440,6 +440,19 @@ def _tel_do_chat(chat):
     except Exception:  # noqa: BLE001
         numero = chat.split("@")[0]
     return _tel(numero) if re.fullmatch(r"\+?\d{10,15}", str(numero or "")) else ""
+
+
+LOGIN_TELA = re.compile(r"LOGIN_NA_TELA:\s*([^\s|\]]{3,60})", re.I)
+ATIVAR = re.compile(r"\b(ativ\w*|renov\w*|liber\w*|desbloque\w*|habilit\w*|reativ\w*)\b", re.I)
+_MIDIA = re.compile(r"\[(?:IMAGEM|V[IÍ]DEO|ARQUIVO|PDF)[^\]]*\]", re.I)
+
+
+def _sem_midia(texto):
+    """Tira o que veio de foto/PDF (números de comprovante confundem com login), MAS mantém o login que a leitura
+    da imagem achou na tela do aplicativo (LOGIN_NA_TELA) — print da tela do app com o usuário vale como login."""
+    texto = texto or ""
+    logins = LOGIN_TELA.findall(texto)
+    return _MIDIA.sub(" ", texto) + "".join(f" login {x}" for x in logins)
 
 
 def _tel_completo(chat):
@@ -623,7 +636,7 @@ def _renovar_por_comprovante(chat, login, info, c, texto):
 def _login_conhecido(chat, texto):
     """Login válido: o que veio nesta mensagem, o que o cliente mandou antes (aguardando) ou o que o robô já sabe."""
     import painel_api
-    cands = _candidatos_login(re.sub(r"\[(IMAGEM|COMPROVANTE|PDF)[^\]]*\]", " ", texto))[:3]
+    cands = _candidatos_login(_sem_midia(texto))[:3]
     with _lock:
         ag = _ler().get("aguardando", {}).get(chat) or {}
     try:
@@ -648,7 +661,7 @@ def _sem_pagamento(chat, texto):
     c = _ler_comprovante(texto)
     with _lock:
         ag = dict(_ler().get("aguardando", {}).get(chat) or {})
-    if not (PAGOU.search(texto) or c or ag):
+    if not (PAGOU.search(texto) or ATIVAR.search(_sem_midia(texto)) or c or ag):
         return None
     login, info = _login_conhecido(chat, texto)
     if not c and ag.get("comprovante") and login:  # o comprovante veio antes, agora veio o login
@@ -662,7 +675,7 @@ def _sem_pagamento(chat, texto):
             _guardar_aguardando(chat, login, texto, None)
             return _texto("pag_comprovante_conferir", None, "", login=login or "")
         if not login:
-            sem_img = re.sub(r"\[(?:IMAGEM|V[IÍ]DEO|ARQUIVO|PDF) DO CLIENTE:[^\]]*\]", " ", texto)
+            sem_img = _sem_midia(texto)
             if NAO_SEI.search(sem_img) or TV.search(sem_img):  # pagou (comprovante ok) e não sabe/não tem login
                 if TV.search(sem_img) and not ag.get("unitv"):
                     _guardar_aguardando(chat, None, texto, c)
@@ -804,7 +817,7 @@ def atender_cliente(chat, texto):
     if not p:
         return _sem_pagamento(chat, texto)
     # sem a palavra “paguei”: só entra se há pagamento SEM LOGIN deste telefone e a mensagem traz um login (ou é TV)
-    if not PAGOU.search(texto) and not _ler_comprovante(texto) and not (
+    if not PAGOU.search(texto) and not ATIVAR.search(_sem_midia(texto)) and not _ler_comprovante(texto) and not (
             p["situacao"] == "sem_login" and (_candidatos_login(texto) or TV.search(texto))) and not (
             p["situacao"] == "renovado" and not p.get("avisado") and p.get("login") and p["login"].lower() in texto.lower()):
         return None
@@ -837,7 +850,7 @@ def atender_cliente(chat, texto):
             d["pendentes"][chat] = {**{k: p.get(k) for k in ("id", "telefone", "valor", "pagador")}, "ts": time.time(),
                                     "tentativas": 0}
             _salvar(d)
-        if _candidatos_login(re.sub(r"\[(?:IMAGEM|V[IÍ]DEO|PDF) DO CLIENTE:[^\]]*\]", " ", texto)) or TV.search(texto):
+        if _candidatos_login(_sem_midia(texto)) or TV.search(texto):
             return concluir_pendente(chat, texto)
         return _texto("pag_pedir_login", None, nome, valor=valor)
     _relatar(f"#{p['id']}: o cliente {p.get('login') or ''} (+{p.get('telefone')}) chamou dizendo que pagou, e a "
@@ -1075,7 +1088,7 @@ def _trocar_para_unitv(chat, texto):
         a = dict((_ler().get("acesso_novo", {}) or {}).get(chat) or {})
     if not a or a.get("trocado") or time.time() - a["ts"] > 3 * 86400:
         return None
-    sem_img = re.sub(r"\[(?:IMAGEM|V[IÍ]DEO|ARQUIVO|PDF) DO CLIENTE:[^\]]*\]", " ", texto or "")
+    sem_img = _sem_midia(texto or "")
     if TV.search(texto or "") and not _candidatos_login(sem_img)[:1]:
         return _texto("pag_unitv", None, _primeiro_nome(a["pag"].get("pagador")))
     for cand in _candidatos_login(sem_img)[:3]:
@@ -1106,7 +1119,7 @@ def concluir_pendente(chat, texto):
     p = pendente(chat)
     if not p:
         return None
-    sem_img0 = re.sub(r"\[(?:IMAGEM|V[IÍ]DEO|ARQUIVO|PDF) DO CLIENTE:[^\]]*\]", " ", texto or "")
+    sem_img0 = _sem_midia(texto or "")
     if TV.search(texto or "") and not UNITV.search(texto or "") and not p.get("unitv"):
         # o app dele não tem onde pôr login/senha → baixa o UniTV Brasil e manda o login que aparece lá
         with _lock:
@@ -1119,7 +1132,7 @@ def concluir_pendente(chat, texto):
         return _texto("pag_unitv", None, _primeiro_nome(p.get("pagador")))
     if NAO_SEI.search(sem_img0) and not _candidatos_login(sem_img0)[:1]:
         return _teste_e_ativar(chat, p, "o cliente não sabe o login")
-    sem_img = re.sub(r"\[(?:IMAGEM|V[IÍ]DEO|ARQUIVO|PDF) DO CLIENTE:[^\]]*\]", " ", texto or "")
+    sem_img = _sem_midia(texto or "")
     candidatos = _candidatos_login(sem_img)
     if not candidatos and _ler_comprovante(texto):  # mandou o comprovante: o pagamento já está aqui, falta o login
         valor = f"R$ {p['valor']:.2f}".replace(".", ",") if p.get("valor") else "seu pagamento"

@@ -712,6 +712,13 @@ main{grid-template-columns:260px minmax(0,1fr) 290px}
     <label>“Possível geral” com <input id="mxRec" type="number" min="2" max="50" style="width:50px"> reclamações em <input id="mxJan" type="number" min="5" max="240" style="width:60px"> min</label>
     <label><input type="checkbox" id="mxVolta"> avisar quando voltar</label>
     <label>Ignorar canais (IDs) <input id="mxIgn" style="width:160px" placeholder="ex.: 12, 40"></label></div>
+  <div style="border:1px solid #334;border-radius:10px;padding:8px;margin:8px 0">
+    <b>🔞 Pacote adulto</b> <span class="waDica">— quando o cliente pede (e confirma ser maior de 18), a Juliana inclui estes pacotes (canais + filmes) no cadastro dele, sozinha. Fica registrado em 🗄 Alterações no banco, com ⟲ Desfazer.</span>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px">
+      <label>IDs dos pacotes adulto <input id="mxAdulto" style="width:160px" placeholder="ex.: 7, 15"></label>
+      <label><input type="checkbox" id="mxAdultoAuto"> a Juliana faz sozinha</label>
+      <button id="mxBouquets" type="button">🔎 Ver os pacotes do servidor</button></div>
+    <div id="mxBqLista" class="waDica" style="margin-top:6px;max-height:180px;overflow:auto"></div></div>
   <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="prim" id="mxSalvar">💾 Salvar</button><button id="mxTestar">🧪 Conferir agora</button><span class="waDica" id="mxMsg"></span></div>
   <pre id="mxSit" style="white-space:pre-wrap;font-size:12.5px;background:#020a12;border:1px solid var(--ln);border-radius:8px;padding:10px;margin:0;max-height:300px;overflow:auto"></pre>
   <div style="border:1px solid var(--ln);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px">
@@ -2474,12 +2481,16 @@ desenharAgentes();estado();poll();requestAnimationFrame(frame);setInterval(()=>{
   function desenhar(){const c=D.config||{};
     $("mxSrv").innerHTML='<option value="">— escolha —</option>'+(D.servidores||[]).map(s=>`<option value="${s.nome}" ${s.nome===c.servidor?"selected":""}>${s.nome} (${s.ambiente==="producao"?"produção":"homologação"}${s.banco?", com banco":", SEM banco"})</option>`).join("");
     $("mxNome").value=c.nome||"";$("mxLig").checked=!!c.ligado;$("mxInt").value=c.intervalo_min;$("mxRod").value=c.rodadas_para_alerta;
-    $("mxRec").value=c.reclamacoes_alerta;$("mxJan").value=c.janela_min;$("mxVolta").checked=c.avisar_volta!==false;$("mxIgn").value=(c.ignorar||[]).join(", ");
+    $("mxRec").value=c.reclamacoes_alerta;$("mxJan").value=c.janela_min;$("mxVolta").checked=c.avisar_volta!==false;$("mxIgn").value=(c.ignorar||[]).join(", ");$("mxAdulto").value=(c.bouquets_adulto||[]).join(", ");$("mxAdultoAuto").checked=c.adulto_auto!==false;
     $("mxSit").textContent=D.resumo||"";if(!(D.servidores||[]).length)$("mxMsg").textContent="⚠ nenhum servidor cadastrado: rode ./servidores-configurar.sh na VPS"}
   async function carregar(){try{D=await (await fetch("/api/xtream")).json()}catch(e){return}desenhar()}
   $("mxSalvar").onclick=async()=>{const r=await post("/api/xtream",{acao:"salvar",servidor:$("mxSrv").value,nome:$("mxNome").value,ligado:$("mxLig").checked,
-    intervalo_min:$("mxInt").value,rodadas_para_alerta:$("mxRod").value,reclamacoes_alerta:$("mxRec").value,janela_min:$("mxJan").value,avisar_volta:$("mxVolta").checked,ignorar:$("mxIgn").value});
+    intervalo_min:$("mxInt").value,rodadas_para_alerta:$("mxRod").value,reclamacoes_alerta:$("mxRec").value,janela_min:$("mxJan").value,avisar_volta:$("mxVolta").checked,ignorar:$("mxIgn").value,bouquets_adulto:$("mxAdulto").value,adulto_auto:$("mxAdultoAuto").checked});
     $("mxMsg").textContent=r.ok?"✔ salvo":"⚠ "+(r.erro||"erro");if(r.ok)await carregar()};
+  $("mxBouquets").onclick=async()=>{$("mxBqLista").textContent="⏳ lendo os pacotes…";const r=await post("/api/xtream",{acao:"bouquets"});
+    if(!r.ok){$("mxBqLista").textContent="⚠ "+(r.erro||"falhou");return}
+    $("mxBqLista").innerHTML=(r.bouquets||[]).map(b=>`<label style="display:block"><input type="checkbox" data-bq="${b.id}" ${($("mxAdulto").value.match(/\d+/g)||[]).includes(String(b.id))?"checked":""}> #${b.id} ${b.nome.replace(/[<>&]/g,"")}${b.parece_adulto?" <b>(parece adulto)</b>":""}</label>`).join("")||"nenhum pacote";
+    $("mxBqLista").querySelectorAll("[data-bq]").forEach(cb=>cb.onchange=()=>{$("mxAdulto").value=[...$("mxBqLista").querySelectorAll("[data-bq]:checked")].map(x=>x.dataset.bq).join(", ")})};
   $("mxTestar").onclick=async()=>{$("mxMsg").textContent="⏳ consultando o servidor…";const r=await post("/api/xtream",{acao:"testar"});
     $("mxMsg").textContent=r.ok?"✔ consultei":"⚠ "+(r.erro||"falhou");if(r.resumo)$("mxSit").textContent=r.resumo};
   $("mxDiag").onclick=async()=>{$("mxRes").textContent="⏳ conferindo…";const r=await post("/api/xtream",{acao:"diagnostico",login:$("mxLogin").value.trim(),canal:$("mxCanal").value.trim()});

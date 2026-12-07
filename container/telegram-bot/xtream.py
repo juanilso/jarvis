@@ -31,7 +31,8 @@ ARQ = os.path.join(CONFIG_DIR, "jarvis-xtream.json")
 ESTADO_ARQ = os.path.join(CONFIG_DIR, "jarvis-xtream-estado.json")
 RECLAMACOES = os.path.join(CONFIG_DIR, "jarvis-xtream-reclamacoes.jsonl")
 PADRAO = {"ligado": False, "servidor": "", "nome": "Xtream UI", "intervalo_min": 5, "rodadas_para_alerta": 2,
-          "reclamacoes_alerta": 3, "janela_min": 30, "ignorar": [], "avisar_volta": True}
+          "reclamacoes_alerta": 3, "janela_min": 30, "ignorar": [], "avisar_volta": True,
+          "bouquets_adulto": [], "adulto_auto": True}  # 🔞 pacote adulto: IDs dos bouquets (canais + filmes)
 ESTADOS = {"no_ar": "🟢 no ar", "iniciando": "🟡 iniciando", "caido": "🔴 caído", "parado": "⚫ parado",
            "sob_demanda": "🔵 sob demanda", "direto": "🔵 direto (sem passar pelo servidor)"}
 RUINS = ("caido", "iniciando", "parado")
@@ -77,6 +78,10 @@ def salvar(novo):
                 pass
     if "nome" in novo:
         c["nome"] = " ".join(str(novo["nome"] or "Xtream UI").split())[:40] or "Xtream UI"
+    if "bouquets_adulto" in novo:
+        c["bouquets_adulto"] = sorted({int(x) for x in re.findall(r"\d+", str(novo["bouquets_adulto"]))})[:50]
+    if "adulto_auto" in novo:
+        c["adulto_auto"] = bool(novo["adulto_auto"])
     if "ignorar" in novo:
         c["ignorar"] = sorted({int(x) for x in re.findall(r"\d+", str(novo["ignorar"]))})[:500]
     os.makedirs(CONFIG_DIR, exist_ok=True)
@@ -476,6 +481,105 @@ def rodada(avisar=True):
             _avisar(f"📡 *{c['nome']}*\n" + "\n".join(msgs))
     return {"ok": True, "totais": sit["totais"], "caidos": [x["nome"] for x in caidos],
             "voltaram": [x["nome"] for x in voltaram], "assistindo": sit["assistindo"]}
+
+
+# ------------------------------------------------------------------ 🔞 pacote adulto (escrita única e fixa)
+ALTERACOES = os.path.join(CONFIG_DIR, "jarvis-xtream-alteracoes.jsonl")
+
+
+def bouquets():
+    """Pacotes (bouquets) do servidor, para você marcar quais são os de conteúdo adulto."""
+    rs = _sql("SELECT id, bouquet_name FROM bouquets ORDER BY id")
+    sugestao = re.compile(r"adult|xxx|\+ ?18|18 ?\+|hot|sexy|er[oó]tic|playboy|venus", re.I)
+    return [{"id": int(r["id"]), "nome": r.get("bouquet_name") or "", "parece_adulto": bool(sugestao.search(r.get("bouquet_name") or ""))}
+            for r in rs]
+
+
+def _gravar_bouquet(uid, novo_json):
+    """A ÚNICA escrita do agente do Xtream UI: o campo bouquet de UM cliente (id numérico, JSON de números)."""
+    import servidores
+    if not re.fullmatch(r"\[[\d,\" ]*\]", novo_json):
+        raise Erro("pacote em formato inesperado")
+    s = servidores.servidor(config()["servidor"])
+    with servidores._Banco(s) as b:
+        code, saida = b.rodar(["mysql", "-B", s["db"]["banco"]],
+                              entrada=f"UPDATE users SET bouquet='{novo_json}' WHERE id={int(uid)} LIMIT 1;\n"
+                                      "SELECT ROW_COUNT() AS n;\n", timeout=60)
+    if code:
+        raise Erro("o banco recusou (o usuário do MySQL precisa de UPDATE na tabela users): " + saida.strip()[-200:])
+    servidores._auditar(s, "sql-auto", f"UPDATE users SET bouquet=… WHERE id={int(uid)}", True, {"pacote": novo_json})
+
+
+def pacote_adulto(login, incluir=True, chat="", quem="Juliana"):
+    """Inclui (ou tira) os pacotes adulto no cadastro do cliente. Guarda o antes/depois para desfazer."""
+    c = config()
+    ids = [int(x) for x in c.get("bouquets_adulto") or []]
+    if not ids:
+        raise Erro("os pacotes adulto não estão configurados (painel → 📡 Xtream UI → Pacotes adulto)")
+    login = str(login or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9._@-]{3,60}", login):
+        raise Erro("login inválido")
+    rs = _sql(f"SELECT id, username, bouquet FROM users WHERE username = '{login}' LIMIT 2")
+    if len(rs) != 1:
+        raise Erro("login não encontrado no servidor" if not rs else "mais de um cadastro com esse login")
+    r = rs[0]
+    try:
+        atual = json.loads(r.get("bouquet") or "[]")
+    except ValueError:
+        raise Erro("o pacote atual do cliente está num formato que eu não conheço: faça pelo painel do Xtream")
+    como_texto = bool(atual) and all(isinstance(x, str) for x in atual)
+    atual_int = [int(x) for x in atual if str(x).isdigit()]
+    if incluir:
+        novo = atual_int + [i for i in ids if i not in atual_int]
+    else:
+        novo = [i for i in atual_int if i not in ids]
+    if novo == atual_int:
+        return {"mudou": False, "login": login, "texto": "já estava assim"}
+    novo_json = json.dumps([str(x) for x in novo] if como_texto else novo, separators=(",", ":"))
+    _gravar_bouquet(r["id"], novo_json)
+    reg = {"t": time.time(), "id": secrets_token(), "login": login, "uid": int(r["id"]), "acao": "incluir" if incluir else "remover",
+           "antes": r.get("bouquet") or "[]", "depois": novo_json, "chat": chat, "quem": quem}
+    with open(ALTERACOES, "a", encoding="utf-8") as f:
+        f.write(json.dumps(reg, ensure_ascii=False) + "\n")
+    try:
+        import resumo_atend
+        resumo_atend.registrar(f"🔞 pacote adulto {'incluído no' if incluir else 'retirado do'} login {login} ({quem})", "ok")
+    except Exception:  # noqa: BLE001
+        pass
+    return {"mudou": True, "login": login, "reg": reg["id"]}
+
+
+def secrets_token():
+    import secrets
+    return secrets.token_hex(4)
+
+
+def alteracoes(n=100):
+    try:
+        linhas = open(ALTERACOES, encoding="utf-8").readlines()[-n:]
+    except OSError:
+        return []
+    out = []
+    for ln in reversed(linhas):
+        try:
+            out.append(json.loads(ln))
+        except ValueError:
+            continue
+    return out
+
+
+def desfazer_alteracao(reg_id):
+    """Volta o pacote do cliente para como estava antes daquela alteração automática."""
+    a = next((x for x in alteracoes(1000) if x.get("id") == reg_id), None)
+    if not a:
+        raise Erro("alteração não encontrada")
+    antes = re.sub(r"\s", "", a["antes"] or "[]")
+    _gravar_bouquet(a["uid"], antes)
+    with open(ALTERACOES, "a", encoding="utf-8") as f:
+        f.write(json.dumps({"t": time.time(), "id": secrets_token(), "login": a["login"], "uid": a["uid"],
+                            "acao": f"desfez {a['id']}", "antes": a["depois"], "depois": antes, "quem": "dono (painel)"},
+                           ensure_ascii=False) + "\n")
+    return f"⟲ pacote do login {a['login']} voltou como estava"
 
 
 def resumo_texto():

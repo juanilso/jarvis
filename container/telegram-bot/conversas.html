@@ -37,7 +37,7 @@ main{flex:1;display:flex;min-height:0}
 <header><a href="/">← Painel</a><h1>💬 Conversas do WhatsApp</h1><div class="abas" id="vista"><button class="on" data-v="conversas">💬 Conversas</button> <button data-v="status">📋 Status dos atendimentos</button> <button data-v="resumo">🗒 Resumo da Juliana</button></div><div class="abas" id="abas"></div><span id="lig" style="font-size:12.5px;color:var(--m)"></span></header>
 <section id="resumo" style="display:none;flex:1;overflow:auto;padding:12px 14px">
  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px" class="abas" id="rFiltros">
-  <button class="on" data-r="">Tudo</button><button data-r="precisa">⚠️ Precisa de você</button><button data-r="info">ℹ️ Para saber</button><button data-r="ok">✅ Resolvido pela Juliana</button>
+  <button class="on" data-r="">Tudo</button><button data-r="precisa">⚠️ Precisa de você</button><button data-r="info">ℹ️ Para saber</button><button data-r="ok">✅ Resolvido pela Juliana</button><button data-r="dif">🧩 Dificuldades da Juliana</button>
   <input id="rBusca" placeholder="🔎 login, telefone, nome" style="padding:6px 8px;border-radius:8px;border:1px solid var(--ln);background:var(--p);color:var(--t);min-width:200px">
   <button class="btn" id="rVisto" title="Tira a marca de novo">✓ Marcar tudo como visto</button><span id="rCont" style="color:var(--m);font-size:12.5px"></span></div>
  <div style="color:var(--m);font-size:12.5px;margin-bottom:8px">A Juliana não te manda isso por mensagem: fica aqui. Para receber no Telegram ou no WhatsApp, peça: <b>/resumo</b> ou “Juliana, me manda o resumo”. Problemas de conexão (WhatsApp, servidores) continuam chegando na hora.</div>
@@ -118,8 +118,9 @@ $("rVisto").onclick=async()=>{await fetch("/api/resumo/visto",{method:"POST",hea
 async function carregarResumo(){try{rEv=(await (await fetch("/api/resumo")).json()).eventos||[]}catch(e){return}desenharResumo()}
 function desenharResumo(){const f=$("rBusca").value.trim().toLowerCase(),cor={precisa:"#ef4444",info:"#f59e0b",ok:"#22c55e"},ic={precisa:"⚠️",info:"ℹ️",ok:"✅"};
   const n={precisa:0,info:0,ok:0};rEv.forEach(e=>n[e.tipo]=(n[e.tipo]||0)+1);
+  n.dif=rEv.filter(e=>e.x.includes("🧩")).length;
   $("rFiltros").querySelectorAll("[data-r]").forEach(b=>{const k=b.dataset.r;if(k)b.textContent=b.textContent.replace(/ \(\d+\)$/,"")+` (${n[k]||0})`});
-  const ls=rEv.filter(e=>(!rTipo||e.tipo===rTipo)&&(!f||e.x.toLowerCase().includes(f)));
+  const ls=rEv.filter(e=>(!rTipo||(rTipo==="dif"?e.x.includes("🧩"):e.tipo===rTipo))&&(!f||e.x.toLowerCase().includes(f)));
   $("rCont").textContent=`${ls.length} evento(s) · ${rEv.filter(e=>e.novo).length} novo(s) · últimos 7 dias`;
   $("rLista").innerHTML=ls.length?ls.map(e=>`<div class="caso" style="grid-template-columns:110px 1fr;border-left:4px solid ${cor[e.tipo]||"#888"}"><div class="mt">${hora(e.t)}${e.novo?' <span class="tag" style="color:var(--c)">novo</span>':""}</div><div>${ic[e.tipo]||""} ${esc(e.x)}</div></div>`).join(""):'<div class="vazio">Nada por aqui. ✅</div>'}
 $("filtros").querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{filtro=b.dataset.f;$("filtros").querySelectorAll("[data-f]").forEach(x=>x.classList.toggle("on",x===b));desenharCasos()});
