@@ -94,6 +94,12 @@ Com servidores cadastrados (`jarvis-servidor listar`), reproduza e corrija diret
 comandos), `sql` (consultas; alteração faz dump das tabelas antes), `baixar`/`enviar` (o arquivo antigo fica em
 ~/.jarvis-backup no servidor). A correção também vai para o repositório. Produção é só leitura (a ferramenta
 bloqueia). Nunca use ssh/scp/mysql direto nem leia /segredos-servidores.
+Alterar dados em PRODUÇÃO (ex.: logins antigos na tabela `users` do Xtream UI) só por PROPOSTA que o dono aprova:
+primeiro explore com `sql` (SELECT/COUNT) e confirme o WHERE; depois
+`jarvis-servidor propor <srv> --motivo "o que e por quê" "UPDATE users SET … WHERE …"` (ou `DELETE FROM users WHERE …`;
+um comando, sempre com WHERE, sem JOIN/subconsulta/LIMIT). Ele mostra quantas linhas pega e manda ao dono; o dono
+aprova (painel 🗄 ou /aprovar_sql no Telegram), o painel faz backup das linhas e da tabela, executa e registra
+(dá para desfazer). Você nunca aprova nem executa. Tabela `reg_users` (administradores) nunca.
 
 ## Base de conhecimento (memória permanente)
 Fica em `/workspace/.jarvis-conhecimento` (repositório privado `jarvis-conhecimento` no GitHub, sincronizado

@@ -1348,6 +1348,19 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"casos": at_l.casos()})
             return self._json({"conversas": at_l.caixa_lista(), "linhas": [{"n": n, "nome": linhas.nome(n)} for n in linhas.lista()],
                                "ligado": at_l.resumo().get("ligado", True)})
+        if url.path == "/api/banco":  # 🗄 propostas e alterações no banco de produção
+            import banco_mudancas as bm
+            return self._json({"itens": bm.listar(), "tabelas": ", ".join(bm._cfg())})
+        if url.path == "/api/banco/relatorio.csv":
+            import banco_mudancas as bm
+            corpo = bm.relatorio_csv().encode("utf-8-sig")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/csv; charset=utf-8")
+            self.send_header("Content-Disposition", "attachment; filename=alteracoes-banco.csv")
+            self.send_header("Content-Length", str(len(corpo)))
+            self.end_headers()
+            self.wfile.write(corpo)
+            return None
         if url.path == "/api/resumo":  # 🗒 resumo da Juliana (eventos dos últimos 7 dias)
             import resumo_atend
             ev, visto = resumo_atend.eventos()
@@ -1360,9 +1373,9 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 desde = 0
             return self._json({"mensagens": telegram_espelho.listar(desde, 400, q.get("busca", [""])[0])})
-        if url.path in ("/conversas", "/telegram", "/tgpessoal", "/tgweb"):
+        if url.path in ("/conversas", "/telegram", "/tgpessoal", "/tgweb", "/banco"):
             caminho = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                   {"/conversas": "conversas.html", "/telegram": "telegram.html",
+                                   {"/conversas": "conversas.html", "/telegram": "telegram.html", "/banco": "banco.html",
                                     "/tgweb": "tgweb.html"}.get(url.path, "tgpessoal.html"))
             with open(caminho, "rb") as f:
                 corpo = f.read()
@@ -1910,6 +1923,36 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": False, "erro": str(e)}, 400)
             except Exception as e:  # noqa: BLE001
                 return self._json({"ok": False, "erro": f"{type(e).__name__}"}, 500)
+        if url.path == "/api/banco":  # 🗄 aprovar / recusar / desfazer / tabelas liberadas (sempre com a senha ou código)
+            import banco_mudancas as bm
+            ac = str(dados.get("acao") or "")
+            pid = str(dados.get("id") or "")
+            try:
+                if ac == "recusar":
+                    return self._json({"ok": True, "texto": bm.recusar(pid, "dono (painel)")})
+                if ac == "codigo":
+                    ok_c, msg_c = mandar_codigo()
+                    return self._json({"ok": ok_c, "texto": msg_c, "erro": "" if ok_c else msg_c})
+                senha = str(dados.get("senha") or "")
+                if ac == "aprovar":
+                    if senha_confere(senha):
+                        return self._json({"ok": True, "texto": bm.aprovar(pid, senha_ok=True, quem="dono (painel)",
+                                                                             hash_visto=dados.get("hash"))})
+                    return self._json({"ok": True, "texto": bm.aprovar(pid, codigo=senha, quem="dono (painel)",
+                                                                         hash_visto=dados.get("hash"))})
+                if not senha_confere(senha):
+                    return self._json({"ok": False, "erro": ERRO_SENHA}, 403)
+                if ac == "desfazer":
+                    return self._json({"ok": True, "texto": bm.desfazer(pid, "dono (painel)")})
+                if ac == "tabelas":
+                    import painel_api
+                    tabs = ",".join(x for x in re.findall(r"\w+", str(dados.get("tabelas") or "")) if x.lower() != "reg_users")
+                    painel_api.salvar_config({"tabelas_editaveis": tabs})
+                    rotinas.avisar_telegram(f"🗄 Tabelas liberadas para alteração (com sua aprovação): {tabs or 'nenhuma'}")
+                    return self._json({"ok": True, "texto": f"liberadas: {tabs or 'nenhuma'}"})
+                return self._json({"ok": False, "erro": "ação desconhecida"}, 400)
+            except bm.Erro as e:
+                return self._json({"ok": False, "erro": str(e)}, 400)
         if url.path == "/api/resumo/visto":
             import resumo_atend
             resumo_atend.marcar_visto()
@@ -2334,6 +2377,16 @@ def main():
     site_previa.vigiar_previa(lambda: estado.ler()["projeto"])  # prévia sempre ligada no projeto atual
     import resumo_atend
     resumo_atend.iniciar()  # 📋 avisos da Juliana em resumo
+
+    def _vigiar_propostas():  # 🗄 proposta nova do Jarvis → código (só na memória daqui) + aviso no Telegram
+        import banco_mudancas as bm
+        while True:
+            time.sleep(3)
+            try:
+                bm.anunciar_novas()
+            except Exception as e:  # noqa: BLE001
+                print("propostas do banco:", e, flush=True)
+    threading.Thread(target=_vigiar_propostas, daemon=True, name="banco-propostas").start()
     ThreadingHTTPServer(("0.0.0.0", PORTA), Handler).serve_forever()
 
 

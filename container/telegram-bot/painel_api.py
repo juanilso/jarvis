@@ -40,7 +40,8 @@ PADRAO = {"url": os.environ.get("PAINEL_API_URL", "https://pg.tvdc.site/api.php"
           "urgente_min": os.environ.get("ATENDIMENTO_URGENTE_MIN", "15"),
           "revisar_auto": os.environ.get("ATENDIMENTO_REVISAR_AUTO", "sim"),  # 🔁 volta nos pagamentos em aberto (30 min)
           "organizar_whatsapp": os.environ.get("ATENDIMENTO_ORGANIZAR", "arquivar"),  # arquivar | apagar | nao
-          "organizar_min": os.environ.get("ATENDIMENTO_ORGANIZAR_MIN", "60")}  # minutos sem conversa nova  # “precisa de você”: resumo sai em até N min
+          "organizar_min": os.environ.get("ATENDIMENTO_ORGANIZAR_MIN", "60"),  # minutos sem conversa nova
+          "tabelas_editaveis": os.environ.get("BANCO_TABELAS_EDITAVEIS", "users")}  # 🗄 produção: só com aprovação  # “precisa de você”: resumo sai em até N min
 
 
 def config():

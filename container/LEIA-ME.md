@@ -111,6 +111,20 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.16.0 — 🗄 Jarvis altera o banco de produção com a sua aprovação (backup, relatório e desfazer)
+
+- Produção continua só leitura para os agentes; o caminho para alterar é a PROPOSTA:
+  `jarvis-servidor propor <srv> --motivo "…" "UPDATE users SET … WHERE …"` (ou `DELETE FROM users WHERE …`):
+  um comando, sempre com WHERE, sem JOIN/subconsulta/LIMIT, só em tabela liberada (padrão `users`; `reg_users`
+  nunca). Mostra quantas linhas pega e uma amostra (sem colunas de senha). Nada muda ainda.
+- Você recebe no Telegram a proposta com um código e aprova com `/aprovar_sql ID CÓDIGO` (pelo app; o campo de
+  texto do painel não aprova) ou no painel → 🧠 Cérebro → 🛠 Servidores → **🗄 Alterações no banco** (senha ou 📲 código).
+  O código fica só na memória do painel e o SQL é conferido por hash (trocou depois de proposto → não executa).
+- Ao executar: confere a contagem de novo (mudou mais de 10% → não executa), backup das linhas (para desfazer) e da
+  tabela inteira, executa numa transação com LIMIT no número de linhas e registra quem/quando/quantas.
+- Relatório na tela e em planilha (⬇ Relatório); **⟲ Desfazer** regrava as linhas como estavam (com senha).
+- Liberar outras tabelas: campo “Tabelas liberadas” na mesma tela (com senha; avisa no Telegram).
+
 ## Jarvis 2.15.0 — Juliana com memória do atendimento, lê PDF, confere login e aprende com você
 
 - **Memória do atendimento:** a ficha de cada conversa agora guarda também o que o cliente JÁ mandou, o que ela JÁ

@@ -622,6 +622,27 @@ def tratar(msg):
         texto = texto.partition(" ")[2].strip()
     if texto.split()[0].split("@")[0].lower() == "/pagina":  # atalho: criar uma página (skill criar-pagina)
         texto = "/jarvis:pagina" + texto[len(texto.split()[0]):]
+    if texto.split()[0].split("@")[0].lower() in ("/aprovar_sql", "/recusar_sql"):  # 🗄 alteração no banco de produção
+        if msg.get("do_painel"):  # aprovação só pelo app do Telegram (ou pelos botões do painel, com senha)
+            enviar(chat_id, "🔒 Aprovação de alteração no banco não vale pelo campo de texto do painel: use "
+                            "🗄 Alterações no banco (com a senha) ou o app do Telegram.")
+            return
+        partes = texto.split()
+        import urllib.request
+        try:
+            req = urllib.request.Request("http://jarvisweb:8090/api/gatilho",
+                                         data=json.dumps({"acao": "banco_" + ("aprovar" if "aprovar" in partes[0] else "recusar"),
+                                                          "id": partes[1] if len(partes) > 1 else "",
+                                                          "codigo": partes[2] if len(partes) > 2 else ""}).encode(),
+                                         headers={"Authorization": "Bearer " + os.environ.get("JARVIS_GATILHO_TOKEN", ""),
+                                                  "Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=900) as r:
+                enviar(chat_id, json.loads(r.read().decode()).get("texto") or "sem resposta")
+        except urllib.error.HTTPError as e:
+            enviar(chat_id, "⚠ " + (json.loads(e.read().decode() or "{}").get("erro") or str(e)))
+        except Exception as e:  # noqa: BLE001
+            enviar(chat_id, f"Não consegui falar com o painel: {e}")
+        return
     if texto.split()[0].split("@")[0].lower() == "/resumo":  # 📋 resumo do atendimento agora
         texto = "/pagamentos resumo"
     if texto.split()[0].split("@")[0].lower() == "/pagamentos":  # 💰 últimos pagamentos e o que o Jarvis fez

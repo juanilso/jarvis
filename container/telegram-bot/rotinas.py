@@ -330,6 +330,14 @@ def executar(dados, publicar, pool, estado):
         if cmd not in ("/atendimento", "/assumir", "/devolver", "/whatsapp", "/bloquear", "/desbloquear", "/bloqueados", "/responder"):
             return 400, {"erro": "comando inválido"}
         return 200, {"ok": True, "texto": linhas.comando(cmd, str(dados.get("arg") or ""), local=True)}
+    if acao in ("banco_aprovar", "banco_recusar"):  # 🗄 /aprovar_sql ID CÓDIGO no Telegram (o código só o dono recebeu)
+        import banco_mudancas as bm
+        try:
+            if acao == "banco_aprovar":
+                return 200, {"ok": True, "texto": bm.aprovar(str(dados.get("id") or ""), dados.get("codigo"), quem="dono (Telegram)")}
+            return 200, {"ok": True, "texto": bm.recusar(str(dados.get("id") or ""), quem="dono (Telegram)")}
+        except bm.Erro as e:
+            return 400, {"ok": False, "erro": str(e)}
     if acao == "pagamento":  # mensagem "PAGAMENTO FASTFLOW RECEBIDO" (Telegram ou n8n)
         import pagamentos
         r = pagamentos.processar(str(dados.get("texto", ""))[:4000], fonte=str(dados.get("fonte") or "gatilho"))

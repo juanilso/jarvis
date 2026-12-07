@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>🗄 Alterações no banco · Jarvis</title>
+<style>
+:root{--f:#0b1220;--p:#111a2e;--p2:#16223a;--ln:#24314f;--t:#e6edf7;--m:#8a99b8;--c:#2dd4bf}
+*{box-sizing:border-box}body{margin:0;font:14px system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--f);color:var(--t)}
+header{display:flex;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--ln);flex-wrap:wrap}header a{color:var(--m);text-decoration:none}h1{font-size:16px;margin:0}
+main{max-width:1000px;margin:0 auto;padding:14px}.btn{background:var(--p2);color:var(--t);border:1px solid var(--ln);border-radius:8px;padding:7px 12px;cursor:pointer;font:inherit;text-decoration:none}
+.btn.pri{background:var(--c);color:#04201c;border-color:var(--c);font-weight:600}.btn.perigo{border-color:#ef4444;color:#fca5a5}
+.cx{border:1px solid var(--ln);border-radius:10px;background:var(--p);padding:12px;margin-bottom:12px}
+.st{display:inline-block;padding:2px 9px;border-radius:12px;font-size:12px;font-weight:600}
+code,pre{background:var(--p2);border-radius:6px;padding:2px 6px;font-size:12.5px}pre{padding:8px;white-space:pre-wrap;word-break:break-word;margin:6px 0}
+table{border-collapse:collapse;font-size:12px;display:block;overflow:auto;max-height:260px}td,th{border:1px solid var(--ln);padding:3px 6px;white-space:nowrap}th{background:var(--p2)}
+.dica{color:var(--m);font-size:12.5px;line-height:1.5}.acoes{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+input{padding:7px;border-radius:8px;border:1px solid var(--ln);background:var(--f);color:var(--t);font:inherit}
+.abas button{background:var(--p2);color:var(--t);border:1px solid var(--ln);border-radius:14px;padding:3px 11px;cursor:pointer;font:inherit;font-size:13px}.abas button.on{background:var(--c);color:#04201c}
+</style></head><body>
+<header><a href="/">← Painel</a><h1>🗄 Alterações no banco de produção</h1>
+ <span style="margin-left:auto;display:flex;gap:6px"><a class="btn" href="/api/banco/relatorio.csv">⬇ Relatório (planilha)</a><button class="btn" id="bCod">📲 Código no Telegram</button></span></header>
+<main>
+ <div class="cx dica">O Jarvis <b>propõe</b> (só UPDATE/DELETE com WHERE, numa tabela liberada abaixo) e mostra quantas linhas e uma amostra.
+ <b>Só você aprova</b>: aqui (senha do painel ou 📲 código) ou no Telegram com <code>/aprovar_sql ID CÓDIGO</code> que chega junto da proposta.
+ Antes de executar: confere a contagem de novo, faz <b>backup das linhas</b> (para desfazer) e <b>da tabela inteira</b>, e executa com limite no número de linhas.
+ Cada alteração fica neste relatório com <b>⟲ Desfazer</b>.
+  <div class="acoes" style="align-items:center">Tabelas liberadas: <input id="tabs" style="width:220px"> <button class="btn" id="bTabs">Salvar</button>
+  <span>(padrão <code>users</code> = clientes; <code>reg_users</code>, os administradores, nunca)</span></div></div>
+ <div class="abas" id="filtro" style="margin-bottom:10px"><button class="on" data-f="">Todas</button> <button data-f="aguardando">⏳ Aguardando você</button> <button data-f="executada">✅ Executadas</button> <button data-f="outras">Recusadas / desfeitas / falhas</button></div>
+ <div id="lista"><div class="dica">carregando…</div></div>
+</main>
+<script>
+const $=i=>document.getElementById(i);const esc=t=>String(t??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const data=t=>t?new Date(t*1000).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"";
+const COR={aguardando:"#f59e0b",nova:"#f59e0b",executada:"#22c55e",executando:"#3b82f6",recusada:"#64748b",desfeita:"#a78bfa",falhou:"#ef4444",expirada:"#64748b"};
+const NOME={aguardando:"⏳ aguardando você",nova:"⏳ nova",executada:"✅ executada",executando:"⚙ executando",recusada:"❌ recusada",desfeita:"⟲ desfeita",falhou:"⚠ falhou",expirada:"⌛ expirada"};
+let itens=[],filtro="";
+const post=b=>fetch("/api/banco",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)}).then(r=>r.json()).catch(()=>({erro:"sem conexão"}));
+async function carregar(){const r=await (await fetch("/api/banco")).json().catch(()=>({}));itens=r.itens||[];if(document.activeElement!==$("tabs"))$("tabs").value=r.tabelas||"";desenhar()}
+function amostra(p){const a=p.amostra||[];if(!a.length)return"";const cols=Object.keys(a[0]).slice(0,10);
+ return `<table><tr>${cols.map(c=>`<th>${esc(c)}</th>`).join("")}</tr>${a.map(r=>`<tr>${cols.map(c=>`<td>${esc(r[c])}</td>`).join("")}</tr>`).join("")}</table><div class="dica">amostra de até 12 linhas (sem colunas de senha)</div>`}
+function desenhar(){const ls=itens.filter(p=>!filtro||(filtro==="outras"?!["aguardando","nova","executada"].includes(p.status):filtro==="aguardando"?["aguardando","nova"].includes(p.status):p.status===filtro));
+ $("lista").innerHTML=ls.length?ls.map(p=>`<div class="cx"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>#${esc(p.id)}</b><span class="st" style="background:${COR[p.status]||"#555"}33;color:${COR[p.status]||"#ccc"}">${NOME[p.status]||esc(p.status)}</span>
+  <span class="dica">${esc(p.servidor)} · ${esc(p.tipo)} em <code>${esc(p.tabela)}</code> · ${p.linhas} linha(s)${p.total_tabela?` de ${p.total_tabela}`:""} · proposta ${data(p.criada)}${p.executada?` · executada ${data(p.executada)} por ${esc(p.quem)} (${p.afetadas} afetadas)`:""}${p.desfeita?` · desfeita ${data(p.desfeita)}`:""}</span></div>
+  <div style="margin-top:6px"><b>Motivo:</b> ${esc(p.motivo)}</div><pre>${esc(p.sql)}</pre>${p.erro?`<div style="color:#fca5a5">⚠ ${esc(p.erro)}</div>`:""}${amostra(p)}
+  ${p.backup_linhas?`<div class="dica">Backups: ${esc(p.backup_linhas)} · ${esc(p.backup_tabela)}</div>`:""}
+  <div class="acoes">${["aguardando","nova"].includes(p.status)?`<button class="btn pri" data-a="aprovar" data-id="${p.id}" data-h="${p.hash}">✅ Aprovar e executar</button><button class="btn" data-a="recusar" data-id="${p.id}">❌ Recusar</button>`:""}
+  ${p.status==="executada"?`<button class="btn perigo" data-a="desfazer" data-id="${p.id}">⟲ Desfazer</button>`:""}</div><pre class="saida" id="s-${p.id}" style="display:none"></pre></div>`).join(""):'<div class="dica">Nenhuma alteração por aqui ainda. Peça ao Jarvis (por voz no Telegram, por exemplo): “apague os logins de teste vencidos há mais de 1 ano”.</div>';
+ $("lista").querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>acao(b.dataset.a,b.dataset.id,b.dataset.h,b))}
+async function acao(a,id,h,b){const s=$("s-"+id);let senha="";
+ if(a==="aprovar"){senha=prompt(`Aprovar e EXECUTAR a alteração #${id} no banco de produção?\nDigite a senha do painel (ou o código que chegou no Telegram):`);if(!senha)return}
+ if(a==="desfazer"){if(!confirm(`Desfazer a alteração #${id}? As linhas voltam como estavam antes dela (inclusive se mudaram depois, por ex. uma renovação).`))return;senha=prompt("Senha do painel (ou 📲 código):");if(!senha)return}
+ if(a==="recusar"&&!confirm(`Recusar a proposta #${id}?`))return;
+ b.disabled=true;s.style.display="block";s.textContent="⏳ "+(a==="aprovar"?"backup e execução… (pode levar alguns minutos)":"…");
+ const r=await post({acao:a,id,senha,hash:h});b.disabled=false;s.textContent=r.ok?r.texto:"⚠ "+(r.erro||"falhou");carregar()}
+$("bTabs").onclick=async()=>{const senha=prompt("Senha do painel (ou 📲 código):");if(!senha)return;const r=await post({acao:"tabelas",tabelas:$("tabs").value,senha});alert(r.ok?r.texto:"⚠ "+r.erro);carregar()};
+$("bCod").onclick=async()=>{const r=await post({acao:"codigo"});alert(r.texto||r.erro)};
+$("filtro").querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{filtro=b.dataset.f;$("filtro").querySelectorAll("[data-f]").forEach(x=>x.classList.toggle("on",x===b));desenhar()});
+carregar();setInterval(carregar,8000);
+</script></body></html>

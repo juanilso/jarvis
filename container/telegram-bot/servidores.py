@@ -671,7 +671,8 @@ def main(argv=None):
     a = list(sys.argv[1:] if argv is None else argv)
     uso = __doc__.split("\n\n")[0] + "\n\nUso: jarvis-servidor listar | testar <srv> | ssh <srv> \"cmd\" | sql <srv> \"SQL\" (ou pela entrada) |\n" \
         "  baixar <srv> <remoto> [local] | enviar <srv> <local> <remoto> | restaurar-sql <srv> <backup.sql.gz> |\n" \
-        "  saude [srv] | auditoria | chave | configurar"
+        "  saude [srv] | auditoria | chave | configurar |\n" \
+        "  propor <srv> --motivo \"...\" \"UPDATE users SET ... WHERE ...\"  (produção: o dono aprova; backup e desfazer)"
     if not a or a[0] in ("-h", "--help", "ajuda"):
         print(uso)
         return 0
@@ -692,6 +693,25 @@ def main(argv=None):
             if backup:
                 print(f"\n[backup antes de alterar: {backup}]")
             return code
+        elif acao == "propor" and len(a) > 2:  # 🗄 alteração em PRODUÇÃO: só propõe; o dono aprova e o painel executa
+            import banco_mudancas as bm
+            motivo = ""
+            if "--motivo" in a:
+                i = a.index("--motivo")
+                motivo = a[i + 1] if i + 1 < len(a) else ""
+                a = a[:i] + a[i + 2:]
+            consulta = " ".join(a[2:]) if len(a) > 2 else sys.stdin.read()
+            try:
+                p = bm.propor(a[1], consulta, motivo)
+            except bm.Erro as e:
+                print(f"não propus: {e}")
+                return 2
+            print(bm.texto_proposta(p))
+            print("Amostra (sem colunas de senha):")
+            for r in p["amostra"][:8]:
+                print("  " + json.dumps(r, ensure_ascii=False)[:300])
+            print(f"\nProposta #{p['id']} enviada ao dono (Telegram + painel 🗄). Só executa quando ELE aprovar; "
+                  "você não executa nem aprova. Diga a ele o que vai mudar e espere.")
         elif acao == "baixar" and len(a) > 2:
             print("baixado em:", baixar(a[1], a[2], a[3] if len(a) > 3 else None))
         elif acao == "enviar" and len(a) > 3:
