@@ -59,7 +59,15 @@ main{flex:1;display:flex;min-height:0}
   <div id="topo"><button class="btn" id="voltar">←</button><span class="nm" id="cNome">Escolha uma conversa</span><span id="est"></span>
    <span style="margin-left:auto;display:flex;gap:6px"><button class="btn" id="bAssumir">🙋 Assumir</button><button class="btn" id="bDevolver">🤖 Devolver ao robô</button></span></div>
   <div id="msgs"><div class="vazio">As mensagens dos clientes e as respostas do robô aparecem aqui. Quando você responde por aqui, o robô para de falar nessa conversa (volta sozinho depois do tempo configurado, ou em “Devolver ao robô”).</div></div>
-  <div id="rod"><textarea id="txt" placeholder="Responder como você (Enter envia, Shift+Enter quebra linha)"></textarea><button class="btn pri" id="bEnv">Enviar</button></div>
+  <div id="ens" style="display:none;border-top:1px solid var(--ln);padding:8px;background:#10213a">
+   <div style="font-size:12.5px;color:var(--m);margin-bottom:6px">🎓 <b>Instruir a Juliana</b> — diga o que ela deve fazer aqui (ex.: “esse cliente já pagou, o login dele é 12345, renova e explica onde fica o login no app”).</div>
+   <textarea id="ensTxt" style="width:100%;min-height:60px" placeholder="O que a Juliana deve fazer nesta situação?"></textarea>
+   <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:6px;font-size:13px">
+    <label><input type="checkbox" id="ensResp" checked> responder o cliente agora seguindo isso</label>
+    <label><input type="checkbox" id="ensSalvar" checked> aprender: guardar como regra para os próximos atendimentos</label>
+    <button class="btn pri" id="ensOk" style="margin-left:auto">🎓 Enviar instrução</button></div>
+   <pre id="ensSaida" style="white-space:pre-wrap;font:12.5px system-ui;color:var(--m);margin:6px 0 0"></pre></div>
+  <div id="rod"><button class="btn" id="bEns" title="Instruir a Juliana nesta conversa (ela responde e aprende)">🎓</button><textarea id="txt" placeholder="Responder como você (Enter envia, Shift+Enter quebra linha)"></textarea><button class="btn pri" id="bEnv">Enviar</button></div>
  </section>
 </main>
 <script>
@@ -84,6 +92,10 @@ async function carregarChat(){if(!sel)return;const c=sel;let r;try{r=await (awai
   $("msgs").innerHTML=ms.length?ms.map(m=>`<div class="b ${esc(m.p)}">${esc(m.x)}<small>${esc(quem[m.p]||m.p)} · ${hora(m.t)}</small></div>`).join(""):'<div class="vazio">Sem mensagens guardadas.</div>';
   if(fim)$("msgs").scrollTop=1e9}
 $("busca").oninput=desenharLista;$("voltar").onclick=()=>abrir(null);
+$("bEns").onclick=()=>{const v=$("ens").style.display==="none";$("ens").style.display=v?"block":"none";if(v)$("ensTxt").focus()};
+$("ensOk").onclick=async()=>{const t=$("ensTxt").value.trim();if(!t||!sel)return;$("ensOk").disabled=true;$("ensSaida").textContent="⏳ a Juliana está lendo a conversa…";
+  const r=await post("ensinar",{chat:sel,texto:t,responder:$("ensResp").checked,salvar:$("ensSalvar").checked});$("ensOk").disabled=false;
+  $("ensSaida").textContent=r.ok?r.texto:"⚠ "+(r.erro||"falhou");if(r.ok){$("ensTxt").value="";carregarChat()}};
 $("bEnv").onclick=async()=>{const t=$("txt").value.trim();if(!t||!sel)return;$("bEnv").disabled=true;const r=await post("caixa_enviar",{chat:sel,texto:t});$("bEnv").disabled=false;
   if(!r.ok){alert("⚠ "+(r.erro||"não enviou"));return}$("txt").value="";nMsgs=-1;carregarChat();carregarLista()};
 $("txt").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&innerWidth>760){e.preventDefault();$("bEnv").click()}};

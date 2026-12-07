@@ -115,11 +115,19 @@ FORMATO DA SUA SAÍDA (obrigatório, nesta ordem):
 <pensar>
 O que o cliente disse agora e o que ele quer · o que já sei · o que falta · o que vou fazer (seguindo a BASE)
 </pensar>
-<ficha>{"caso": "suporte|renovar|cancelar|alterar|duvida|outro|", "login": "", "aparelho": "", "app": "", "resumo": "uma frase com o pedido do cliente"}</ficha>
+<ficha>{"caso": "suporte|renovar|cancelar|alterar|duvida|outro|", "login": "", "aparelho": "", "app": "", "resumo": "uma frase com o pedido do cliente", "ja_recebido": "o que o cliente JÁ mandou (login, comprovante, foto, PDF, modelo da TV…)", "ja_feito": "o que você JÁ explicou/enviou/fez", "etapa": "em que ponto o atendimento está agora", "falta": "o próximo passo"}</ficha>
 <resposta>
 só a mensagem que vai para o cliente
 </resposta>
 O cliente só vê o que está em <resposta>. Na ficha, mantenha o que já se sabia e preencha o que descobriu (vazio = não sei).
+CONTINUIDADE (o cliente se perde quando você repete ou recomeça):
+- Leia a ficha e o histórico ANTES de responder. Atendimento em andamento: continue de onde parou (etapa/falta);
+  não cumprimente de novo, não se apresente de novo, não recomece a explicação.
+- Nunca peça o que já está em ja_recebido (login, comprovante, foto, PDF…): use o que veio. Se não deu para ler,
+  diga exatamente o que não deu para ler.
+- Não repita o que está em ja_feito; se o cliente não entendeu, explique de outro jeito, mais curto.
+- Uma informação por vez e sempre a mesma: não contradiga o que você ou o sistema já disseram (FATOS DO SISTEMA e
+  LOGIN CONFIRMADO NO PAINEL valem acima de tudo).
 
 BASE:
 """
@@ -415,6 +423,90 @@ def caixa_enviar(chat, texto):
     diario(chat, "dono", texto)
 
 
+def _generalizar(instrucao, chat):
+    """Transforma a sua instrução (sobre um cliente) numa regra para os próximos atendimentos, sem dados pessoais."""
+    hist = "\n".join(f"{m['p']}: {m['x'][:200]}" for m in _historico(chat)[-8:])
+    pedido = ("O dono da empresa ensinou o robô de atendimento numa conversa. Escreva UMA regra curta (1 a 3 linhas, "
+              "começando com 'Quando'), em português, para o robô seguir em situações parecidas no futuro. Sem nomes, "
+              "telefones, logins, valores específicos ou datas. Só a regra, sem aspas.\n\nConversa (resumo):\n" + hist
+              + "\n\nInstrução do dono:\n" + instrucao)
+    try:
+        r = _chamar_modelo("Você escreve regras curtas e claras para um robô de atendimento.",
+                           [{"role": "user", "content": pedido}], max_tokens=200, temperatura=0.2)
+        r = re.sub(r"<[^>]+>", "", str(r or "")).strip().strip('"').strip()
+        return r[:500] if len(r) > 15 else instrucao.strip()[:500]
+    except Exception:  # noqa: BLE001
+        return instrucao.strip()[:500]
+
+
+def ensinar(chat, instrucao, salvar=True, responder=True):
+    """🎓 Você ensina a Juliana pelo chat do painel:
+    - vale já para esta conversa (por 72 h a Juliana segue a sua instrução aqui);
+    - responder: ela responde o cliente agora seguindo a instrução (se for “renova/ativa o login X”, ela usa o
+      pagamento desta conversa e renova de verdade);
+    - salvar: vira uma regra geral nos 📱 Procedimentos (você escreveu, então entra direto). Devolve o que fez."""
+    instrucao = str(instrucao or "").strip()[:1500]
+    if not instrucao:
+        raise ValueError("escreva o que a Juliana deve fazer")
+    if not chat or "@" not in chat:
+        raise ValueError("conversa inválida")
+    feito = []
+    with _lock:
+        e = _ler_estado()
+        notas = {k: v for k, v in e.get("notas_dono", {}).items() if v.get("t", 0) > time.time() - 72 * 3600}
+        notas[chat] = {"t": time.time(), "x": instrucao}
+        e["notas_dono"] = notas
+        e.get("humano", {}).pop(chat, None)  # você passou a bola para ela
+        e.get("esperando", {}).pop(chat, None)
+        _evento(e, chat, "🎓 você instruiu a Juliana pelo painel", instrucao)
+        _salvar_estado(e)
+    feito.append("instrução guardada para esta conversa (72 h)")
+    if salvar:
+        regra = _generalizar(instrucao, chat)
+        arq = os.path.join(DIR, "agente", "procedimentos.md")
+        os.makedirs(os.path.dirname(arq), exist_ok=True)
+        atual = ler_procedimentos()
+        if "## Ensinado pelo dono no chat" not in atual:
+            atual = atual.rstrip() + "\n\n## Ensinado pelo dono no chat\n"
+        with open(arq, "w", encoding="utf-8") as fh:
+            fh.write(atual.rstrip() + f"\n- ({time.strftime('%d/%m')}) {regra}\n")
+        feito.append(f"regra salva nos Procedimentos: {regra}")
+    if responder:
+        resposta = None
+        import painel_api
+        import pagamentos
+        if painel_api.configurado() and re.search(r"renov|ativ|liber|habilit", instrucao, re.I):
+            sem = re.sub(r"(?i)\b(renov\w*|ativ\w*|liber\w*|habilit\w*)\b", " ", instrucao)
+            for cand in pagamentos._candidatos_login(sem)[:3]:
+                try:
+                    painel_api.consultar(cand)
+                except painel_api.ErroPainel:
+                    continue
+                resposta = pagamentos.concluir_pendente(chat, cand) or pagamentos.atender_cliente(chat, f"paguei, login {cand}")
+                feito.append(f"login {cand}: " + ("fluxo de pagamento executado" if resposta else
+                                                 "não achei pagamento desta conversa (use 🔑 Informar login no 📋 Status)"))
+                break
+        if not resposta:
+            ficha = dict(e.get("fichas", {}).get(chat, {}).get("f", {}))
+            aviso = (_texto_ficha(ficha) + ". " if ficha else "") + ("INSTRUÇÃO DO DONO AGORA (siga à risca nesta resposta, "
+                                                                     "sem dizer que recebeu instrução): " + instrucao)
+            regras = REGRAS_PAINEL if painel_api.configurado() else ""
+            bruto = _perguntar_modelo(_historico(chat), ler_faq() + regras, aviso)
+            resposta, ficha = separar_saida(bruto, ficha)
+            resposta = re.sub(r"\[\[[A-Z_]+[^\]]*\]\]", "", resposta).strip()
+            if ficha:
+                with _lock:
+                    e2 = _ler_estado()
+                    e2.setdefault("fichas", {})[chat] = {"f": ficha, "t": time.time()}
+                    _salvar_estado(e2)
+        if resposta:
+            enviar(chat, resposta)
+            _guardar(chat, "bot", resposta)
+            diario(chat, "bot", resposta)
+            feito.append("respondeu o cliente: " + resposta[:300])
+    return feito
+
+
 def caixa_assumir(chat, assumir_=True):
     with _lock:
         e = _ler_estado()
@@ -627,7 +719,7 @@ def gerar_variacoes(texto, n=6):
     return saida[:n]
 
 
-CAMPOS_FICHA = ("caso", "login", "aparelho", "app", "resumo")
+CAMPOS_FICHA = ("caso", "login", "aparelho", "app", "resumo", "ja_recebido", "ja_feito", "etapa", "falta")
 
 
 def separar_saida(bruto, ficha_antiga=None):
@@ -639,7 +731,7 @@ def separar_saida(bruto, ficha_antiga=None):
         try:
             nova = json.loads(m.group(1))
             for k in CAMPOS_FICHA:
-                v = str(nova.get(k) or "").strip()[:200]
+                v = str(nova.get(k) or "").strip()[:300]
                 if v:
                     ficha[k] = v
         except (ValueError, AttributeError):
@@ -672,7 +764,7 @@ def _perguntar_modelo(historico, faq, extra="", procedimentos=None):
     faq_limpo = re.sub(r"<!--.*?-->", "", faq, flags=re.S).strip()
     proc = re.sub(r"<!--.*?-->", "", ler_procedimentos() if procedimentos is None else procedimentos, flags=re.S).strip()
     msgs = []
-    for m in historico[-12:]:
+    for m in historico[-20:]:
         papel = "assistant" if m["p"] in ("bot", "dono") else "user"  # suas mensagens contam como da empresa
         if msgs and msgs[-1]["role"] == papel:
             msgs[-1]["content"] += "\n" + m["x"]
@@ -691,7 +783,7 @@ def _perguntar_modelo(historico, faq, extra="", procedimentos=None):
     recentes = _frases_recentes()
     if recentes:
         sistema += "\n\nFRASES USADAS RECENTEMENTE (não repita igual):\n" + "\n".join("- " + f for f in recentes)
-    return _chamar_modelo(sistema, msgs, max_tokens=900, temperatura=0.8)
+    return _chamar_modelo(sistema, msgs, max_tokens=1100, temperatura=0.5)
 
 
 # ------------------------------------------------------------------ WhatsApp (WAHA)
@@ -2257,6 +2349,43 @@ def motivo_n8n_jarvis(desde):
             "(rode ./n8n-token-sincronizar.sh). Para o diagnóstico mostrar o erro sozinho: ./n8n-api-configurar.sh")
 
 
+def _ler_pdf(caminho, nome_arq=""):
+    """PDF do cliente (comprovante, boleto…): texto das 3 primeiras páginas + a IA vê as 2 primeiras como imagem."""
+    import base64
+    import glob
+    import subprocess
+    import tempfile
+    texto = ""
+    try:
+        texto = subprocess.run(["pdftotext", "-l", "3", "-layout", caminho, "-"], capture_output=True, text=True,
+                               timeout=30).stdout
+        texto = re.sub(r"[ \t]+", " ", re.sub(r"\n\s*\n+", "\n", texto or "")).strip()[:2500]
+    except Exception:  # noqa: BLE001
+        texto = ""
+    imgs = []
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(["pdftoppm", "-jpeg", "-r", "110", "-f", "1", "-l", "2", caminho, os.path.join(tmp, "p")],
+                           capture_output=True, timeout=60)
+            for arq in sorted(glob.glob(os.path.join(tmp, "p*.jpg")))[:2]:
+                with open(arq, "rb") as fh:
+                    imgs.append(base64.b64encode(fh.read()).decode())
+    except Exception:  # noqa: BLE001
+        imgs = []
+    rot = f"PDF DO CLIENTE{(' ' + nome_arq[:60]) if nome_arq else ''}"
+    if imgs:
+        try:
+            pedido = "É um PDF que o cliente mandou (páginas acima). Descreva o documento."
+            if texto:
+                pedido += " Texto extraído do PDF (use para conferir valor, data, nomes e ID):\n" + texto[:1500]
+            return f"[{rot}: {_ver(imgs, pedido).strip()}]"
+        except Exception as x:  # noqa: BLE001
+            _falha_midia("ver o PDF (modelo)", x)
+    if texto:
+        return f"[{rot}: texto do PDF: {texto[:1500]}]"
+    return f"[{rot}: não consegui ler este PDF] (peça um print da tela do comprovante)"
+
+
 def ler_midia(dados, chat, guardar=None, para_coach=False):
     """Áudio → o que o cliente falou; imagem/vídeo → o que aparece. Devolve o texto para o histórico, ou None.
     guardar: pasta onde a imagem fica salva (só para o Reginaldo, que precisa VER a foto para pesquisar)."""
@@ -2314,8 +2443,10 @@ def ler_midia(dados, chat, guardar=None, para_coach=False):
                 pass
             desc = _ver(imgs, "São quadros em sequência de um vídeo. Descreva o que acontece.") if imgs else ""
             return f"[VÍDEO DO CLIENTE: {desc.strip()}" + (f" · Fala no vídeo: {fala}" if fala else "") + "]"
-        if tipo == "application/pdf" or nome_arq:
-            return f"[ARQUIVO DO CLIENTE: {nome_arq or tipo}] (você não abre arquivos: peça para dizer o que precisa)"
+        if tipo == "application/pdf" or nome_arq.lower().endswith(".pdf"):
+            return _ler_pdf(f.name, nome_arq)
+        if nome_arq:
+            return f"[ARQUIVO DO CLIENTE: {nome_arq or tipo}] (você não abre esse tipo de arquivo: peça para mandar print ou PDF)"
     return None
 
 
@@ -2544,6 +2675,23 @@ def _responder(chat, nome, minha):
                 except Exception as e_f:  # noqa: BLE001
                     print("atendimento: fato do pagamento:", e_f, flush=True)
                 login = e.get("logins", {}).get(chat)
+                try:  # 🔎 o cliente citou um login? confere no painel (nunca “não reconheço” para login que existe)
+                    sem_midia = re.sub(r"\[(?:IMAGEM|V[IÍ]DEO|ARQUIVO|PDF|ÁUDIO)[^\]]*\]", " ", texto or "")
+                    for cand in pagamentos._candidatos_login(sem_midia)[:2]:
+                        if login and cand.lower() == login.lower():
+                            continue
+                        try:
+                            inf = painel_api.consultar(cand)
+                        except painel_api.ErroPainel:
+                            continue
+                        login = cand
+                        e.setdefault("logins", {})[chat] = cand
+                        aviso = (aviso + " " if aviso else "") + (
+                            f"LOGIN CONFIRMADO NO PAINEL: {cand} existe (vence {inf.get('vencimento')}, "
+                            f"situação {inf.get('status') or '?'}). Use este login; não diga que não encontrou.")
+                        break
+                except Exception as e_l:  # noqa: BLE001
+                    print("atendimento: conferir login citado:", e_l, flush=True)
                 aviso = (aviso + " " if aviso else "") + (f"O sistema conhece o login deste cliente: {login}." if login else "")
                 regras = REGRAS_PAINEL
                 if not C.recurso("teste"):
@@ -2571,6 +2719,9 @@ def _responder(chat, nome, minha):
         ficha = dict(e.get("fichas", {}).get(chat, {}).get("f", {}))
         if ficha:
             aviso = (_texto_ficha(ficha) + ". " + aviso).strip()
+        nota = e.get("notas_dono", {}).get(chat)
+        if nota and nota.get("t", 0) > time.time() - 72 * 3600:
+            aviso = (aviso + " " if aviso else "") + f"INSTRUÇÃO DO DONO PARA ESTA CONVERSA (siga): {nota['x']}"
         _salvar_estado(e)
     erro = None
     if resposta is None:  # a IA responde FORA da trava: um cliente não espera pelo outro

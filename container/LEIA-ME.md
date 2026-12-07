@@ -111,6 +111,19 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.15.0 — Juliana com memória do atendimento, lê PDF, confere login e aprende com você
+
+- **Memória do atendimento:** a ficha de cada conversa agora guarda também o que o cliente JÁ mandou, o que ela JÁ
+  fez/explicou, a etapa e o próximo passo; regras de continuidade (não recomeçar, não cumprimentar de novo, nunca
+  pedir de novo o que já veio, não repetir, não se contradizer). Lê as últimas 20 mensagens; respostas mais estáveis.
+- **PDF:** comprovante/boleto em PDF é lido (texto + a IA vê as páginas); comprovante em PDF entra no mesmo fluxo da
+  foto (renova pelas regras da 2.7.0). Imagem: `poppler-utils` no Dockerfile.
+- **Login citado:** qualquer login que o cliente escrever é conferido no painel antes da resposta; existindo, a IA
+  recebe “LOGIN CONFIRMADO NO PAINEL” (com vencimento) e o robô passa a conhecer esse login.
+- **🎓 Instruir a Juliana** (botão 🎓 no chat do 💬 Conversas): você diz o que fazer naquela conversa → ela responde o
+  cliente seguindo a instrução (se for “renova/ativa o login X”, usa o pagamento da conversa e renova de verdade),
+  segue a instrução por 72 h naquela conversa e, se marcado, transforma em regra geral nos 📱 Procedimentos.
+
 ## Jarvis 2.14.0 — Telegram pela API: botões dos bots clicáveis
 
 - Na tela 🔒 Telegram (sessão pela API, rápida: só texto), os botões dos bots aparecem embaixo da mensagem e dá para

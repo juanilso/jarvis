@@ -1483,6 +1483,13 @@ class Handler(BaseHTTPRequestHandler):
             if a in ("caso_resolver", "caso_reabrir"):  # 📋 status dos atendimentos
                 linhas.modulos(d.get("linha") or 1)[0].caso_marcar(str(d.get("id") or ""), "resolvido" if a == "caso_resolver" else "aberto")
                 return self._json({"ok": True})
+            if a == "ensinar":  # 🎓 você instrui a Juliana numa conversa (e ela aprende a regra)
+                try:
+                    feito = linhas.modulos(d.get("linha") or 1)[0].ensinar(str(d.get("chat") or ""), d.get("texto"),
+                                                                           bool(d.get("salvar", True)), bool(d.get("responder", True)))
+                except ValueError as e:
+                    return self._json({"ok": False, "erro": str(e)}, 400)
+                return self._json({"ok": True, "texto": "\n".join("• " + x for x in feito)})
             if a == "revisar_pendencias":  # 🔁 a Juliana volta nos pagamentos em aberto agora
                 import pagamentos
                 return self._json({"ok": True, "texto": pagamentos.revisar(7)})
