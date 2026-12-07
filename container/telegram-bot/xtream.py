@@ -624,7 +624,11 @@ def main(argv=None):
     import argparse
     import sys
     ap = argparse.ArgumentParser(prog="jarvis-xtream", description="Agente do Xtream UI (só leitura)")
-    ap.add_argument("acao", choices=["situacao", "linha", "canal", "diagnostico", "rodada", "config"])
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] == "base":  # 🗃 contar / esquema / backup / limpar (xtream_base.py)
+        import xtream_base
+        return xtream_base.cli(argv[1:])
+    ap.add_argument("acao", choices=["situacao", "linha", "canal", "diagnostico", "rodada", "config", "base"])
     ap.add_argument("args", nargs="*")
     a = ap.parse_args(argv)
     try:

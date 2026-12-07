@@ -172,7 +172,15 @@ def _conferir(pid, codigo=None, senha_ok=False, hash_visto=None):
         _gravar(p)
         raise Erro("proposta expirada (24 h): peça ao Jarvis para propor de novo")
     mem = _codigos.get(pid)
-    if p["hash"] != _hash(p["sql"]) or (mem and mem["hash"] != p["hash"]) or (hash_visto and hash_visto != p["hash"]):
+    if p["tipo"] == "LIMPEZA":
+        import xtream_base
+        ok_h = p["hash"] == hashlib.sha256(json.dumps([p["params"], xtream_base.condicao(**p["params"]) +
+                                                       " AND u.id NOT IN (SELECT user_id FROM user_activity_now)"],
+                                                      sort_keys=True).encode()).hexdigest() and \
+            p["where"] == xtream_base.condicao(**p["params"]) + " AND u.id NOT IN (SELECT user_id FROM user_activity_now)"
+    else:
+        ok_h = p["hash"] == _hash(p["sql"])
+    if not ok_h or (mem and mem["hash"] != p["hash"]) or (hash_visto and hash_visto != p["hash"]):
         raise Erro("o SQL da proposta mudou depois de proposto: não executo (peça para propor de novo)")
     if senha_ok:
         return p
@@ -199,6 +207,8 @@ def aprovar(pid, codigo=None, senha_ok=False, quem="dono", hash_visto=None):
         _codigos.pop(pid, None)
     try:
         s = servidores.servidor(p["servidor"])
+        if p["tipo"] == "LIMPEZA":
+            return _executar_limpeza(p, s, quem)
         n = int(servidores.sql_dados(p["servidor"], f"SELECT COUNT(*) AS n FROM `{p['tabela']}` WHERE {p['where']}")[0]["n"])
         if abs(n - p["linhas"]) > max(5, p["linhas"] * TOLERANCIA):
             raise Erro(f"o WHERE agora pega {n} linhas (na proposta eram {p['linhas']}): não executei; peça de novo")
@@ -240,6 +250,28 @@ def aprovar(pid, codigo=None, senha_ok=False, quem="dono", hash_visto=None):
         raise Erro(str(e)) from None
 
 
+def _executar_limpeza(p, s, quem):
+    import servidores
+    import xtream_base
+    n = int(servidores.sql_dados(p["servidor"], f"SELECT COUNT(*) AS n FROM users u WHERE {p['where']}", timeout=300)[0]["n"])
+    if abs(n - p["linhas"]) > max(5, p["linhas"] * TOLERANCIA):
+        raise Erro(f"agora são {n} logins (na proposta eram {p['linhas']}): não executei; peça de novo")
+    p["linhas"] = n
+    marca = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    pasta = os.path.join(BACKUPS, p["servidor"])
+    os.makedirs(pasta, mode=0o700, exist_ok=True)
+    with servidores._Banco(s) as b:
+        afetadas, backups, tabela_bkp = xtream_base.executar_limpeza(p, b, pasta, marca)
+    p.update({"status": "executada", "executada": time.time(), "afetadas": afetadas, "quem": quem,
+              "backup_linhas": backups[-1], "backups_ligadas": backups[:-1], "backup_tabela": tabela_bkp})
+    _gravar(p)
+    servidores._auditar(s, "limpeza-aprovada", p["sql"], True, {"proposta": p["id"], "afetadas": afetadas})
+    return (f"✅ Limpeza #{p['id']} executada: {afetadas} login(s) apagados de users"
+            + (f" + registros em {', '.join(p.get('ligadas') or {})}" if p.get("ligadas") else "") + f" ({p['servidor']}).\n"
+            f"Backups: {len(backups)} arquivo(s) das linhas + a tabela users inteira.\n"
+            f"Para voltar: painel → 🗄 Alterações no banco → ⟲ Desfazer #{p['id']}")
+
+
 def recusar(pid, quem="dono"):
     p = _ler(pid)
     if p["status"] not in ("nova", "aguardando"):
@@ -257,12 +289,14 @@ def desfazer(pid, quem="dono"):
     if p["status"] != "executada":
         raise Erro(f"a alteração #{pid} está {p['status']}: só dá para desfazer uma executada")
     s = servidores.servidor(p["servidor"])
-    with gzip.open(p["backup_linhas"], "rt", encoding="utf-8", errors="replace") as f:
-        dump = f.read()
+    arquivos = [p["backup_linhas"]] + list(p.get("backups_ligadas") or [])  # users primeiro, depois o que é dele
     with servidores._Banco(s) as b:
-        code, saida = b.rodar(["mysql", p["banco"]], entrada=dump, timeout=900)
-    if code:
-        raise Erro("não consegui desfazer: " + saida.strip()[-300:])
+        for arq in arquivos:
+            with gzip.open(arq, "rt", encoding="utf-8", errors="replace") as f:
+                dump = f.read()
+            code, saida = b.rodar(["mysql", p["banco"]], entrada=dump, timeout=3600)
+            if code:
+                raise Erro(f"não consegui desfazer ({os.path.basename(arq)}): " + saida.strip()[-300:])
     p.update({"status": "desfeita", "desfeita": time.time(), "quem_desfez": quem})
     _gravar(p)
     servidores._auditar(s, "sql-desfeito", p["sql"], True, {"proposta": pid})

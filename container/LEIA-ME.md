@@ -111,6 +111,21 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.18.0 — 🗃 Jarvis conhece a base do Xtream UI: contar, backup e limpeza em lote
+
+- **Manual do banco do Xtream** para o Jarvis (`skills/orquestrador/referencias/xtream-banco.md`): para que serve
+  cada tabela, colunas de `users` e as definições — teste (`is_trial=1`), teste vencido, vencido, bloqueado
+  (`admin_enabled=0`), desativado (`enabled=0`), ativo; datas em UNIX timestamp (`created_at`, `exp_date`).
+- **`jarvis-xtream base esquema`**: o que existe de verdade no servidor (tabelas, colunas, quantos de cada tipo, tabelas
+  ligadas ao login).
+- **`jarvis-xtream base contar teste --de 2026-01 --ate 2026-03 [--por-mes] [--campo vence]`**: “quantos testes de
+  janeiro a março?”.
+- **`jarvis-xtream base backup`**: backup do banco inteiro (só leitura no servidor), guardado no Jarvis (5 últimos).
+- **`jarvis-xtream base limpar <tipo> --de … --ate …`**: proposta de limpeza em lote (o dono aprova pelo 🗄 ou
+  `/aprovar_sql`): backup das linhas de `users` e de todas as tabelas com `user_id` (user_output, user_activity,
+  aparelhos…) + `users` inteira, apaga numa transação, registra; ⟲ Desfazer devolve tudo. Nunca login ativo, nunca
+  quem está assistindo agora; até 300 mil por vez. O usuário do MySQL precisa de DELETE nessas tabelas.
+
 ## Jarvis 2.17.0 — Juliana: login no print, ativa sem passar para você, relata dificuldades e libera pacote adulto
 
 - **Login em print do app:** a leitura da imagem marca `LOGIN_NA_TELA: <usuário>` e esse login passa a valer em

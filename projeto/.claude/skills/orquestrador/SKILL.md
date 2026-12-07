@@ -100,6 +100,8 @@ primeiro explore com `sql` (SELECT/COUNT) e confirme o WHERE; depois
 um comando, sempre com WHERE, sem JOIN/subconsulta/LIMIT). Ele mostra quantas linhas pega e manda ao dono; o dono
 aprova (painel 🗄 ou /aprovar_sql no Telegram), o painel faz backup das linhas e da tabela, executa e registra
 (dá para desfazer). Você nunca aprova nem executa. Tabela `reg_users` (administradores) nunca.
+BASE DE CLIENTES DO XTREAM UI (contar testes/vencidos por período, backup do banco, limpeza em lote): leia
+`referencias/xtream-banco.md` (nesta pasta da skill) e use `jarvis-xtream base esquema|contar|backup|limpar`.
 
 ## Base de conhecimento (memória permanente)
 Fica em `/workspace/.jarvis-conhecimento` (repositório privado `jarvis-conhecimento` no GitHub, sincronizado
