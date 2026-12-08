@@ -58,3 +58,15 @@ Datas: para consultar por período, converta para timestamp no horário de Bras�
 - Alterar `reg_users`, `streams`, servidores ou configurações do Xtream.
 - Mostrar senhas de clientes.
 - Rodar `mysql`/`ssh` direto: use `jarvis-xtream base …`, `jarvis-servidor sql` (consultas) e `jarvis-servidor propor`.
+
+## Canais (streams)
+- `streams`: cada canal/filme/série. `stream_display_name` (nome), `stream_source` (JSON com as FONTES, em ordem: o
+  Xtream tenta a 1ª, depois as outras), `type` (1 = canal ao vivo), `direct_source` (1 = passa direto ao cliente).
+- `streams_sys`: o canal em cada servidor — `pid` (ffmpeg rodando), `monitor_pid` (o vigia do Xtream),
+  `stream_status`, `current_source` (fonte em uso), `stream_started`, `on_demand`.
+- Estado (mesma regra do painel do Xtream): monitor e ffmpeg rodando = no ar; monitor sem ffmpeg = caído/iniciando;
+  sob demanda; direto; parado.
+- Testar e ajustar: `jarvis-xtream canais testar <id|nome>` (ffprobe em cada fonte, no servidor, + a saída pela linha
+  de teste); `jarvis-xtream canais amostra --n 20`; ajuste = `jarvis-xtream canais propor <canal> reiniciar` ou
+  `… fonte --fonte N` (o dono aprova). Reiniciar = derrubar o ffmpeg/monitor DO canal (conferido no /proc); o Xtream
+  sobe de novo. Só funciona no servidor que o Jarvis acessa; nos load balancers, oriente o dono no painel do Xtream.

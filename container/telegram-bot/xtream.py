@@ -32,7 +32,8 @@ ESTADO_ARQ = os.path.join(CONFIG_DIR, "jarvis-xtream-estado.json")
 RECLAMACOES = os.path.join(CONFIG_DIR, "jarvis-xtream-reclamacoes.jsonl")
 PADRAO = {"ligado": False, "servidor": "", "nome": "Xtream UI", "intervalo_min": 5, "rodadas_para_alerta": 2,
           "reclamacoes_alerta": 3, "janela_min": 30, "ignorar": [], "avisar_volta": True,
-          "bouquets_adulto": [], "adulto_auto": True}  # 🔞 pacote adulto: IDs dos bouquets (canais + filmes)
+          "bouquets_adulto": [], "adulto_auto": True,
+          "linha_teste": {}, "testes_por_hora": 0, "reiniciar_auto": False}  # 📺 teste de canais  # 🔞 pacote adulto: IDs dos bouquets (canais + filmes)
 ESTADOS = {"no_ar": "🟢 no ar", "iniciando": "🟡 iniciando", "caido": "🔴 caído", "parado": "⚫ parado",
            "sob_demanda": "🔵 sob demanda", "direto": "🔵 direto (sem passar pelo servidor)"}
 RUINS = ("caido", "iniciando", "parado")
@@ -82,6 +83,19 @@ def salvar(novo):
         c["bouquets_adulto"] = sorted({int(x) for x in re.findall(r"\d+", str(novo["bouquets_adulto"]))})[:50]
     if "adulto_auto" in novo:
         c["adulto_auto"] = bool(novo["adulto_auto"])
+    if "linha_teste_usuario" in novo:  # senha vazia = mantém a guardada
+        lt = dict(c.get("linha_teste") or {})
+        u = str(novo.get("linha_teste_usuario") or "").strip()
+        if u and not LOGIN_OK.fullmatch(u):
+            raise Erro("login da linha de teste inválido")
+        lt["usuario"] = u
+        if str(novo.get("linha_teste_senha") or ""):
+            lt["senha"] = str(novo["linha_teste_senha"]).strip()[:60]
+        c["linha_teste"] = lt if u else {}
+    if "testes_por_hora" in novo:
+        c["testes_por_hora"] = max(0, min(_int(novo["testes_por_hora"]), 120))
+    if "reiniciar_auto" in novo:
+        c["reiniciar_auto"] = bool(novo["reiniciar_auto"])
     if "ignorar" in novo:
         c["ignorar"] = sorted({int(x) for x in re.findall(r"\d+", str(novo["ignorar"]))})[:500]
     os.makedirs(CONFIG_DIR, exist_ok=True)
@@ -573,13 +587,26 @@ def desfazer_alteracao(reg_id):
     a = next((x for x in alteracoes(1000) if x.get("id") == reg_id), None)
     if not a:
         raise Erro("alteração não encontrada")
-    antes = re.sub(r"\s", "", a["antes"] or "[]")
-    _gravar_bouquet(a["uid"], antes)
+    if a.get("tabela") == "streams":  # troca de fonte de canal: volta a ordem antiga das fontes
+        import servidores
+        antes = a["antes"]
+        if "'" in antes:
+            raise Erro("não consigo desfazer com segurança: ajuste pelo painel do Xtream")
+        s = servidores.servidor(config()["servidor"])
+        with servidores._Banco(s) as b:
+            code, saida = b.rodar(["mysql", "-B", s["db"]["banco"]],
+                                  entrada=f"UPDATE streams SET stream_source='{antes}' WHERE id={int(a['uid'])} LIMIT 1;\n",
+                                  timeout=60)
+        if code:
+            raise Erro("o banco recusou: " + saida.strip()[-200:])
+    else:
+        antes = re.sub(r"\s", "", a["antes"] or "[]")
+        _gravar_bouquet(a["uid"], antes)
     with open(ALTERACOES, "a", encoding="utf-8") as f:
         f.write(json.dumps({"t": time.time(), "id": secrets_token(), "login": a["login"], "uid": a["uid"],
                             "acao": f"desfez {a['id']}", "antes": a["depois"], "depois": antes, "quem": "dono (painel)"},
                            ensure_ascii=False) + "\n")
-    return f"⟲ pacote do login {a['login']} voltou como estava"
+    return f"⟲ {a['login']} voltou como estava" if a.get("tabela") == "streams" else f"⟲ pacote do login {a['login']} voltou como estava"
 
 
 def resumo_texto():
@@ -596,6 +623,9 @@ def resumo_texto():
     return "\n".join(linhas)
 
 
+_amostra = {"t": 0}
+
+
 def _laco():
     while True:
         c = config()
@@ -603,6 +633,10 @@ def _laco():
             if c["ligado"] and c["servidor"]:
                 STATUS["rodando"] = True
                 rodada()
+                if c.get("testes_por_hora") and time.time() - _amostra["t"] > 3600:  # 📺 teste por amostragem
+                    _amostra["t"] = time.time()
+                    import xtream_canais
+                    threading.Thread(target=xtream_canais.amostra, args=(c["testes_por_hora"],), daemon=True).start()
         except Exception as x:  # noqa: BLE001
             print("xtream: rodada falhou:", x, flush=True)
         finally:
@@ -623,7 +657,13 @@ desativado/ativo, datas em UNIX timestamp): `jarvis-xtream base esquema` · `jar
 pedir) · `jarvis-xtream base limpar <tipo> --de … --ate … --motivo "…"` (proposta: o dono aprova; backup e desfazer).
 Alteração pontual em login: `jarvis-servidor propor`. O dono QUER que você faça essas tarefas quando ele pedir
 (recorrentes, por voz): siga esse caminho com aprovação em vez de dizer que é produção. Canais/servidores do Xtream:
-só leitura (passe ao dono o que fazer no painel do Xtream UI)."""
+só leitura, menos o teste e o ajuste de canal:
+CANAL COM PROBLEMA (cliente reclamou, a Juliana ou o dono pediu): `jarvis-xtream canais testar <id|nome>` testa as fontes
+(no próprio servidor) e a saída, e diz o diagnóstico; `jarvis-xtream canais amostra --n 20` testa por amostragem
+(reclamados → caídos → mais assistidos → sorteio); para ajustar, PROPONHA: `jarvis-xtream canais propor <canal>
+reiniciar` ou `… propor <canal> fonte --fonte N` (põe a fonte boa em 1º e reinicia) — o dono aprova no 🗄.
+Todas as fontes fora = a origem caiu: diga ao dono para trocar a fonte/fornecedor. Rotina: o painel testa sozinho
+`testes_por_hora` canais por hora se o dono ligar (📡 Xtream UI)."""
 
 
 def main(argv=None):
@@ -631,6 +671,9 @@ def main(argv=None):
     import sys
     ap = argparse.ArgumentParser(prog="jarvis-xtream", description="Agente do Xtream UI (só leitura)")
     argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] == "canais":  # 📺 testar / amostra / historico / propor (xtream_canais.py)
+        import xtream_canais
+        return xtream_canais.cli(argv[1:])
     if argv and argv[0] == "base":  # 🗃 contar / esquema / backup / limpar (xtream_base.py)
         import xtream_base
         return xtream_base.cli(argv[1:])

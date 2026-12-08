@@ -178,7 +178,9 @@ def _conferir(pid, codigo=None, senha_ok=False, hash_visto=None):
         _gravar(p)
         raise Erro("proposta expirada (24 h): peça ao Jarvis para propor de novo")
     mem = _codigos.get(pid)
-    if p["tipo"] == "SISTEMA":
+    if p["tipo"] == "CANAL":
+        ok_h = p["hash"] == hashlib.sha256(json.dumps(p["params"], sort_keys=True).encode()).hexdigest()
+    elif p["tipo"] == "SISTEMA":
         import servidor_mudancas
         ok_h = p["hash"] == servidor_mudancas._hash(p)
     elif p["tipo"] == "LIMPEZA":
@@ -221,6 +223,13 @@ def aprovar(pid, codigo=None, senha_ok=False, quem="dono", hash_visto=None):
         if p["tipo"] == "SISTEMA":
             import servidor_mudancas
             return servidor_mudancas.executar(p, quem)
+        if p["tipo"] == "CANAL":
+            import xtream_canais
+            q = p["params"]
+            msg = xtream_canais.acao(q["stream_id"], q["qual"], q.get("idx"), quem)
+            p.update({"status": "executada", "executada": time.time(), "afetadas": 1, "quem": quem, "saida": msg})
+            _gravar(p)
+            return "✅ " + msg + ("\nTroca de fonte: ⟲ em 🗄 → Alterações automáticas." if q["qual"] == "fonte" else "")
         n = int(servidores.sql_dados(p["servidor"], f"SELECT COUNT(*) AS n FROM `{p['tabela']}` WHERE {p['where']}")[0]["n"])
         if abs(n - p["linhas"]) > max(5, p["linhas"] * TOLERANCIA):
             raise Erro(f"o WHERE agora pega {n} linhas (na proposta eram {p['linhas']}): não executei; peça de novo")
@@ -300,6 +309,8 @@ def desfazer(pid, quem="dono"):
     p = _ler(pid)
     if p["status"] != "executada":
         raise Erro(f"a alteração #{pid} está {p['status']}: só dá para desfazer uma executada")
+    if p["tipo"] == "CANAL":
+        raise Erro("reiniciar não tem desfazer; a troca de fonte se desfaz em 🗄 → Alterações automáticas (⟲)")
     if p["tipo"] == "SISTEMA":
         import servidor_mudancas
         msg = servidor_mudancas.desfazer(p)

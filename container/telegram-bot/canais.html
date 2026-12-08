@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>📺 Canais · Jarvis</title>
+<style>
+:root{--f:#0b1220;--p:#111a2e;--p2:#16223a;--ln:#24314f;--t:#e6edf7;--m:#8a99b8;--c:#2dd4bf}
+*{box-sizing:border-box}body{margin:0;font:14px system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--f);color:var(--t)}
+header{display:flex;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--ln);flex-wrap:wrap}header a{color:var(--m);text-decoration:none}h1{font-size:16px;margin:0}
+main{max-width:1000px;margin:0 auto;padding:14px}.btn{background:var(--p2);color:var(--t);border:1px solid var(--ln);border-radius:8px;padding:7px 12px;cursor:pointer;font:inherit}
+.btn.pri{background:var(--c);color:#04201c;border-color:var(--c);font-weight:600}input{padding:8px;border-radius:8px;border:1px solid var(--ln);background:var(--f);color:var(--t);font:inherit}
+.cx{border:1px solid var(--ln);border-radius:10px;background:var(--p);padding:12px;margin-bottom:10px}.dica{color:var(--m);font-size:12.5px}
+.f{font-size:13px;margin:2px 0}pre{white-space:pre-wrap;background:var(--p2);padding:8px;border-radius:8px;font-size:12.5px}
+.tag{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;font-weight:600}
+</style></head><body>
+<header><a href="/">← Painel</a><h1>📺 Teste de canais (Xtream UI)</h1></header>
+<main>
+ <div class="cx"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+  <input id="canal" placeholder="Nome ou nº do canal (ex.: Globo SP, 1234)" style="flex:1;min-width:220px">
+  <button class="btn pri" id="bTestar">🔎 Testar</button>
+  <button class="btn" id="bAmostra" title="Reclamados → caídos → mais assistidos → sorteio">🎲 Testar amostra de 10</button></div>
+  <div class="dica" style="margin-top:6px">Testa cada fonte no próprio servidor (o mesmo lugar de onde o Xtream puxa) e a saída como o cliente vê (pela linha de teste do 📡 Xtream UI). Leva até ~20 s por fonte.</div>
+  <pre id="saida" style="display:none"></pre></div>
+ <div id="lista" class="dica">carregando…</div>
+</main>
+<script>
+const $=i=>document.getElementById(i);const esc=t=>String(t??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const post=b=>fetch("/api/canais",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)}).then(r=>r.json()).catch(()=>({erro:"sem conexão"}));
+const quando=t=>new Date(t*1000).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+async function carregar(){const r=await (await fetch("/api/canais")).json().catch(()=>({}));const it=r.itens||[];
+ $("lista").innerHTML=it.length?it.map(x=>{const ruim=!!x.acao_sugerida||/TODAS/.test(x.diagnostico||"");
+  return `<div class="cx" style="border-left:4px solid ${ruim?"#ef4444":"#22c55e"}"><b>${esc(x.nome)}</b> <span class="dica">#${x.id} · ${(x.estado||[]).join(", ")} · testado ${quando(x.t)}</span>
+  ${(x.fontes||[]).map(f=>`<div class="f">fonte ${f.n}${x.em_uso===f.n?" <span class=tag style='background:#1e3a8a'>em uso</span>":""}: ${f.ok?`✅ ${esc(f.video||"?")}${f.audio?" + "+esc(f.audio):""} · ${(f.ms/1000).toFixed(1)} s`:`❌ ${esc(f.erro)}`} <span class="dica">${esc(f.url)}</span>${f.ok&&x.em_uso!==f.n?` <button class="btn" data-f="${x.id}:${f.n-1}">usar esta fonte</button>`:""}</div>`).join("")}
+  ${x.saida?`<div class="f">saída (como o cliente vê): ${x.saida.ok?"✅ chegando":"❌ "+esc(x.saida.erro)}</div>`:""}
+  <div style="margin-top:6px"><b>Diagnóstico:</b> ${esc(x.diagnostico)}<br><b>Sugestão:</b> ${esc(x.sugestao)}</div>
+  <div style="margin-top:6px;display:flex;gap:6px"><button class="btn" data-t="${x.id}">🔁 Testar de novo</button>${ruim?`<button class="btn" data-r="${x.id}">♻️ Reiniciar</button>`:""}</div></div>`}).join(""):"Nenhum canal testado ainda.";
+ $("lista").querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>testar(b.dataset.t,b));
+ $("lista").querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>executar(b.dataset.r,"reiniciar",null,b));
+ $("lista").querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{const [id,i]=b.dataset.f.split(":");executar(id,"fonte",i,b)})}
+async function testar(c,b){if(!c)return;b.disabled=true;const tx=b.textContent;b.textContent="⏳ testando…";$("saida").style.display="block";$("saida").textContent="⏳ testando as fontes no servidor…";
+ const r=await post({acao:"testar",canal:c});b.disabled=false;b.textContent=tx;$("saida").textContent=r.ok?r.texto:"⚠ "+r.erro;carregar()}
+async function executar(id,qual,idx,b){const senha=prompt((qual==="fonte"?`Colocar a fonte nº ${+idx+1} em 1º e reiniciar o canal #${id}?`:`Reiniciar o canal #${id}?`)+"\nSenha do painel (ou 📲 código):");if(!senha)return;
+ b.disabled=true;const r=await post({acao:"executar",id,qual,idx,senha});b.disabled=false;alert(r.ok?r.texto:"⚠ "+r.erro);if(r.ok)setTimeout(()=>testar(id,b),8000);carregar()}
+$("bTestar").onclick=()=>testar($("canal").value.trim(),$("bTestar"));$("canal").onkeydown=e=>{if(e.key==="Enter")$("bTestar").click()};
+$("bAmostra").onclick=async()=>{const b=$("bAmostra");b.disabled=true;b.textContent="⏳ testando 10 canais (pode levar alguns minutos)…";const r=await post({acao:"amostra",n:10});b.disabled=false;b.textContent="🎲 Testar amostra de 10";$("saida").style.display="block";$("saida").textContent=r.ok?r.texto:"⚠ "+r.erro;carregar()};
+carregar();
+</script></body></html>

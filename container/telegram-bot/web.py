@@ -1348,6 +1348,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"casos": at_l.casos()})
             return self._json({"conversas": at_l.caixa_lista(), "linhas": [{"n": n, "nome": linhas.nome(n)} for n in linhas.lista()],
                                "ligado": at_l.resumo().get("ligado", True)})
+        if url.path == "/api/canais":  # 📺 últimos testes de canais
+            import xtream_canais
+            return self._json({"itens": xtream_canais.historico(300)})
         if url.path == "/api/banco":  # 🗄 propostas e alterações no banco de produção
             import banco_mudancas as bm
             try:
@@ -1378,9 +1381,10 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 desde = 0
             return self._json({"mensagens": telegram_espelho.listar(desde, 400, q.get("busca", [""])[0])})
-        if url.path in ("/conversas", "/telegram", "/tgpessoal", "/tgweb", "/banco"):
+        if url.path in ("/conversas", "/telegram", "/tgpessoal", "/tgweb", "/banco", "/canais"):
             caminho = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                    {"/conversas": "conversas.html", "/telegram": "telegram.html", "/banco": "banco.html",
+                                    "/canais": "canais.html",
                                     "/tgweb": "tgweb.html"}.get(url.path, "tgpessoal.html"))
             with open(caminho, "rb") as f:
                 corpo = f.read()
@@ -1928,6 +1932,25 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": False, "erro": str(e)}, 400)
             except Exception as e:  # noqa: BLE001
                 return self._json({"ok": False, "erro": f"{type(e).__name__}"}, 500)
+        if url.path == "/api/canais":  # 📺 testar / amostra / executar (executar = clique do dono, com senha)
+            import xtream_canais
+            ac = str(dados.get("acao") or "")
+            try:
+                if ac == "testar":
+                    r = xtream_canais.testar(dados.get("canal"))
+                    return self._json({"ok": True, "item": r, "texto": xtream_canais.texto(r)})
+                if ac == "amostra":
+                    r = xtream_canais.amostra(max(1, min(int(dados.get("n") or 10), 60)))
+                    return self._json({"ok": True, "texto": f"Testei {r['testados']} canais: {r['problemas']} com problema."})
+                if ac == "executar":
+                    if not senha_confere(str(dados.get("senha") or "")):
+                        return self._json({"ok": False, "erro": ERRO_SENHA}, 403)
+                    idx = dados.get("idx")
+                    return self._json({"ok": True, "texto": xtream_canais.acao(int(dados.get("id")), str(dados.get("qual")),
+                                                                              None if idx in (None, "") else int(idx))})
+                return self._json({"ok": False, "erro": "ação desconhecida"}, 400)
+            except Exception as e:  # noqa: BLE001
+                return self._json({"ok": False, "erro": str(e)[:300]}, 400)
         if url.path == "/api/banco":  # 🗄 aprovar / recusar / desfazer / tabelas liberadas (sempre com a senha ou código)
             import banco_mudancas as bm
             ac = str(dados.get("acao") or "")

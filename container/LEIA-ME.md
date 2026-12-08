@@ -111,6 +111,20 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.20.0 — 📺 Jarvis testa canais, diagnostica e ajusta (reiniciar / trocar fonte)
+
+- `jarvis-xtream canais testar <id|nome>`: testa cada FONTE com ffprobe no próprio servidor (de onde o Xtream puxa)
+  e a SAÍDA como o cliente vê (linha de teste em 📡 Xtream UI). Diagnóstico: fonte em uso fora e outra boa → trocar
+  de fonte e reiniciar; todas fora → a origem caiu (trocar fonte/fornecedor); fontes boas e canal caído → reiniciar;
+  tudo ok → o problema é do aparelho/internet do cliente.
+- Amostragem (1.300 canais não dá para testar todos): reclamados nas últimas 24 h → caídos/iniciando → mais assistidos
+  → sorteio. Rotina: 📡 Xtream UI → “Testar por amostragem N canais por hora”; problemas vão para o 🗒 Resumo.
+- Ajustes: o Jarvis PROPÕE (`jarvis-xtream canais propor <canal> reiniciar | fonte --fonte N`, você aprova no 🗄);
+  na tela **📺 Canais** (`/canais`) você testa por nome e clica ♻️ Reiniciar / “usar esta fonte” (com senha).
+  Reiniciar derruba o ffmpeg (ou o monitor, se caído) DO canal, conferido no /proc; o Xtream sobe de novo.
+  Trocar fonte põe a fonte boa em 1º (⟲ Desfazer em 🗄 → Alterações automáticas). Opcional: reiniciar sozinho canal
+  caído com fonte boa. Só no servidor que o Jarvis acessa (nos load balancers: pelo painel do Xtream).
+
 ## Jarvis 2.19.1 — o Jarvis passa a saber que pode alterar produção (por proposta)
 
 - As instruções de “propor” (banco, limpeza em lote, configuração do sistema) estavam só na skill do plugin, que não
