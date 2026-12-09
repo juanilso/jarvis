@@ -111,6 +111,18 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.20.1 — 🌐 Telegram Web: ♻️ reiniciar pelo painel, vigia que se cura sozinho e modo leve
+
+- **♻️ Reiniciar o Telegram Web** na tela 🌐 (painel → 📨 Telegram → 🌐 Telegram Web): o painel deixa o pedido e o
+  vigia do servidor reinicia em até 1 min (a sessão do Telegram continua; sem QR Code de novo). O painel continua
+  sem acesso ao Docker.
+- **Vigia** (instalado no cron pelo `./telegramweb-configurar.sh`, roda a cada minuto): reinicia quando o painel pede,
+  quando o navegador não responde 3 vezes seguidas, quando a memória passa de 92% e todo dia às 5h. Mostra na tela
+  se está ativo e o último reinício. Também: `./telegramweb-configurar.sh reiniciar`.
+- **Modo leve** para VPS sem placa de vídeo (no `.env.telegramweb`, dá para mudar): 15 quadros/s (era 60), tela
+  1280x720 (era o tamanho da tela de quem abre), h264, sem áudio/microfone/controle; Chromium sem GPU e com menos
+  processos. Rode `./telegramweb-configurar.sh` de novo para aplicar.
+
 ## Jarvis 2.20.0 — 📺 Jarvis testa canais, diagnostica e ajusta (reiniciar / trocar fonte)
 
 - `jarvis-xtream canais testar <id|nome>`: testa cada FONTE com ffprobe no próprio servidor (de onde o Xtream puxa)

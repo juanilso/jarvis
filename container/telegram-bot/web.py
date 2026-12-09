@@ -1348,6 +1348,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"casos": at_l.casos()})
             return self._json({"conversas": at_l.caixa_lista(), "linhas": [{"n": n, "nome": linhas.nome(n)} for n in linhas.lista()],
                                "ligado": at_l.resumo().get("ligado", True)})
+        if url.path == "/api/tgweb/status":  # 🌐 Telegram Web: vigia do servidor ligado? último reinício?
+            d_tw = os.path.join(CONFIG_DIR, "telegramweb")
+            try:
+                vigia = float(open(os.path.join(d_tw, "vigia")).read().strip() or 0)
+            except (OSError, ValueError):
+                vigia = 0
+            try:
+                ult = json.load(open(os.path.join(d_tw, "ultimo.json"), encoding="utf-8"))
+            except (OSError, ValueError):
+                ult = {}
+            return self._json({"vigia": vigia and time.time() - vigia < 180, "ultimo": ult,
+                               "pedido": os.path.exists(os.path.join(d_tw, "reiniciar"))})
         if url.path == "/api/canais":  # 📺 últimos testes de canais
             import xtream_canais
             return self._json({"itens": xtream_canais.historico(300)})
@@ -1932,6 +1944,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": False, "erro": str(e)}, 400)
             except Exception as e:  # noqa: BLE001
                 return self._json({"ok": False, "erro": f"{type(e).__name__}"}, 500)
+        if url.path == "/api/tgweb/reiniciar":  # ♻️ pede ao vigia do servidor (cron) para reiniciar o navegador
+            d_tw = os.path.join(CONFIG_DIR, "telegramweb")
+            os.makedirs(d_tw, exist_ok=True)
+            open(os.path.join(d_tw, "reiniciar"), "w").write(str(time.time()))
+            return self._json({"ok": True})
         if url.path == "/api/canais":  # 📺 testar / amostra / executar (executar = clique do dono, com senha)
             import xtream_canais
             ac = str(dados.get("acao") or "")

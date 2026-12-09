@@ -308,7 +308,8 @@ services:
       TZ: America/Sao_Paulo
       LC_ALL: pt_BR.UTF-8
       TITLE: Telegram · Jarvis
-      CHROME_CLI: --app=https://web.telegram.org/k/ --lang=pt-BR
+      # Chromium leve (VPS sem placa de vídeo); os ajustes de vídeo (quadros, resolução, áudio) ficam no .env.telegramweb
+      CHROME_CLI: --app=https://web.telegram.org/k/ --lang=pt-BR --disable-gpu --renderer-process-limit=3 --disk-cache-size=52428800 --disable-background-networking
     volumes:
       - telegramweb-config:/config   # perfil do navegador: a sessão do Telegram Web fica aqui (QR Code uma vez)
     ports:
