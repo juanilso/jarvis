@@ -111,6 +111,11 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.20.2 — ♻️ Reiniciar o Telegram Web direto na tela 🔒 Telegram + modo mínimo
+
+- **Correção:** na 2.20.1 o botão de reinício quebrava (o painel usava um caminho de configuração que não existia) e ficava numa página que o atalho 🌐 Telegram Web pulava. Agora o botão **♻️ Reiniciar** fica **ao lado do 🌐 Telegram Web ↗** na tela 🔒 Telegram, com o último reinício e o aviso se o vigia do servidor estiver desligado.
+- **Modo mínimo** para VPS apertada: `./telegramweb-configurar.sh minimo` (8 quadros/s, 1024x640 e jpeg, que só manda as partes da tela que mudam). Para voltar: `./telegramweb-configurar.sh leve`. A sessão do Telegram continua conectada nos dois.
+
 ## Jarvis 2.20.1 — 🌐 Telegram Web: ♻️ reiniciar pelo painel, vigia que se cura sozinho e modo leve
 
 - **♻️ Reiniciar o Telegram Web** na tela 🌐 (painel → 📨 Telegram → 🌐 Telegram Web): o painel deixa o pedido e o

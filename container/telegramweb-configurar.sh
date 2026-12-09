@@ -52,6 +52,26 @@ reiniciar() {
   fi
 }
 
+definir() {  # troca (ou acrescenta) uma variável no .env.telegramweb
+  local k="$1" v="$2"
+  if grep -qE "^${k}=" "$ENV"; then sed -i "s|^${k}=.*|${k}=${v}|" "$ENV"; else printf '%s=%s\n' "$k" "$v" >> "$ENV"; fi
+}
+
+if [ "${1:-}" = "minimo" ] || [ "${1:-}" = "leve" ]; then   # minimo = o mais leve possível · leve = o padrão da 2.20.1
+  [ -f "$ENV" ] || { echo "Rode ./telegramweb-configurar.sh primeiro."; exit 1; }
+  if [ "$1" = "minimo" ]; then
+    definir SELKIES_FRAMERATE "8,5-30"; definir SELKIES_MANUAL_WIDTH 1024; definir SELKIES_MANUAL_HEIGHT 640
+    definir SELKIES_ENCODER "jpeg,h264enc"; definir SELKIES_VIDEO_BITRATE "1200,500-8000"
+    MSG="modo mínimo: 8 quadros/s, 1024x640 e só as partes da tela que mudam (jpeg)"
+  else
+    definir SELKIES_FRAMERATE "15,5-30"; definir SELKIES_MANUAL_WIDTH 1280; definir SELKIES_MANUAL_HEIGHT 720
+    definir SELKIES_ENCODER "h264enc,jpeg"; definir SELKIES_VIDEO_BITRATE "2500,500-8000"
+    MSG="modo leve: 15 quadros/s, 1280x720 (h264)"
+  fi
+  docker compose --profile telegramweb up -d --force-recreate telegramweb >/dev/null
+  echo "✔ Telegram Web recriado no $MSG. A sessão do Telegram continua conectada."; exit 0
+fi
+
 if [ "${1:-}" = "reiniciar" ]; then
   reiniciar "pedido no terminal"; echo "✔ Telegram Web reiniciado (a sessão do Telegram continua conectada)."; exit 0
 fi

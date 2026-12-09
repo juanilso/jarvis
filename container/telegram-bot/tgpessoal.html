@@ -33,7 +33,7 @@ select{padding:6px;border-radius:8px;border:1px solid var(--ln);background:var(-
 .vazio{color:var(--m);padding:20px;text-align:center}#voltar{display:none}
 @media(max-width:760px){#lista{width:100%}#chat{display:none}body.aberto #lista{display:none}body.aberto #chat{display:flex}#voltar{display:inline-block}}
 </style></head><body>
-<header><a href="/">← Painel</a><h1>🔒 Telegram</h1><a class="btn" id="tgwebLink" href="/tgweb" target="_blank" rel="noopener" title="O Telegram Web de verdade, num navegador no servidor (abre numa aba)" style="text-decoration:none;color:var(--t)">🌐 Telegram Web ↗</a><div class="abas" id="contas"></div><span id="info"></span>
+<header><a href="/">← Painel</a><h1>🔒 Telegram</h1><a class="btn" id="tgwebLink" href="/tgweb" target="_blank" rel="noopener" title="O Telegram Web de verdade, num navegador no servidor (abre numa aba)" style="text-decoration:none;color:var(--t)">🌐 Telegram Web ↗</a><button class="btn" id="bTgwRe" title="Reiniciar o navegador do Telegram Web quando travar ou ficar com tela escura (~1 min; a sessão continua conectada)">♻️ Reiniciar</button><span id="tgwSt" style="font-size:11.5px;color:var(--m)"></span><div class="abas" id="contas"></div><span id="info"></span>
  <span style="margin-left:auto;display:flex;gap:6px"><button class="btn" id="bFechar" hidden>🔒 Fechar</button><button class="btn" id="bDesc" hidden>⏏ Desconectar</button></span></header>
 <div id="tela" style="flex:1;overflow:auto"></div>
 <main id="app" hidden>
@@ -47,7 +47,11 @@ select{padding:6px;border-radius:8px;border:1px solid var(--ln);background:var(-
 </main>
 <script>
 const $=i=>document.getElementById(i);
-$("tgwebLink").href=localStorage.getItem("tgweb-url")||`https://${location.hostname}:8443/`;const esc=t=>String(t??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+$("tgwebLink").href=localStorage.getItem("tgweb-url")||`https://${location.hostname}:8443/`;async function tgwStatus(){try{const s=await (await fetch("/api/tgweb/status")).json();const ul=s.ultimo||{};const u=ul.ultimo_reinicio?new Date(ul.ultimo_reinicio*1000).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"";
+ $("tgwSt").textContent=s.pedido?"♻️ reiniciando… (até 1 min)":(!s.vigia?"⚠ vigia desligado: rode ./telegramweb-configurar.sh no servidor":(u?`último reinício ${u} (${ul.motivo||""})`:""))}catch(e){}}
+$("bTgwRe").onclick=async()=>{if(!confirm("Reiniciar o navegador do Telegram Web? Leva cerca de 1 minuto; feche a aba dele e abra de novo depois."))return;await fetch("/api/tgweb/reiniciar",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});tgwStatus()};
+tgwStatus();setInterval(tgwStatus,20000);
+const esc=t=>String(t??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 let conta=localStorage.getItem("tgp-conta")||"pessoal",modo="conversa";
 const api=async(acao,b={})=>{try{return await (await fetch("/api/tgp",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({acao,conta,...b})})).json()}catch(e){return{ok:false,erro:"sem conexão com o painel"}}};
 function trocarConta(c){conta=c;localStorage.setItem("tgp-conta",c);clearInterval(timer);sel=null;conv=[];nUlt="";modo="conversa";document.body.classList.remove("aberto");iniciar()}
