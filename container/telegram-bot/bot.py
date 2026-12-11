@@ -645,6 +645,8 @@ def tratar(msg):
         return
     if texto.split()[0].split("@")[0].lower() == "/resumo":  # 📋 resumo do atendimento agora
         texto = "/pagamentos resumo"
+    if texto.split()[0].split("@")[0].lower() in ("/pendencias", "/pendências"):  # 📋 cada problema ainda não resolvido
+        texto = "/pagamentos pendencias"
     if texto.split()[0].split("@")[0].lower() == "/pagamentos":  # 💰 últimos pagamentos e o que o Jarvis fez
         import urllib.request
         try:

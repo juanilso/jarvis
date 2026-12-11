@@ -1381,6 +1381,13 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(corpo)
             return None
+        if url.path == "/api/recados":  # 📣 recado em andamento + 📋 pendências
+            import recados
+            q = urllib.parse.parse_qs(url.query)
+            ln = q.get("linha", ["1"])[0]
+            if q.get("pendencias"):
+                return self._json({"texto": recados.pendencias_texto(ln)})
+            return self._json(recados.estado(ln))
         if url.path == "/api/resumo":  # 🗒 resumo da Juliana (eventos dos últimos 7 dias)
             import resumo_atend
             ev, visto = resumo_atend.eventos()
@@ -2004,6 +2011,25 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": False, "erro": "ação desconhecida"}, 400)
             except bm.Erro as e:
                 return self._json({"ok": False, "erro": str(e)}, 400)
+        if url.path == "/api/recados":  # 📣 prévia · enviar (senha) · pausar · continuar · cancelar
+            import recados
+            ac, ln = str(dados.get("acao") or ""), dados.get("linha") or 1
+            try:
+                if ac == "previa":
+                    return self._json(dict(recados.previa(ln, dados.get("texto"), dados.get("quem") or "todos",
+                                                          int(dados.get("dias") or 30)), ok=True))
+                if ac == "enviar":
+                    if not senha_confere(str(dados.get("senha") or "")):
+                        return self._json({"ok": False, "erro": ERRO_SENHA}, 403)
+                    a = recados.criar(ln, dados.get("texto"), dados.get("quem") or "todos", int(dados.get("dias") or 30))
+                    rotinas.avisar_telegram(f"📣 Recado da Juliana começou: {len(a['alvos'])} cliente(s), cada um com um "
+                                            "texto diferente (acompanhe no painel → 💬 Conversas → 📣 Recado).")
+                    return self._json(dict(recados.estado(ln), ok=True))
+                if ac in ("pausar", "continuar", "cancelar"):
+                    return self._json(dict(recados.mudar(ln, ac), ok=True))
+                return self._json({"ok": False, "erro": "ação desconhecida"}, 400)
+            except ValueError as e:
+                return self._json({"ok": False, "erro": str(e)}, 400)
         if url.path == "/api/resumo/visto":
             import resumo_atend
             resumo_atend.marcar_visto()
@@ -2430,6 +2456,11 @@ def main():
     site_previa.vigiar_previa(lambda: estado.ler()["projeto"])  # prévia sempre ligada no projeto atual
     import resumo_atend
     resumo_atend.iniciar()  # 📋 avisos da Juliana em resumo
+    try:
+        import recados
+        recados.iniciar()  # 📣 retoma um recado que estava saindo antes de reiniciar
+    except Exception as e_r:  # noqa: BLE001
+        print("recados:", e_r, flush=True)
 
     def _vigiar_propostas():  # 🗄 proposta nova do Jarvis → código (só na memória daqui) + aviso no Telegram
         import banco_mudancas as bm

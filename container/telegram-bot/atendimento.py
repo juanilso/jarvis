@@ -1749,6 +1749,11 @@ def _dono_para_juliana(chat, texto, de_mim, dados, agente="juliana"):
     if voz:
         m = re.match(r"\[ÁUDIO[^:]*:\s*(.*)\]\s*$", texto, re.S)
         texto = (m.group(1) if m else texto).strip()
+    if re.search(r"\bpend[eê]ncias?\b|\bn[aã]o resolvid", texto, re.I) and len(texto) < 140 and \
+            re.search(r"juliana|lista|quais|manda|mande|envia|ver|tem", texto, re.I):  # “Juliana, pendências”
+        import recados
+        enviar(chat, f"{JULIANA}\n{recados.pendencias_texto(LINHA)}", proteger=False)
+        return {"responder": False, "motivo": "pendências pedidas pelo dono"}
     if re.search(r"\bresumo\b", texto, re.I) and len(texto) < 140 and \
             re.search(r"atendimento|juliana|clientes?|pagamentos?|^\W*(me\s+)?(manda|mande|envia|envie|quero|ver|qual|o)?\W*\w*\W*resumo",
                       texto, re.I):  # “Juliana, me manda o resumo”: o resumo do atendimento (só quando você pede)

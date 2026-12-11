@@ -111,6 +111,14 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.21.0 — 📋 Pendências e 📣 recado para os clientes (texto diferente para cada um)
+
+- **📋 Lista de pendências:** cada problema ainda não resolvido, agrupado por tipo (pediu você, pagamento não achado, pagou sem login, renovação falhou, em conversa com você…), com cliente, login, motivo, o que falta e a 🧩 dificuldade que a Juliana relatou. No painel (💬 Conversas → 📋 Status → **📋 Lista de pendências**), pelo **/pendencias** no Telegram ou “Juliana, pendências” no WhatsApp.
+- **📣 Recado para clientes** (💬 Conversas → 📣): você escreve uma mensagem e a Juliana manda para **todos que falaram com você** nos últimos N dias (até 60) ou **só quem está com pendência**. Cada cliente recebe um **texto diferente** (nunca dois iguais), mantendo links, números, datas, valores e o que estiver entre *asteriscos*.
+  - Prévia com 3 versões e a lista de quem recebe; só começa com a senha do painel (ou 📲 código).
+  - Sai devagar (1 a 2,5 min entre clientes), respeita o horário de silêncio e o limite por hora da proteção do número, e dá a vez às mensagens de pagamento. Dá para pausar, continuar ou cancelar; retoma sozinho se o painel reiniciar.
+  - Nunca vai para grupos, para você nem para bloqueados. A Juliana lembra do recado se o cliente responder.
+
 ## Jarvis 2.20.2 — ♻️ Reiniciar o Telegram Web direto na tela 🔒 Telegram + modo mínimo
 
 - **Correção:** na 2.20.1 o botão de reinício quebrava (o painel usava um caminho de configuração que não existia) e ficava numa página que o atalho 🌐 Telegram Web pulava. Agora o botão **♻️ Reiniciar** fica **ao lado do 🌐 Telegram Web ↗** na tela 🔒 Telegram, com o último reinício e o aviso se o vigia do servidor estiver desligado.
