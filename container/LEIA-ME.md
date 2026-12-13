@@ -111,6 +111,13 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.22.0 — 🎬 Materiais da Juliana (fotos, vídeos e PDFs para mandar ao cliente)
+
+- Nova aba **💬 Conversas → 🎬 Materiais da Juliana**: suba fotos, vídeos e PDFs (até 500 MB) com **título**, **quando usar** (o que o cliente pergunta ou precisa) e uma legenda opcional. Prévia, editar, ⏸ pausar, 🗑 apagar e **📲 Mandar para mim** (chega no seu WhatsApp como o cliente recebe).
+- Pelo Telegram do Jarvis: mande a foto/vídeo/PDF com a legenda `material: título | quando usar | legenda` (até 20 MB, limite do Telegram).
+- A Juliana vê só a lista (título + quando usar), escolhe o material certo, escreve uma frase curta e o arquivo sai logo depois da resposta (no máximo 2 por vez). Ela lembra o que já mandou a cada cliente e não repete sem ele pedir.
+- Vídeo é convertido no servidor para MP4 que o WhatsApp aceita (até 720p e 15 MB; se passar, comprime mais). HEIC, WEBP e GIF viram JPG. Se um material falhar no envio, aparece no 🗒 Resumo.
+
 ## Jarvis 2.21.0 — 📋 Pendências e 📣 recado para os clientes (texto diferente para cada um)
 
 - **📋 Lista de pendências:** cada problema ainda não resolvido, agrupado por tipo (pediu você, pagamento não achado, pagou sem login, renovação falhou, em conversa com você…), com cliente, login, motivo, o que falta e a 🧩 dificuldade que a Juliana relatou. No painel (💬 Conversas → 📋 Status → **📋 Lista de pendências**), pelo **/pendencias** no Telegram ou “Juliana, pendências” no WhatsApp.

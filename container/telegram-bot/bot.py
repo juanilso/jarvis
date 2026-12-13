@@ -513,7 +513,53 @@ def _anexos_coach(chat_id, msgs):
     return True
 
 
+def _anexos_material(chat_id, msgs):
+    """🎬 Foto/vídeo/PDF com a legenda “material: título | quando usar” → vira material da Juliana."""
+    leg = next(((m.get("caption") or "").strip() for m in msgs if (m.get("caption") or "").strip()), "")
+    mt = re.match(r"^\s*(?:🎬\s*)?materia(?:l|is)\b\s*[:\-]?\s*(.*)$", leg, re.I | re.S)
+    if not mt:
+        return False
+    partes = [p.strip() for p in mt.group(1).split("|")]
+    titulo = partes[0] if partes else ""
+    quando = partes[1] if len(partes) > 1 else ""
+    legenda = partes[2] if len(partes) > 2 else ""
+    if not titulo:
+        enviar(chat_id, "🎬 Faltou o título. Mande de novo com a legenda:\nmaterial: título | quando usar | legenda (opcional)")
+        return True
+    import materiais
+    feitos, erros = [], []
+    for i, m in enumerate(msgs):
+        if m.get("photo"):
+            arq, ext = m["photo"][-1], ".jpg"
+        elif m.get("video") or m.get("animation"):
+            arq = m.get("video") or m.get("animation")
+            ext = os.path.splitext(arq.get("file_name") or "")[1] or ".mp4"
+        elif m.get("document"):
+            arq = m["document"]
+            ext = os.path.splitext(arq.get("file_name") or "")[1] or ".bin"
+        else:
+            continue
+        if (arq.get("file_size") or 0) > 20 * 1024 * 1024:
+            erros.append("arquivo maior que 20 MB (o Telegram não deixa o bot baixar): mande pelo painel → 💬 Conversas → 🎬 Materiais")
+            continue
+        with tempfile.TemporaryDirectory() as tmp:
+            cam = os.path.join(tmp, "material" + ext.lower())
+            try:
+                baixar_arquivo(arq["file_id"], cam)
+                it = materiais.adicionar_arquivo(1, cam, titulo if len(msgs) == 1 else f"{titulo} ({i + 1})", quando, legenda)
+                feitos.append(it)
+            except Exception as e:  # noqa: BLE001
+                erros.append(str(e)[:120])
+    txt = "".join(f"\n✅ {it['id']} · {it['titulo']}" + (" (⏳ preparando o vídeo para o WhatsApp)" if it["status"] == "convertendo" else "")
+                  for it in feitos)
+    enviar(chat_id, (f"🎬 Material da Juliana salvo:{txt}\nUsa quando: {feitos[0]['quando']}" if feitos else "🎬 Não salvei nada.")
+           + ("".join(f"\n⚠ {x}" for x in erros)))
+    return True
+
+
 def processar_anexos(chat_id, msgs):
+    if _anexos_material(chat_id, msgs):
+        return
     if _anexos_coach(chat_id, msgs):
         return
     est = estado.ler()

@@ -908,6 +908,21 @@ def enviar_imagem(chat, caminho, legenda=""):
     return r
 
 
+def enviar_pdf(chat, caminho, legenda="", titulo=""):
+    """Manda um PDF (material da Juliana) como documento."""
+    import base64
+    with open(caminho, "rb") as f:
+        dados_p = f.read()
+    if len(dados_p) > 60 * 1024 * 1024:
+        raise ValueError("PDF maior que 60 MB")
+    nome_p = (re.sub(r"[^\w\- ]", "", titulo or "")[:60].strip() or "material") + ".pdf"
+    r = waha("/api/sendFile", {"session": SESSAO, "chatId": chat, "caption": legenda[:1000],
+                               "file": {"mimetype": "application/pdf", "filename": nome_p,
+                                        "data": base64.b64encode(dados_p).decode()}}, tempo=180)
+    _marcar_id_robo(r)
+    return r
+
+
 def mandar_imagens_ao_dono(caminhos, legenda="", de=None):
     """Até 4 imagens para você no WhatsApp (a primeira com a legenda). Devolve (ok, detalhe)."""
     d = C.dono()
@@ -2782,6 +2797,12 @@ def _responder(chat, nome, minha):
                                    "responda com esta lista, do jeito que está):\n" + jd["texto"] + "\n")
                 except Exception:  # noqa: BLE001
                     pass
+        try:  # 🎬 materiais do dono (tutoriais, qual app, como configurar): a Juliana vê só a lista
+            import materiais
+            ja_m = [m for m, t in e.get("materiais_env", {}).get(chat, {}).items() if t > time.time() - 7 * 86400]
+            regras += materiais.bloco_prompt(LINHA, ja_m)
+        except Exception as e_m:  # noqa: BLE001
+            print("atendimento: materiais:", e_m, flush=True)
         historico = _historico(chat)
         ficha = dict(e.get("fichas", {}).get(chat, {}).get("f", {}))
         if ficha:
@@ -2835,6 +2856,12 @@ def _responder(chat, nome, minha):
             else:
                 pref.pop(chat, None)
             resposta = resposta.replace("[[AUDIO]]", "").replace("[[TEXTO]]", "").strip()
+        mats = []
+        if "[[MATERIAL" in resposta:
+            import materiais
+            resposta, mats = materiais.extrair(resposta)
+            if not resposta:
+                resposta = random.choice(["Te mandei aqui embaixo 👇", "Olha esse material 👇", "Segue aqui 👇"])
         em_audio = erro is None and _responder_em_audio(e, chat, texto)
         resposta = sem_marca_ia(resposta)[:1500]
         diario(chat, "cliente", texto)
@@ -2849,11 +2876,45 @@ def _responder(chat, nome, minha):
     try:
         if em_audio:
             _, como = enviar_voz(chat, resposta)
+            _mandar_materiais(chat, mats)
             return {"responder": True, "texto": resposta, "enviado": True, "como": como}
         enviar(chat, resposta)
+        _mandar_materiais(chat, mats)
         return {"responder": True, "texto": resposta, "enviado": True}
     except Exception as erro_envio:  # noqa: BLE001
         return {"responder": True, "texto": resposta, "enviado": False, "erro": f"WAHA: {type(erro_envio).__name__}"}
+
+
+def _mandar_materiais(chat, ids):
+    """🎬 Depois do texto: os materiais que a Juliana escolheu. Ela lembra que mandou (não repete à toa)."""
+    if not ids:
+        return
+    import materiais
+    try:
+        import types
+        feitos = materiais.enviar(types.SimpleNamespace(enviar_pdf=enviar_pdf, enviar_imagem=enviar_imagem), chat, ids, LINHA)
+    except Exception as x:  # noqa: BLE001
+        print("atendimento: materiais:", x, flush=True)
+        return
+    with _lock:
+        e = _ler_estado()
+        reg = e.setdefault("materiais_env", {})
+        for mid, ok, det in feitos:
+            if ok:
+                reg.setdefault(chat, {})[mid] = time.time()
+                _guardar(chat, "bot", f"[enviei o material {mid}: {det}]")
+            _evento(e, chat, f"🎬 material {mid} {'enviado' if ok else 'NÃO enviado'}", det)
+        corte = time.time() - 30 * 86400
+        e["materiais_env"] = {c: {m: t for m, t in v.items() if t > corte} for c, v in reg.items()
+                              if any(t > corte for t in v.values())}
+        _salvar_estado(e)
+    for mid, ok, det in feitos:
+        if not ok:
+            try:
+                import resumo_atend
+                resumo_atend.registrar(f"🎬 material {mid} não foi para {chat.split('@')[0]}: {det}", "precisa", f"mat-{mid}")
+            except Exception:  # noqa: BLE001
+                pass
 
 
 # ------------------------------------------------------------------ painel e comandos

@@ -1381,6 +1381,18 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(corpo)
             return None
+        if url.path == "/api/materiais":  # 🎬 lista dos materiais da Juliana
+            import materiais
+            return self._json({"itens": materiais.lista(urllib.parse.parse_qs(url.query).get("linha", ["1"])[0])})
+        if url.path == "/api/materiais/arquivo":  # prévia no painel
+            import materiais
+            q = urllib.parse.parse_qs(url.query)
+            ln = q.get("linha", ["1"])[0]
+            item = next((i for i in materiais.lista(ln) if i["id"] == q.get("id", [""])[0]), None)
+            c = materiais.caminho(ln, item) if item else ""
+            if not c:
+                return self._json({"erro": "não encontrado"}, 404)
+            return self._arquivo(c)
         if url.path == "/api/recados":  # 📣 recado em andamento + 📋 pendências
             import recados
             q = urllib.parse.parse_qs(url.query)
@@ -1738,6 +1750,17 @@ class Handler(BaseHTTPRequestHandler):
             except yt.Erro as e:
                 return self._json({"ok": False, "erro": str(e)}, 400)
             return self._json({"ok": True, "arquivo": rel})
+        if url.path == "/api/materiais/upload":  # 🎬 material da Juliana (gravado em partes, até 500 MB)
+            import materiais
+            q = urllib.parse.parse_qs(url.query)
+            pega = lambda k: q.get(k, [""])[0]  # noqa: E731
+            try:
+                item = materiais.adicionar(pega("linha") or 1, pega("nome") or "arquivo", self.rfile.read,
+                                           int(self.headers.get("Content-Length") or 0), pega("titulo"), pega("quando"),
+                                           pega("legenda"))
+            except materiais.Erro as e:
+                return self._json({"ok": False, "erro": str(e)}, 400)
+            return self._json({"ok": True, "item": item})
         if url.path == "/api/anexo":  # imagem/vídeo/arquivo para o chat (gravado em partes, até 500 MB)
             import anexos
             nome = urllib.parse.parse_qs(url.query).get("nome", ["anexo"])[0]
@@ -2029,6 +2052,30 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(dict(recados.mudar(ln, ac), ok=True))
                 return self._json({"ok": False, "erro": "ação desconhecida"}, 400)
             except ValueError as e:
+                return self._json({"ok": False, "erro": str(e)}, 400)
+        if url.path == "/api/materiais":  # 🎬 editar · pausar · ativar · apagar · mandar para mim (teste)
+            import materiais
+            ac, ln, mid = str(dados.get("acao") or ""), dados.get("linha") or 1, str(dados.get("id") or "")
+            try:
+                if ac == "editar":
+                    return self._json({"ok": True, "item": materiais.editar(ln, mid, dados.get("titulo"), dados.get("quando"),
+                                                                             dados.get("legenda"))})
+                if ac in ("pausar", "ativar"):
+                    return self._json({"ok": True, "item": materiais.editar(ln, mid, ativo=ac == "ativar")})
+                if ac == "apagar":
+                    materiais.apagar(ln, mid)
+                    return self._json({"ok": True})
+                if ac == "testar":  # manda para o seu WhatsApp, do jeito que o cliente recebe
+                    at_m = linhas.modulos(ln)[0]
+                    dono = at_m._chat_dono()
+                    if not dono:
+                        return self._json({"ok": False, "erro": "cadastre o seu número em Atendimento → Dono"}, 400)
+                    r = materiais.enviar(at_m, dono, [mid], ln)
+                    ok = r and r[0][1]
+                    return self._json({"ok": bool(ok), "texto": "📲 mandei para o seu WhatsApp" if ok else "",
+                                       "erro": "" if ok else (r[0][2] if r else "?")})
+                return self._json({"ok": False, "erro": "ação desconhecida"}, 400)
+            except materiais.Erro as e:
                 return self._json({"ok": False, "erro": str(e)}, 400)
         if url.path == "/api/resumo/visto":
             import resumo_atend
