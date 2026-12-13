@@ -12,7 +12,9 @@ import json
 import os
 import random
 import re
+import sys
 import threading
+import uuid
 import time
 import unicodedata
 import urllib.error
@@ -23,6 +25,7 @@ import atend_config as C
 import jarvis_core as core
 
 LINHA, NOME, CMD_LINHA = 1, "", ""  # número do WhatsApp (o 2 é uma cópia deste módulo: veja linhas.py)
+PAPEL = "atendimento"  # a linha 3 (cópia) é "auditor": veja auditor.py
 DIR = os.path.join(core.CONFIG_DIR, "atendimento")
 ESTADO = os.path.join(DIR, "estado.json")
 FAQ = os.environ.get("ATENDIMENTO_FAQ", os.path.join(core.WORKSPACE, ".jarvis-atendimento", "atendimento.md"))
@@ -37,7 +40,7 @@ def _seg_humano():
     except Exception:  # noqa: BLE001
         return 1800.0
 LIMITE_MSGS = 15          # por conversa, a cada 10 minutos
-GUARDA_SEG = 24 * 3600    # histórico máximo
+GUARDA_SEG = 72 * 3600    # histórico máximo (3 dias: o cliente volta e a Juliana ainda lembra)
 _lock = threading.RLock()  # reentrante: pagamentos chama o atendimento de volta
 UA = os.environ.get("JARVIS_USER_AGENT", "Jarvis-Atendimento/1.12 (+https://github.com/juanilso/jarvis)")
 
@@ -143,6 +146,13 @@ AÇÕES AUTOMÁTICAS (o sistema executa; você só escreve a marca, numa linha s
 - ATIVAR / RENOVAR depois de pagar: quem ativa é o SISTEMA, sozinho, quando acha o pagamento ou recebe um comprovante
   válido — com o MESMO login que o cliente te passou. Então: com o login confirmado no painel, NUNCA diga que o
   atendente/dono vai ativar ou verificar; peça o comprovante (foto ou PDF) se o pagamento ainda não apareceu.
+- ACESSO ATIVO NÃO É PAGAMENTO: cliente diz que parou, expirou, foi cortado, bloqueou ou não abre? Primeiro veja o
+  vencimento (LOGIN CONFIRMADO / [[CONSULTAR]]). Se o acesso está ATIVO (vence no futuro), o problema é técnico:
+  NÃO peça comprovante nem fale de pagamento. Oriente: fechar e abrir o aplicativo, atualizar/recarregar a lista
+  (reload), reiniciar o roteador e o aparelho — e mande o material de passo a passo, se houver. Só fale de pagamento
+  se o acesso estiver VENCIDO.
+- Comprovante ANTIGO (data de outro mês/ano) não renova de novo: diga a data que aparece nele, com gentileza, e siga o
+  FATO DO SISTEMA sobre ele.
   Print da tela do aplicativo com o usuário (LOGIN_NA_TELA na leitura da imagem) = o login do cliente: use-o.
 - Se mesmo assim algo de ativação/renovação travar (o cliente mandou tudo e não resolveu), escreva numa linha sozinha
   [[DIFICULDADE: o que o cliente pediu · o que ele mandou · o que faltou]] — vai para o dono ver no painel (o cliente
@@ -203,6 +213,44 @@ def _caixa_arq(chat):
     return os.path.join(CAIXA, hashlib.sha256(chat.encode()).hexdigest()[:24] + ".jsonl")
 
 
+_MIDIA_PEND = {}  # chat -> ([arquivos], ts): imagem/PDF que o cliente acabou de mandar (entra no próximo registro dele)
+MIDIA_EXT = {".jpg", ".jpeg", ".png", ".webp", ".pdf"}
+
+
+def guardar_midia_caixa(chat, conteudo, ext):
+    """📎 Guarda a imagem/PDF do cliente para você ver no 💬 Conversas (60 dias, como a conversa)."""
+    ext = (ext or "").lower()
+    if not chat or not conteudo or ext not in MIDIA_EXT or len(conteudo) > 30 * 1024 * 1024:
+        return ""
+    try:
+        pasta = os.path.join(CAIXA, "midia")
+        os.makedirs(pasta, exist_ok=True)
+        nome_m = time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:8] + ext
+        with open(os.path.join(pasta, nome_m), "wb") as f:
+            f.write(conteudo)
+        lst, _ = _MIDIA_PEND.get(chat, ([], 0))
+        _MIDIA_PEND[chat] = (lst + [nome_m], time.time())
+        if random.random() < 0.02:  # de vez em quando: apaga o que passou de 60 dias
+            corte = time.time() - 60 * 86400
+            for a in os.listdir(pasta):
+                try:
+                    if os.path.getmtime(os.path.join(pasta, a)) < corte:
+                        os.unlink(os.path.join(pasta, a))
+                except OSError:
+                    pass
+        return nome_m
+    except Exception as x:  # noqa: BLE001
+        print("caixa: mídia:", x, flush=True)
+        return ""
+
+
+def caixa_midia(nome_m):
+    """Caminho seguro de um arquivo de mídia da caixa (ou "")."""
+    pasta = os.path.realpath(os.path.join(CAIXA, "midia"))
+    c = os.path.realpath(os.path.join(pasta, os.path.basename(str(nome_m or ""))))
+    return c if c.startswith(pasta + os.sep) and os.path.isfile(c) else ""
+
+
 def caixa_registrar(chat, papel, texto):
     """Toda mensagem de/para cliente (cliente, robô, você, sistema) fica no 💬 Conversas do painel (60 dias)."""
     if not chat or chat.endswith("@g.us") or chat.endswith("@broadcast"):
@@ -210,8 +258,13 @@ def caixa_registrar(chat, papel, texto):
     try:
         with _trava_caixa:
             os.makedirs(CAIXA, exist_ok=True)
+            reg = {"t": time.time(), "p": papel, "x": str(texto)[:4000]}
+            if papel == "cliente" and chat in _MIDIA_PEND:
+                lst, ts_m = _MIDIA_PEND.pop(chat)
+                if time.time() - ts_m < 600:
+                    reg["m"] = lst
             with open(_caixa_arq(chat), "a", encoding="utf-8") as f:
-                f.write(json.dumps({"t": time.time(), "p": papel, "x": str(texto)[:4000]}, ensure_ascii=False) + "\n")
+                f.write(json.dumps(reg, ensure_ascii=False) + "\n")
             arq_i = os.path.join(CAIXA, "indice.json")
             try:
                 idx = json.load(open(arq_i, encoding="utf-8"))
@@ -531,12 +584,12 @@ def caixa_assumir(chat, assumir_=True):
         _salvar_estado(e)
 
 
-def _guardar(chat, papel, texto):
-    caixa_registrar(chat, papel, texto)
+def _guardar(chat, papel, texto, caixa_papel=None):
+    caixa_registrar(chat, caixa_papel or papel, texto)
     msgs = _historico(chat) + [{"p": papel, "x": texto[:1500], "t": time.time()}]
     os.makedirs(os.path.dirname(_arq_conversa(chat)), exist_ok=True)
     with open(_arq_conversa(chat), "w", encoding="utf-8") as f:
-        json.dump(msgs[-14:], f, ensure_ascii=False)
+        json.dump(msgs[-40:], f, ensure_ascii=False)
 
 
 def diario(chat, tipo, texto, **extra):
@@ -775,7 +828,7 @@ def _perguntar_modelo(historico, faq, extra="", procedimentos=None):
     faq_limpo = re.sub(r"<!--.*?-->", "", faq, flags=re.S).strip()
     proc = re.sub(r"<!--.*?-->", "", ler_procedimentos() if procedimentos is None else procedimentos, flags=re.S).strip()
     msgs = []
-    for m in historico[-20:]:
+    for m in historico[-24:]:
         papel = "assistant" if m["p"] in ("bot", "dono") else "user"  # suas mensagens contam como da empresa
         if msgs and msgs[-1]["role"] == papel:
             msgs[-1]["content"] += "\n" + m["x"]
@@ -1187,6 +1240,12 @@ def _dificuldade(e, chat, nome, resposta, texto=""):
     relato = (m.group(1).strip() if m else "") or "travou numa ativação/renovação"
     numero = _numero(e, chat)
     login = e.get("logins", {}).get(chat, "")
+    if PAPEL != "auditor":
+        try:  # 🕵️ o auditor fica sabendo do que a Juliana não resolveu
+            import auditor
+            auditor.sinal(LINHA, chat, relato, "nao_resolvido", login=login, nome=nome, e=e)
+        except Exception as x:  # noqa: BLE001
+            print("atendimento: auditor:", x, flush=True)
     try:
         import resumo_atend
         resumo_atend.registrar(f"🧩 dificuldade · {nome or numero} ({numero}){' · login ' + login if login else ''}: {relato}"
@@ -1899,6 +1958,13 @@ def _chamar_dono(e, chat, nome, motivo):
     agora = time.time()
     e.setdefault("esperando", {})[chat] = agora
     e.setdefault("motivos", {})[chat] = {"t": agora, "x": str(motivo).split("\n")[0][:200]}
+    if PAPEL != "auditor":
+        try:  # 🕵️ o auditor fica sabendo
+            import auditor
+            auditor.sinal(LINHA, chat, str(motivo).split("\n")[0][:200], "humano" if "pediu" in str(motivo) else "nao_resolvido",
+                          nome=nome, e=e)
+        except Exception as x:  # noqa: BLE001
+            print("atendimento: auditor:", x, flush=True)
     if agora - e.setdefault("avisados", {}).get(chat, 0) < 7200:
         return False
     e["avisados"][chat] = agora
@@ -2488,6 +2554,9 @@ def ler_midia(dados, chat, guardar=None, para_coach=False):
     if para_coach and (tipo.startswith("image/") or tipo.startswith("video/")):  # 🏋️ postura, aparelho, execução
         import coach
         return coach.guardar_midia(conteudo, ext, tipo)
+    eh_pdf = tipo == "application/pdf" or nome_arq.lower().endswith(".pdf")
+    if not guardar and ((tipo.startswith("image/") and not (tipo == "image/webp" and not nome_arq)) or eh_pdf):
+        guardar_midia_caixa(chat, conteudo, ".pdf" if eh_pdf else ext)  # 📎 você vê no 💬 Conversas
     with tempfile.NamedTemporaryFile(suffix=ext) as f:  # apagado logo depois: a mídia do cliente não fica guardada
         f.write(conteudo)
         f.flush()
@@ -2614,6 +2683,12 @@ def atender(dados):
         return {"responder": False, "motivo": "ignorado (grupo, status ou canal)"}
     if time.time() - ts > 300:  # histórico reenviado na reconexão: não é conversa de agora (vale para você também)
         return {"responder": False, "motivo": "mensagem antiga (reconexão)"}
+    if PAPEL == "auditor" and e_dono(chat, telefone):  # 🕵️ você no número da auditoria: ordens e perguntas
+        if de_mim or not texto:
+            return {"responder": False, "motivo": "eco do auditor"}
+        import auditor
+        caixa_registrar(chat, "dono", texto)
+        return auditor.do_dono(sys.modules[__name__], chat, texto, dados)
     if C.carregar().get("modo") == "pessoal":  # número do assistente pessoal: só você conversa (com o Reginaldo)
         if e_dono(chat, telefone):
             return _dono_para_juliana(chat, texto, de_mim, dados, agente="reginaldo")
@@ -2739,6 +2814,13 @@ def _responder(chat, nome, minha):
         if texto.count("\n"):
             aviso = (aviso + " " if aviso else "") + ("O cliente mandou várias mensagens seguidas: responda TUDO numa "
                                                       "mensagem só, indo direto ao que ele pediu.")
+        try:  # 🚨 aviso do momento (instabilidade, manutenção…): vale mais que o resto enquanto durar
+            import aviso_momento
+            am = aviso_momento.bloco()
+            if am:
+                aviso = (aviso + " " if aviso else "") + am
+        except Exception as e_am:  # noqa: BLE001
+            print("atendimento: aviso do momento:", e_am, flush=True)
         resposta, regras = None, ""
         pend = pagamentos.concluir_pendente(chat, texto) if texto and not so_midia and painel_api.configurado() else None
         if not pend and texto and painel_api.configurado():  # 📴 modo passivo: “paguei”/comprovante → confere e responde
@@ -2797,6 +2879,15 @@ def _responder(chat, nome, minha):
                                    "responda com esta lista, do jeito que está):\n" + jd["texto"] + "\n")
                 except Exception:  # noqa: BLE001
                     pass
+        aud = None
+        try:  # 🕵️ auditor: estorno/golpe abre caso (e ele pode entrar); com ele na conversa, quem responde é ele
+            import auditor
+            aud, r_aud, x_aud = auditor.antes_de_responder(sys.modules[__name__], e, chat, nome, texto)
+            regras += r_aud
+            if x_aud:
+                aviso = (aviso + " " if aviso else "") + x_aud
+        except Exception as e_a:  # noqa: BLE001
+            print("atendimento: auditor:", e_a, flush=True)
         try:  # 🎬 materiais do dono (tutoriais, qual app, como configurar): a Juliana vê só a lista
             import materiais
             ja_m = [m for m, t in e.get("materiais_env", {}).get(chat, {}).items() if t > time.time() - 7 * 86400]
@@ -2845,6 +2936,12 @@ def _responder(chat, nome, minha):
             resposta = _pacote_adulto(e, chat, nome, resposta)
         if "[[DIFICULDADE" in resposta:
             resposta = _dificuldade(e, chat, nome, resposta, texto)
+        if aud and erro is None:
+            try:
+                import auditor
+                resposta = auditor.depois_de_responder(sys.modules[__name__], e, chat, aud, resposta)
+            except Exception as e_a:  # noqa: BLE001
+                print("atendimento: auditor (depois):", e_a, flush=True)
         if "[[HUMANO]]" in resposta:
             resposta = resposta.replace("[[HUMANO]]", "").strip() or "Já avisei o atendente, ele te responde em breve. 🙌"
             _chamar_dono(e, chat, nome, "o pedido precisa de uma pessoa")
@@ -2862,14 +2959,14 @@ def _responder(chat, nome, minha):
             resposta, mats = materiais.extrair(resposta)
             if not resposta:
                 resposta = random.choice(["Te mandei aqui embaixo 👇", "Olha esse material 👇", "Segue aqui 👇"])
-        em_audio = erro is None and _responder_em_audio(e, chat, texto)
+        em_audio = erro is None and not aud and _responder_em_audio(e, chat, texto)
         resposta = sem_marca_ia(resposta)[:1500]
         diario(chat, "cliente", texto)
         diario(chat, "robo", resposta, ficha=ficha or {}, humano=chat in e.get("esperando", {}),
                erro=bool(erro))
         _evento(e, chat, "💬 respondeu (você foi avisado)" if chat in e.get("esperando", {}) else "💬 respondeu",
                 texto.replace("\n", " / ")[:200])
-        _guardar(chat, "bot", resposta)
+        _guardar(chat, "bot", resposta, caixa_papel="auditor" if aud and PAPEL != "auditor" else None)
         _contar(e, "respostas")
         _salvar_estado(e)
     _lembrar_frase(resposta)

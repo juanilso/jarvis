@@ -33,6 +33,10 @@ class Erro(ValueError):
 
 
 def _dir(linha=1):
+    try:  # o número da auditoria usa os materiais do número 1
+        linha = 1 if int(linha) == getattr(linhas, "AUDITOR", 3) else linha
+    except (TypeError, ValueError):
+        linha = 1
     return os.path.join(linhas.modulos(linha)[0].DIR, "materiais")
 
 

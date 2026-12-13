@@ -217,6 +217,26 @@ services:
     mem_limit: 1g
     restart: unless-stopped
 
+  # 🕵️ Número da AUDITORIA (opcional): terceiro WAHA, com QR code próprio. ./auditor-configurar.sh
+  # O auditor fala com você por este número e atende os clientes que chamarem nele. Webhook direto ao painel.
+  whatsapp3:
+    image: ${WAHA_IMAGEM:-devlikeapro/waha:gows-2026.10.1}
+    container_name: jarvis-whatsapp3
+    profiles: ["whatsapp3"]
+    env_file:
+      - path: .env.whatsapp
+        required: false
+    environment:
+      WHATSAPP_DEFAULT_ENGINE: ${WAHA_MOTOR:-GOWS}
+      WHATSAPP_RESTART_ALL_SESSIONS: "True"
+      WAHA_RESTART_ALL_SESSIONS: "True"
+      WAHA_PRINT_QR: "False"
+      TZ: America/Sao_Paulo
+    volumes:
+      - whatsapp3-sessoes:/app/.sessions
+    mem_limit: 1g
+    restart: unless-stopped
+
   # Leitor de pagamentos (opcional): lê na SUA conta do Telegram só a conversa com o bot de pagamentos
   # (@DastDePixPartnerBot) e repassa ao Jarvis. ./pagamentos-configurar.sh
   leitor:
@@ -334,6 +354,7 @@ volumes:
   n8n-data:
   whatsapp-sessoes:
   whatsapp2-sessoes:
+  whatsapp3-sessoes:
   code-server-data:
   dev-home:
   mariadb-data:

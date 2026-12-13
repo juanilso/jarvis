@@ -691,6 +691,10 @@ def tratar(msg):
         return
     if texto.split()[0].split("@")[0].lower() == "/resumo":  # 📋 resumo do atendimento agora
         texto = "/pagamentos resumo"
+    if texto.split()[0].split("@")[0].lower() == "/aviso":  # 🚨 aviso do momento para a Juliana e o auditor
+        import aviso_momento
+        enviar(chat_id, aviso_momento.comando(texto.split(maxsplit=1)[1] if len(texto.split()) > 1 else ""))
+        return
     if texto.split()[0].split("@")[0].lower() in ("/pendencias", "/pendências"):  # 📋 cada problema ainda não resolvido
         texto = "/pagamentos pendencias"
     if texto.split()[0].split("@")[0].lower() == "/pagamentos":  # 💰 últimos pagamentos e o que o Jarvis fez

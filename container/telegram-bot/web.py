@@ -46,8 +46,9 @@ instagram.iniciar()
 import reginaldo as _reginaldo  # noqa: E402
 _reginaldo.iniciar_vigia()  # missões do Reginaldo: acompanha as produções e chama ele quando algo muda  # servidor público mínimo (só mídia com link que vence) + renovação do token do Instagram
 import linhas  # noqa: E402
-if linhas.ativa(2):  # segundo WhatsApp: vigia próprio (grava o webhook direto no WAHA2 e confere a conexão)
-    linhas.modulos(2)[1].iniciar()
+for _n_l in (2, 3):  # 2º WhatsApp e 🕵️ auditoria: vigia próprio (grava o webhook direto no WAHA e confere a conexão)
+    if linhas.ativa(_n_l):
+        linhas.modulos(_n_l)[1].iniciar()
 import jogos_alertas  # noqa: E402
 jogos_alertas.iniciar()  # alerta X minutos antes de cada jogo (seu Telegram e/ou grupo)
 
@@ -828,9 +829,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urllib.parse.urlparse(self.path)
         atendimento, vigia_whatsapp, atend_config = linhas.modulos(self._linha(url))  # número do WhatsApp (?linha=2)
-        if self._linha(url) == "2" and not linhas.ativa(2) and url.path.startswith(("/api/whatsapp", "/api/atendimento")):
-            return self._json({"erro": "O número 2 não está ligado neste serviço (falta WHATSAPP2=1). Na VPS: "
-                                       "./whatsapp2-configurar.sh e reinicie o painel."}, 409)
+        if self._linha(url) in ("2", "3") and not linhas.ativa(self._linha(url)) and url.path.startswith(("/api/whatsapp", "/api/atendimento")):
+            return self._json({"erro": f"O número {self._linha(url)} não está ligado neste serviço. Na VPS: "
+                                       + ("./whatsapp2-configurar.sh" if self._linha(url) == "2" else "./auditor-configurar.sh")
+                                       + " e reinicie o painel."}, 409)
         if url.path == "/":
             return self._html(HTML if self._logado() else LOGIN)
         if url.path == "/manifest.webmanifest":  # app no celular (PWA): instalar na tela inicial
@@ -1342,6 +1344,11 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/whatsapp/caixa":  # 💬 lista de conversas ou uma conversa (linha=1|2, chat=…)
             q = urllib.parse.parse_qs(url.query)
             at_l = linhas.modulos(q.get("linha", ["1"])[0])[0]
+            if q.get("midia"):  # 📎 imagem/PDF que o cliente mandou
+                c_m = at_l.caixa_midia(q["midia"][0])
+                if not c_m:
+                    return self._json({"erro": "não encontrado"}, 404)
+                return self._arquivo(c_m)
             if q.get("chat"):
                 return self._json(at_l.caixa_conversa(q["chat"][0]))
             if q.get("casos"):
@@ -1381,6 +1388,13 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(corpo)
             return None
+        if url.path == "/api/auditoria":  # 🕵️ casos, configuração e aviso do momento
+            import auditor
+            import aviso_momento
+            q = urllib.parse.parse_qs(url.query)
+            return self._json({"cfg": auditor.cfg(), "ligado": auditor.ligado(), "numero": auditor.numero_publico(),
+                               "casos": auditor.casos(abertos=not q.get("todos")), "tipos": auditor.TIPOS,
+                               "aviso": aviso_momento.ler()})
         if url.path == "/api/materiais":  # 🎬 lista dos materiais da Juliana
             import materiais
             return self._json({"itens": materiais.lista(urllib.parse.parse_qs(url.query).get("linha", ["1"])[0])})
@@ -1469,9 +1483,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         url = urllib.parse.urlparse(self.path)
         atendimento, vigia_whatsapp, atend_config = linhas.modulos(self._linha(url))  # número do WhatsApp (?linha=2)
-        if self._linha(url) == "2" and not linhas.ativa(2) and url.path.startswith(("/api/whatsapp", "/api/atendimento")):
-            return self._json({"erro": "O número 2 não está ligado neste serviço (falta WHATSAPP2=1). Na VPS: "
-                                       "./whatsapp2-configurar.sh e reinicie o painel."}, 409)
+        if self._linha(url) in ("2", "3") and not linhas.ativa(self._linha(url)) and url.path.startswith(("/api/whatsapp", "/api/atendimento")):
+            return self._json({"erro": f"O número {self._linha(url)} não está ligado neste serviço. Na VPS: "
+                                       + ("./whatsapp2-configurar.sh" if self._linha(url) == "2" else "./auditor-configurar.sh")
+                                       + " e reinicie o painel."}, 409)
         if url.path == "/login":
             senha = urllib.parse.parse_qs(self._corpo().decode()).get("senha", [""])[0]
             if SENHA and hmac.compare_digest(senha, SENHA):
@@ -2053,6 +2068,33 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": False, "erro": "ação desconhecida"}, 400)
             except ValueError as e:
                 return self._json({"ok": False, "erro": str(e)}, 400)
+        if url.path == "/api/auditoria":  # 🕵️ salvar_cfg · assumir · devolver · resolver · instruir · aviso
+            import auditor
+            import aviso_momento
+            ac, cid = str(dados.get("acao") or ""), str(dados.get("id") or "").upper()
+            try:
+                if ac == "salvar_cfg":
+                    return self._json({"ok": True, "cfg": auditor.salvar_cfg(dados.get("cfg") or {})})
+                if ac == "aviso":
+                    a = aviso_momento.definir(dados.get("texto") or "", dados.get("horas") or 6)
+                    return self._json({"ok": True, "aviso": a})
+                if ac == "assumir":
+                    auditor.assumir(cid, por="painel")
+                elif ac == "devolver":
+                    auditor.devolver(cid)
+                elif ac == "resolver":
+                    auditor.devolver(cid, "resolvido", "você marcou no painel")
+                elif ac == "instruir":
+                    mats = [m for m in re.findall(r"\bm\d{1,4}\b", str(dados.get("materiais") or ""))]
+                    enviado = auditor.instruir(cid, dados.get("texto") or "", (), mats)
+                    return self._json({"ok": True, "enviado": enviado, "caso": auditor.caso(cid)})
+                else:
+                    return self._json({"ok": False, "erro": "ação desconhecida"}, 400)
+                return self._json({"ok": True, "caso": auditor.caso(cid)})
+            except ValueError as e:
+                return self._json({"ok": False, "erro": str(e)}, 400)
+            except Exception as e:  # noqa: BLE001
+                return self._json({"ok": False, "erro": f"{type(e).__name__}: {str(e)[:160]}"}, 500)
         if url.path == "/api/materiais":  # 🎬 editar · pausar · ativar · apagar · mandar para mim (teste)
             import materiais
             ac, ln, mid = str(dados.get("acao") or ""), dados.get("linha") or 1, str(dados.get("id") or "")
@@ -2506,6 +2548,8 @@ def main():
     try:
         import recados
         recados.iniciar()  # 📣 retoma um recado que estava saindo antes de reiniciar
+        import auditor
+        auditor.iniciar()  # 🕵️ avisos em lote, resumo nos horários, devolve casos parados
     except Exception as e_r:  # noqa: BLE001
         print("recados:", e_r, flush=True)
 

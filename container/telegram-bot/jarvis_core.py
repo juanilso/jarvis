@@ -767,6 +767,7 @@ COMANDOS = [
     ("/guia", "Como usar o Jarvis, com exemplos"),
     ("/resumo", "Resumo do atendimento e dos pagamentos agora"),
     ("/pendencias", "Lista de cada problema de cliente ainda não resolvido"),
+    ("/aviso", "Aviso do momento para a Juliana (ex.: instabilidade): /aviso texto [6h] · /aviso off"),
     ("/ideia", "Guarda uma ideia na base de conhecimento"),
     ("/lembrar", "Procura na base de conhecimento"),
     ("/juliana", "Conversa com a Juliana (agente de atendimento do WhatsApp), por áudio ou texto; /juliana sair volta ao Jarvis"),

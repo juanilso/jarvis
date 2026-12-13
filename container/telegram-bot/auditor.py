@@ -1,0 +1,791 @@
+"""🕵️ Auditor do atendimento (padrão: “Reginaldo, da auditoria de atendimento”).
+
+O que ele faz:
+- VIGIA as conversas da Juliana (números 1 e 2). Sinais: pedido de ESTORNO/reembolso/cancelamento, “golpe”, Procon,
+  reclamação, possível CORTE ANTES DO TEMPO (comprovante x vencimento), e o que ela não conseguiu resolver
+  (dificuldade, cliente pediu atendente). Cada cliente vira um CASO (A1, A2…).
+- AVISA VOCÊ pelo número da auditoria (linha 3): estorno/golpe na hora; o resto junto, a cada poucos minutos.
+  Resumo das pendências nos horários escolhidos.
+- ENTRA NA CONVERSA da Juliana quando você manda (ou sozinho, nos tipos marcados): “Oi, aqui é o Reginaldo, da
+  auditoria de atendimento…”, resolve o problema real (app que não instala no aparelho, comprou um app achando que era
+  outro, instabilidade…), pede o OK do cliente e devolve a conversa para a Juliana ([[ENCERRAR]]).
+- ATENDE quem chamar direto no número da auditoria, com o histórico do cliente com a Juliana.
+- RECEBE SUAS ORDENS no número da auditoria: “A3: diga que…”, “A3 assume”, “A3 devolve”, “A3 resolvido”,
+  “A3 material m2”, uma foto/PDF com a legenda “A3” (ele repassa ao cliente) ou respondendo (arrastando) o aviso do caso.
+  “pendências” / “casos” / “aviso: …”.
+
+Regra de conduta fixa: ele tenta RESOLVER para o cliente não precisar de estorno, mas nunca nega, nunca promete e
+nunca dificulta um estorno, não pressiona, não chama o cliente de golpista e não inventa. Se o cliente insistir no
+estorno depois de tentar a solução (ou falar em Procon/justiça), ele passa para você decidir ([[DONO: …]]).
+"""
+import json
+import os
+import re
+import threading
+import time
+
+import jarvis_core as core
+import linhas
+
+DIR = os.path.join(core.CONFIG_DIR, "auditoria")
+ARQ_CFG = os.path.join(DIR, "config.json")
+ARQ = os.path.join(DIR, "estado.json")
+_trava = threading.RLock()
+_vivo = {"ok": False}
+
+PADRAO = {"nome": "Reginaldo", "numero_publico": "", "passar_numero": True, "avisar": True,
+          "entrar": {"estorno": True, "golpe": True, "corte_cedo": False, "nao_resolvido": False, "humano": False},
+          "resumo_horas": "12:00,19:00", "devolver_h": 24, "lote_min": 10}
+
+TIPOS = {"estorno": "💸 Pediu estorno/cancelamento", "golpe": "🚨 Falou em golpe/reclamação",
+         "corte_cedo": "⏱️ Possível corte antes do tempo", "nao_resolvido": "🧩 Juliana não resolveu",
+         "humano": "📞 Pediu atendente", "contato_direto": "📲 Chamou no número da auditoria", "dono": "🙋 Aberto por você"}
+GRAVIDADE = {"estorno": 5, "golpe": 5, "corte_cedo": 4, "contato_direto": 3, "nao_resolvido": 2, "humano": 1, "dono": 3}
+URGENTES = ("estorno", "golpe", "corte_cedo", "contato_direto")
+
+ESTORNO = re.compile(r"estorn|reembols|chargeback|\bdevolu[cç][aã]o\b|devolv\w*[^.?!\n]{0,20}(dinheiro|valor|pagamento|grana)|"
+                     r"(meu|o) dinheiro de volta|quero (o |meu )?dinheiro|\bquero cancelar\b|cancelamento|cancelar tudo|cancel\w*[^.?!\n]{0,15}(compra|pagamento|assinatura|pix)|"
+                     r"contest\w*[^.?!\n]{0,15}(compra|pagamento|cobran|pix)|\bmed\b.{0,20}pix", re.I)
+GOLPE = re.compile(r"golpe|golpista|fraude|engan(ad|ou|aram|ando)|roub(o|ad|aram)|procon|reclame\s?aqui|consumidor\.gov|"
+                   r"pol[ií]cia|boletim de ocorr|processar|advogad|den[uú]nci|justi[cç]a", re.I)
+
+
+# ------------------------------------------------------------------ configuração e estado
+def cfg():
+    try:
+        salvo = json.load(open(ARQ_CFG, encoding="utf-8"))
+    except (OSError, ValueError):
+        salvo = {}
+    c = json.loads(json.dumps(PADRAO))
+    for k, v in salvo.items():
+        if k == "entrar" and isinstance(v, dict):
+            c["entrar"].update({t: bool(x) for t, x in v.items() if t in c["entrar"]})
+        elif k in c:
+            c[k] = v
+    c["nome"] = re.sub(r"[^\wÀ-ÿ ]", "", str(c.get("nome") or "Reginaldo")).strip()[:30] or "Reginaldo"
+    return c
+
+
+def salvar_cfg(novo):
+    c = cfg()
+    for k in ("nome", "numero_publico", "passar_numero", "avisar", "resumo_horas", "devolver_h", "lote_min"):
+        if k in novo:
+            c[k] = novo[k]
+    if isinstance(novo.get("entrar"), dict):
+        c["entrar"].update({t: bool(x) for t, x in novo["entrar"].items() if t in c["entrar"]})
+    c["numero_publico"] = re.sub(r"\D", "", str(c.get("numero_publico") or ""))[:15]
+    c["resumo_horas"] = ",".join(f"{int(a):02d}:{b}" for a, b in re.findall(r"\b([01]?\d|2[0-3]):([0-5]\d)\b",
+                                                                              str(c.get("resumo_horas") or "")))
+    c["devolver_h"] = max(1, min(int(float(c.get("devolver_h") or 24)), 168))
+    c["lote_min"] = max(2, min(int(float(c.get("lote_min") or 10)), 240))
+    os.makedirs(DIR, exist_ok=True)
+    _gravar(ARQ_CFG, c)
+    return cfg()
+
+
+def _gravar(arq, d):
+    os.makedirs(os.path.dirname(arq), exist_ok=True)
+    tmp = arq + ".tmp"
+    json.dump(d, open(tmp, "w", encoding="utf-8"), ensure_ascii=False)
+    os.replace(tmp, arq)
+
+
+def _ler():
+    try:
+        return json.load(open(ARQ, encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"seq": 0, "casos": {}}
+
+
+def _salvar(d):
+    corte = time.time() - 30 * 86400
+    d["casos"] = {k: v for k, v in d.get("casos", {}).items()
+                  if v.get("status") not in ("resolvido", "devolvido") or v.get("atualizado", 0) > corte}
+    _gravar(ARQ, d)
+
+
+def ligado():
+    """O número da auditoria (linha 3) está ligado?"""
+    return linhas.ativa(linhas.AUDITOR)
+
+
+def assinatura():
+    return f"🕵️ *{cfg()['nome']} · Auditoria*"
+
+
+def numero_publico():
+    """O número da auditoria que a Juliana passa ao cliente (o configurado ou o do próprio WhatsApp 3)."""
+    n = cfg().get("numero_publico")
+    if n:
+        return n
+    if not ligado():
+        return ""
+    try:
+        return re.sub(r"\D", "", linhas.modulos(linhas.AUDITOR)[0]._meu_numero() or "")
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _fmt_num(n):
+    n = re.sub(r"\D", "", n or "")
+    if n.startswith("55") and len(n) in (12, 13):
+        return f"({n[2:4]}) {n[4:-4]}-{n[-4:]}"
+    return "+" + n if n else ""
+
+
+def detectar(texto):
+    t = str(texto or "")
+    if ESTORNO.search(t):
+        return "estorno"
+    if GOLPE.search(t):
+        return "golpe"
+    return None
+
+
+# ------------------------------------------------------------------ casos
+def _caso_do_chat(d, linha, chat):
+    for c in d["casos"].values():
+        if c["chat"] == chat and int(c["linha"]) == int(linha) and c["status"] in ("aberto", "com_auditor", "aguardando_dono"):
+            return c
+    return None
+
+
+def casos(abertos=True):
+    d = _ler()
+    ls = sorted(d["casos"].values(), key=lambda c: -c.get("atualizado", 0))
+    return [c for c in ls if not abertos or c["status"] in ("aberto", "com_auditor", "aguardando_dono")]
+
+
+def caso(cid):
+    return _ler()["casos"].get(str(cid or "").upper())
+
+
+def _ev(c, x):
+    c.setdefault("eventos", []).append({"t": time.time(), "x": str(x)[:600]})
+    c["eventos"] = c["eventos"][-80:]
+    c["atualizado"] = time.time()
+
+
+def _info_cliente(linha, chat):
+    at = linhas.modulos(linha)[0]
+    e = at._ler_estado()
+    return {"numero": at._numero(e, chat), "nome": e.get("nomes", {}).get(chat, ""),
+            "login": e.get("logins", {}).get(chat, "") or (e.get("fichas", {}).get(chat, {}).get("f", {}).get("login") or "")}
+
+
+def sinal(linha, chat, texto, tipo, login="", nome="", e=None):
+    """Algo que o auditor precisa olhar. Abre (ou atualiza) o caso do cliente, avisa você e, se marcado, entra.
+    Devolve o caso. `e` = estado da linha já aberto (quando chamado de dentro da trava do atendimento)."""
+    if not chat or tipo not in TIPOS:
+        return None
+    linha = int(linha)
+    c_cfg = cfg()
+    try:
+        if e is not None:
+            at = linhas.modulos(linha)[0]
+            info = {"numero": at._numero(e, chat), "nome": e.get("nomes", {}).get(chat, ""),
+                    "login": e.get("logins", {}).get(chat, "")}
+        else:
+            info = _info_cliente(linha, chat)
+    except Exception:  # noqa: BLE001
+        info = {"numero": chat.split("@")[0], "nome": "", "login": ""}
+    novo = subiu = False
+    with _trava:
+        d = _ler()
+        c = _caso_do_chat(d, linha, chat)
+        if not c:
+            d["seq"] = d.get("seq", 0) + 1
+            cid = f"A{d['seq']}"
+            c = {"id": cid, "linha": linha, "chat": chat, "numero": info["numero"], "nome": nome or info["nome"],
+                 "login": login or info["login"], "tipo": tipo, "motivo": str(texto or "")[:400], "status": "aberto",
+                 "criado": time.time(), "atualizado": time.time(), "eventos": [], "instrucoes": []}
+            d["casos"][cid] = c
+            _ev(c, f"{TIPOS[tipo]}: {str(texto or '')[:300]}")
+            novo = True
+        else:
+            if GRAVIDADE.get(tipo, 0) > GRAVIDADE.get(c["tipo"], 0):
+                c["tipo"], c["motivo"] = tipo, str(texto or "")[:400]
+                subiu = True
+            if login and not c.get("login"):
+                c["login"] = login
+            _ev(c, f"{TIPOS[tipo]}: {str(texto or '')[:300]}")
+        entrar = c_cfg["entrar"].get(tipo) and c["status"] == "aberto" and linha != linhas.AUDITOR
+        _salvar(d)
+        caso_ = dict(c)
+    if entrar:
+        assumir(caso_["id"], por="auto", e=e)
+        caso_ = caso(caso_["id"]) or caso_
+    if (novo or subiu) and c_cfg["avisar"] and tipo in URGENTES:
+        threading.Thread(target=_avisar_caso, args=(caso_["id"], entrar), daemon=True).start()
+    return caso_
+
+
+# ------------------------------------------------------------------ falar com você (pelo número da auditoria)
+def _ao_dono(texto):
+    """Manda para você pelo número da auditoria; sem ele ligado, vai para o 🗒 Resumo e o Telegram."""
+    if ligado():
+        try:
+            at3 = linhas.modulos(linhas.AUDITOR)[0]
+            dono = at3._chat_dono()
+            if dono:
+                at3.enviar(dono, texto, proteger=False)
+                return True
+        except Exception as x:  # noqa: BLE001
+            print("auditor: não mandei ao dono:", x, flush=True)
+    try:
+        import rotinas
+        rotinas.avisar_telegram(texto)
+    except Exception:  # noqa: BLE001
+        pass
+    return False
+
+
+def _ultimas(c, n=6):
+    try:
+        at = linhas.modulos(c["linha"])[0]
+        hist = at._historico(c["chat"])[-n:]
+    except Exception:  # noqa: BLE001
+        return ""
+    ic = {"cliente": "👤", "bot": "🤖", "dono": "🙋"}
+    return "\n".join(f"{ic.get(m['p'], '•')} {m['x'][:220]}" for m in hist)
+
+
+def _cartao(c, curto=False):
+    quem = c.get("nome") or "cliente"
+    linha_t = f"{TIPOS.get(c['tipo'], c['tipo'])} · *{c['id']}*\n👤 {quem} ({_fmt_num(c['numero'])})"
+    if c.get("login"):
+        linha_t += f" · login {c['login']}"
+    if c["linha"] != linhas.AUDITOR and len([n for n in linhas.lista() if n != linhas.AUDITOR]) > 1:
+        linha_t += f" · {linhas.nome(c['linha'])}"
+    st = {"aberto": "aguardando", "com_auditor": f"com o {cfg()['nome']}", "aguardando_dono": "esperando VOCÊ decidir",
+          "resolvido": "resolvido ✅", "devolvido": "devolvido à Juliana"}.get(c["status"], c["status"])
+    linha_t += f"\nSituação: {st}"
+    if curto:
+        return linha_t
+    if c.get("motivo"):
+        linha_t += f"\nO que houve: {c['motivo'][:300]}"
+    ult = _ultimas(c)
+    if ult:
+        linha_t += f"\n\nÚltimas mensagens:\n{ult}"
+    n_m = _n_midias(c)
+    if n_m:
+        linha_t += f"\n📎 {n_m} imagem(ns)/PDF do cliente: veja no painel (💬 Conversas)"
+    return linha_t
+
+
+def _n_midias(c):
+    try:
+        return sum(len(m.get("m") or []) for m in linhas.modulos(c["linha"])[0].caixa_conversa(c["chat"], 80).get("mensagens", []))
+    except Exception:  # noqa: BLE001
+        return 0
+
+
+AJUDA = ("Responda com o número do caso:\n• *{id}: o que dizer ao cliente* (eu escrevo e mando)\n• *{id} assume* · "
+         "*{id} devolve* · *{id} resolvido*\n• *{id} material m2* · foto/PDF com a legenda *{id}* (eu repasso)\n"
+         "Ou arraste esta mensagem para responder.")
+
+
+def _avisar_caso(cid, entrou):
+    c = caso(cid)
+    if not c:
+        return
+    nome = cfg()["nome"]
+    cab = "🕵️ *Auditoria*" + (f" — já entrei na conversa como {nome}." if entrou else "")
+    _ao_dono(f"{cab}\n{_cartao(c)}\n\n{AJUDA.format(id=c['id'])}")
+    with _trava:
+        d = _ler()
+        if cid in d["casos"]:
+            d["casos"][cid]["avisado"] = time.time()
+            _salvar(d)
+
+
+# ------------------------------------------------------------------ entrar e sair da conversa da Juliana
+def assumir(cid, por="dono", e=None, mensagem=True):
+    """O auditor entra na conversa do cliente (a Juliana para de responder nela até ele devolver)."""
+    with _trava:
+        d = _ler()
+        c = d["casos"].get(cid)
+        if not c:
+            raise ValueError("caso não encontrado")
+        if c["status"] == "com_auditor":
+            return c
+        c["status"] = "com_auditor"
+        c["assumiu_em"] = time.time()
+        _ev(c, f"🕵️ {cfg()['nome']} entrou na conversa ({'sozinho' if por == 'auto' else 'por ordem sua' if por == 'dono' else por})")
+        _salvar(d)
+        c = dict(c)
+    if c["linha"] != linhas.AUDITOR:
+        at = linhas.modulos(c["linha"])[0]
+        _marcar_na_linha(at, c["chat"], cid, e)
+        at.caixa_registrar(c["chat"], "sistema", f"🕵️ {cfg()['nome']} (auditoria) entrou na conversa · caso {cid}: "
+                                                 f"{TIPOS.get(c['tipo'], '')}")
+    if mensagem and por != "auto":  # por ordem sua: ele se apresenta já (no automático, quem fala é a próxima resposta)
+        threading.Thread(target=_apresentar, args=(cid,), daemon=True).start()
+    return c
+
+
+def _marcar_na_linha(at, chat, cid, e=None):
+    if e is not None:  # já dentro da trava do atendimento
+        e.setdefault("auditor", {})[chat] = {"caso": cid, "desde": time.time()}
+        e.get("humano", {}).pop(chat, None)
+        return
+    with at._lock:
+        e2 = at._ler_estado()
+        e2.setdefault("auditor", {})[chat] = {"caso": cid, "desde": time.time()}
+        e2.get("humano", {}).pop(chat, None)
+        at._salvar_estado(e2)
+
+
+def devolver(cid, status="devolvido", motivo=""):
+    """Sai da conversa: a Juliana volta a atender."""
+    with _trava:
+        d = _ler()
+        c = d["casos"].get(cid)
+        if not c:
+            raise ValueError("caso não encontrado")
+        c["status"] = status
+        c["fim"] = time.time()
+        _ev(c, ("✅ resolvido" if status == "resolvido" else "↩️ devolvido à Juliana") + (f": {motivo}" if motivo else ""))
+        _salvar(d)
+        c = dict(c)
+    if c["linha"] != linhas.AUDITOR:
+        at = linhas.modulos(c["linha"])[0]
+        with at._lock:
+            e = at._ler_estado()
+            if (e.get("auditor") or {}).get(c["chat"], {}).get("caso") == cid:
+                e["auditor"].pop(c["chat"], None)
+            at._salvar_estado(e)
+        at.caixa_registrar(c["chat"], "sistema", f"🕵️ {cfg()['nome']} saiu da conversa ({'resolvido' if status == 'resolvido' else 'devolvido'})"
+                                                 " · a Juliana volta a atender")
+    return c
+
+
+def ativo_no_chat(e, chat, linha=None):
+    """Caso do auditor nesta conversa, ou None. Confere também os casos (a marca no estado da linha pode ter sido
+    sobrescrita por quem estava com o estado aberto) e conserta a marca."""
+    a = (e.get("auditor") or {}).get(chat)
+    c = caso(a.get("caso")) if a else None
+    if (not c or c["status"] not in ("com_auditor", "aguardando_dono")) and linha is not None:
+        with _trava:
+            c = next((x for x in _ler()["casos"].values() if x["chat"] == chat and int(x["linha"]) == int(linha)
+                      and x["status"] in ("com_auditor", "aguardando_dono")), None)
+    if not c or c["status"] not in ("com_auditor", "aguardando_dono"):
+        (e.get("auditor") or {}).pop(chat, None)
+        return None
+    e.setdefault("auditor", {})[chat] = {"caso": c["id"], "desde": c.get("assumiu_em") or time.time()}
+    return c
+
+
+# ------------------------------------------------------------------ o que o auditor sabe quando responde
+CONDUTA = """
+NESTA CONVERSA QUEM ATENDE É VOCÊ, {nome}, DA AUDITORIA DE ATENDIMENTO (homem: fale no masculino). Ignore o nome de
+qualquer outra atendente que apareça na BASE; o cliente já falou com a Juliana antes de você.
+{abertura}
+SEU OBJETIVO: resolver o problema REAL do cliente para ele continuar satisfeito. Quase sempre o pedido de estorno vem
+de um problema que não foi resolvido: o aparelho não instala o aplicativo sugerido (só funciona em Android; TV
+Samsung/LG/Roku estão em manutenção sem previsão: sugira TV Box, celular ou Fire Stick com Android), ele achou que
+comprou outro aplicativo, o acesso parou por instabilidade (fechar e abrir o app, atualizar/recarregar a lista,
+reiniciar roteador e aparelho) ou não sabe o login. Entenda o que aconteceu, explique com calma, resolva passo a passo
+e mande o material certo quando ajudar ([[MATERIAL:id]]).
+CONDUTA (fixa):
+- Nunca negue, nunca prometa e nunca dificulte um estorno; não diga “não fazemos estorno”. Não pressione, não ameace,
+  não chame o cliente de golpista e não invente informação, prazo ou política.
+- Se o cliente falar em golpe, acolha (“entendo a sua preocupação”) e mostre que é sério resolvendo o problema dele.
+- Se, depois de tentar a solução, ele INSISTIR no estorno, ou falar em Procon/justiça, ou pedir algo que só o dono
+  decide: diga que vai levar o pedido ao responsável agora e escreva numa linha sozinha [[DONO: o que ele pede e por quê]].
+- Quando o problema estiver resolvido, pergunte se ficou tudo certo. Quando ele CONFIRMAR (ok, funcionou, deu certo,
+  pode encerrar), agradeça em uma frase e escreva numa linha sozinha [[ENCERRAR]] (a Juliana volta a atender).
+- Mensagens curtas, humanas, sem listas longas. Não use a marca [[HUMANO]]: você é a pessoa da equipe.
+"""
+
+
+def _abertura(c, primeira):
+    if not primeira:
+        return "Você já se apresentou: NÃO se apresente de novo."
+    return (f"É a sua PRIMEIRA mensagem: comece se apresentando (ex.: “Oi{', ' + c['nome'].split()[0] if c.get('nome') else ''}! "
+            f"Aqui é o {cfg()['nome']}, da auditoria de atendimento. Vi o seu caso e já estou cuidando dele pessoalmente.”) "
+            "e diga, sem culpar ninguém, o que você entendeu do problema; depois, o primeiro passo para resolver.")
+
+
+def contexto(c, linha_atual):
+    """Instruções do dono, situação do login e (no número da auditoria) a conversa com a Juliana."""
+    partes = []
+    ins = [i for i in c.get("instrucoes", []) if i.get("t", 0) > time.time() - 7 * 86400]
+    if ins:
+        partes.append("INSTRUÇÕES DO DONO PARA ESTE CASO (siga, a mais nova vale mais): " +
+                      " | ".join(f"[{time.strftime('%d/%m %H:%M', time.localtime(i['t']))}] {i['x']}" for i in ins[-6:]))
+    if c.get("login"):
+        try:
+            import painel_api
+            if painel_api.configurado():
+                inf = painel_api.consultar(c["login"])
+                exp = float(inf.get("exp") or 0)
+                partes.append(f"LOGIN {c['login']}: vence {inf.get('vencimento')} — " +
+                              ("ATIVO (não é pagamento: o problema é técnico/aparelho/app)." if exp > time.time()
+                               else "VENCIDO."))
+        except Exception:  # noqa: BLE001
+            pass
+    partes.append(f"CASO {c['id']}: {TIPOS.get(c['tipo'], c['tipo'])} — {c.get('motivo', '')[:300]}")
+    return " ".join(partes)
+
+
+def _historico_juliana(numero):
+    """No número da auditoria: o que o cliente conversou com a Juliana (pelo telefone)."""
+    alvo = re.sub(r"\D", "", numero or "")[-8:]
+    if not alvo:
+        return "", ""
+    for n in linhas.lista():
+        if n == linhas.AUDITOR:
+            continue
+        at = linhas.modulos(n)[0]
+        e = at._ler_estado()
+        for ch in set(list(e.get("telefones", {})) + list(e.get("nomes", {})) + list(e.get("logins", {}))):
+            if at._numero(e, ch).endswith(alvo) or ch.split("@")[0].endswith(alvo):
+                h = at._historico(ch)[-12:]
+                if not h:
+                    continue
+                login = e.get("logins", {}).get(ch, "")
+                cab = f"CONVERSA DESTE CLIENTE COM A JULIANA ({linhas.nome(n)})" + (f" · login {login}" if login else "")
+                corpo = "\n".join(f"{'Cliente' if m['p'] == 'cliente' else 'Juliana'}: {m['x'][:250]}" for m in h)
+                return cab + ":\n" + corpo, login
+    return "", ""
+
+
+def regras_assumido(linha, chat, c, primeira):
+    nome = cfg()["nome"]
+    return CONDUTA.format(nome=nome, abertura=_abertura(c, primeira))
+
+
+def primeira_vez(at, chat, c):
+    """O auditor já falou nesta conversa desde que entrou?"""
+    desde = c.get("assumiu_em") or c.get("criado") or 0
+    return not any(m["p"] == "bot" and m["t"] >= desde and m["x"].startswith("🕵️") for m in at._historico(chat))
+
+
+# ------------------------------------------------------------------ ganchos do atendimento
+def antes_de_responder(at, e, chat, nome, texto):
+    """Chamado pela Juliana (dentro da trava, antes da IA). Detecta sinais e diz se quem responde é o auditor.
+    Devolve (caso_ativo_ou_None, regras_extra, aviso_extra)."""
+    linha = int(getattr(at, "LINHA", 1))
+    papel = getattr(at, "PAPEL", "atendimento")
+    if papel == "auditor":  # cliente chamou direto no número da auditoria
+        c = None
+        with _trava:
+            c = _caso_do_chat(_ler(), linha, chat)
+        if not c:
+            hist_j, login_j = _historico_juliana(at._numero(e, chat))
+            c = sinal(linha, chat, texto, detectar(texto) or "contato_direto", login=login_j, e=e)
+            if hist_j:
+                with _trava:
+                    d = _ler()
+                    d["casos"][c["id"]]["historico_juliana"] = hist_j[:4000]
+                    _salvar(d)
+                c = caso(c["id"])
+        else:
+            t = detectar(texto)
+            if t:
+                c = sinal(linha, chat, texto, t, e=e)
+        primeira = not any(m["p"] == "bot" for m in at._historico(chat))
+        extra = contexto(c, linha) + ("\n" + c["historico_juliana"] if c.get("historico_juliana") else "")
+        return c, regras_assumido(linha, chat, c, primeira), extra
+    c = ativo_no_chat(e, chat, linha)
+    if not c:
+        t = detectar(texto)
+        if t:
+            c2 = sinal(linha, chat, texto, t, e=e)
+            c = ativo_no_chat(e, chat, linha) if c2 else None
+    if not c:
+        return None, _regra_numero(), ""
+    with _trava:
+        d = _ler()
+        if c["id"] in d["casos"]:
+            _ev(d["casos"][c["id"]], f"👤 {texto[:300]}")
+            _salvar(d)
+    return c, regras_assumido(linha, chat, c, primeira_vez(at, chat, c)), contexto(c, linha)
+
+
+def _regra_numero():
+    """Para a Juliana: quando passar o número da auditoria ao cliente."""
+    c = cfg()
+    num = numero_publico() if c.get("passar_numero") else ""
+    if not num:
+        return ""
+    return (f"\n- AUDITORIA: se o cliente pedir estorno/reembolso/cancelamento, falar em golpe ou reclamação, ou se você "
+            f"não conseguir resolver o problema dele, diga com naturalidade que o {c['nome']}, da auditoria de "
+            f"atendimento, vai cuidar pessoalmente do caso e passe o número {_fmt_num(num)} (WhatsApp). Nunca negue nem "
+            "prometa estorno.\n")
+
+
+def depois_de_responder(at, e, chat, c, resposta):
+    """Trata [[ENCERRAR]] e [[DONO: …]] e põe a assinatura. Devolve o texto para o cliente."""
+    linha = int(getattr(at, "LINHA", 1))
+    dono_m = re.search(r"\[\[DONO:?\s*([^\]]*)\]\]", resposta)
+    encerrar = "[[ENCERRAR" in resposta
+    resposta = re.sub(r"\[\[(DONO|ENCERRAR)[^\]]*\]\]", "", resposta).replace("[[HUMANO]]", "").strip()
+    with _trava:
+        d = _ler()
+        cc = d["casos"].get(c["id"])
+        if cc:
+            if resposta:
+                _ev(cc, f"🕵️ {resposta[:300]}")
+            if dono_m:
+                cc["status"] = "aguardando_dono"
+                _ev(cc, f"🙋 precisa de você: {dono_m.group(1).strip()}")
+            _salvar(d)
+    if dono_m:
+        threading.Thread(target=_ao_dono, args=(f"🕵️ *Auditoria · {c['id']} precisa de você*\n{_cartao(caso(c['id']) or c, curto=True)}"
+                                                f"\n❓ {dono_m.group(1).strip()}\n\n{AJUDA.format(id=c['id'])}",), daemon=True).start()
+    if encerrar:
+        def _fim():
+            time.sleep(2)
+            try:
+                cf = devolver(c["id"], "resolvido", "o cliente confirmou")
+                _ao_dono(f"✅ *Auditoria · {c['id']} resolvido* — {cf.get('nome') or _fmt_num(cf['numero'])} confirmou. "
+                         + ("A Juliana voltou a atender." if linha != linhas.AUDITOR else ""))
+            except Exception as x:  # noqa: BLE001
+                print("auditor: encerrar:", x, flush=True)
+        threading.Thread(target=_fim, daemon=True).start()
+    if linha != linhas.AUDITOR and resposta:
+        resposta = f"{assinatura()}\n{resposta}"
+    return resposta
+
+
+# ------------------------------------------------------------------ falar com o cliente (ordem sua)
+def _escrever(c, instrucao):
+    """O auditor escreve ao cliente seguindo a sua instrução, com a conversa toda em mente."""
+    at = linhas.modulos(c["linha"])[0]
+    hist = at._historico(c["chat"])
+    primeira = primeira_vez(at, c["chat"], c) if c["linha"] != linhas.AUDITOR else not any(m["p"] == "bot" for m in hist)
+    regras = regras_assumido(c["linha"], c["chat"], c, primeira)
+    try:
+        import materiais
+        regras += materiais.bloco_prompt(c["linha"])
+    except Exception:  # noqa: BLE001
+        pass
+    extra = (contexto(c, c["linha"]) + f" AGORA: o dono mandou você dizer ao cliente: “{instrucao}”. Escreva a mensagem "
+             "ao cliente passando exatamente isso, com as suas palavras, sem acrescentar promessa.")
+    bruto = at._perguntar_modelo(hist or [{"p": "cliente", "x": "(sem mensagens recentes)", "t": time.time()}],
+                                 at.ler_faq() + regras, extra)
+    texto, _ = at.separar_saida(bruto, {})
+    return texto
+
+
+def _enviar_ao_cliente(c, texto, mats=()):
+    at = linhas.modulos(c["linha"])[0]
+    texto = re.sub(r"\[\[(DONO|ENCERRAR|HUMANO)[^\]]*\]\]", "", texto or "").strip()
+    try:
+        import materiais
+        texto, ids = materiais.extrair(texto)
+    except Exception:  # noqa: BLE001
+        ids = []
+    ids = list(dict.fromkeys(list(mats) + ids))
+    if c["linha"] != linhas.AUDITOR and texto:
+        texto = f"{assinatura()}\n{texto}"
+    if texto:
+        at.enviar(c["chat"], texto)
+        at._guardar(c["chat"], "bot", texto, caixa_papel="auditor")
+    if ids:
+        at._mandar_materiais(c["chat"], ids)
+    return texto
+
+
+def instruir(cid, instrucao, arquivos=(), mats=()):
+    """Sua ordem para o caso: ele entra (se ainda não entrou), escreve ao cliente e manda arquivos/materiais."""
+    c = caso(cid)
+    if not c:
+        raise ValueError(f"não achei o caso {cid}")
+    if c["status"] in ("resolvido", "devolvido"):
+        with _trava:
+            d = _ler()
+            d["casos"][cid]["status"] = "aberto"
+            _salvar(d)
+    instrucao = str(instrucao or "").strip()
+    with _trava:
+        d = _ler()
+        cc = d["casos"][cid]
+        if instrucao:
+            cc.setdefault("instrucoes", []).append({"t": time.time(), "x": instrucao[:800]})
+        _ev(cc, "🙋 sua instrução: " + (instrucao[:300] or f"{len(arquivos)} arquivo(s)"))
+        if cc["status"] == "aguardando_dono":
+            cc["status"] = "com_auditor"
+        _salvar(d)
+    c = caso(cid)
+    if c["status"] == "aberto" and c["linha"] != linhas.AUDITOR:
+        assumir(cid, por="dono", mensagem=False)
+        c = caso(cid)
+    enviado = ""
+    if instrucao:
+        enviado = _enviar_ao_cliente(c, _escrever(c, instrucao), mats)
+    elif mats:
+        _enviar_ao_cliente(c, "", mats)
+    at = linhas.modulos(c["linha"])[0]
+    for a in arquivos:
+        try:
+            if a.lower().endswith(".pdf"):
+                at.enviar_pdf(c["chat"], a, "", "documento")
+            else:
+                at.enviar_imagem(c["chat"], a, "")
+            at.caixa_registrar(c["chat"], "auditor", f"📎 {os.path.basename(a)} (enviado pelo auditor)")
+        except Exception as x:  # noqa: BLE001
+            raise ValueError(f"não consegui mandar o arquivo: {type(x).__name__}") from x
+    with _trava:
+        d = _ler()
+        if enviado:
+            _ev(d["casos"][cid], f"🕵️ {enviado.split(chr(10), 1)[-1] if enviado.startswith('🕵️') else enviado}"[:300])
+        if arquivos or mats:
+            _ev(d["casos"][cid], f"📎 enviei {len(arquivos) + len(mats)} arquivo(s)/material(is)")
+        _salvar(d)
+    return enviado
+
+
+def _apresentar(cid):
+    try:
+        c = caso(cid)
+        if c and c["status"] == "com_auditor":
+            _enviar_ao_cliente(c, _escrever(c, "apresente-se e diga que já está cuidando do caso pessoalmente; diga o "
+                                               "que entendeu do problema e o primeiro passo para resolver"))
+            with _trava:
+                d = _ler()
+                _ev(d["casos"][cid], "🕵️ se apresentou ao cliente")
+                _salvar(d)
+    except Exception as x:  # noqa: BLE001
+        print("auditor: apresentar:", x, flush=True)
+
+
+# ------------------------------------------------------------------ você no número da auditoria
+CMD = re.compile(r"^\s*(?:caso\s*)?a\s?(\d{1,5})\b\s*[:\-–,.]?\s*(.*)$", re.I | re.S)
+
+
+def _id_no_texto(t):
+    m = re.search(r"\*?\bA(\d{1,5})\b\*?", t or "")
+    return f"A{m.group(1)}" if m else ""
+
+
+def do_dono(at3, chat, texto, dados):
+    """Você escreveu no número da auditoria. Ordens por caso ou perguntas gerais."""
+    texto = str(texto or "").strip()
+    sem_audio = re.sub(r"^\[ÁUDIO[^:]*:\s*(.*)\]\s*$", r"\1", texto, flags=re.S).strip()
+    legenda = re.search(r"\nLegenda:\s*(.*)$", sem_audio, re.S)
+    corpo = legenda.group(1).strip() if legenda else re.sub(r"^\[(IMAGEM|PDF|VÍDEO|ARQUIVO)[^\]]*\]\s*", "", sem_audio).strip()
+    arquivos = []
+    if at3._MIDIA_PEND.get(chat):
+        nomes, _ = at3._MIDIA_PEND.pop(chat)
+        arquivos = [p for p in (at3.caixa_midia(n) for n in nomes) if p]
+    m = CMD.match(corpo)
+    cid = f"A{m.group(1)}" if m else _id_no_texto(dados.get("citado") or "")
+    resto = (m.group(2) if m else corpo).strip()
+    if not cid:
+        return _responder_dono(at3, chat, corpo, arquivos)
+    c = caso(cid)
+    if not c:
+        return _dizer(at3, chat, f"Não achei o caso {cid}. Mande *casos* para ver os abertos.")
+    low = resto.lower()
+    try:
+        if re.fullmatch(r"(assum\w*|entr[ae]\w*|peg[ae]\w*|cuid[ae]\w*)( (o|do|esse|deste|este) caso)?[.!]*", low):
+            assumir(cid, por="dono")
+            return _dizer(at3, chat, f"🕵️ Entrei na conversa do {cid} ({c.get('nome') or _fmt_num(c['numero'])}). "
+                                     "Já me apresento a ele.")
+        if re.fullmatch(r"(devolv\w*|libera\w*|sai\w*|volta (pra|para) (a )?juliana)( .{0,30})?[.!]*", low):
+            devolver(cid)
+            return _dizer(at3, chat, f"↩️ {cid} devolvido: a Juliana volta a atender.")
+        if re.fullmatch(r"(resolvid\w*|encerr\w*|finaliz\w*|fech\w*|ok resolvido)( .{0,30})?[.!]*", low):
+            devolver(cid, "resolvido", "você marcou")
+            return _dizer(at3, chat, f"✅ {cid} marcado como resolvido. A Juliana volta a atender.")
+        mats = re.findall(r"\bm(\d{1,4})\b", low) if re.match(r"(manda|envia|mande|envie)?\s*(o )?materia", low) else []
+        instr = "" if mats and len(low) < 40 else resto
+        if not instr and not arquivos and not mats:
+            return _dizer(at3, chat, f"{_cartao(c)}\n\n{AJUDA.format(id=cid)}")
+        enviado = instruir(cid, instr, arquivos, [f"m{x}" for x in mats])
+        msg = f"📨 Mandei para {c.get('nome') or _fmt_num(c['numero'])} ({cid}):"
+        if enviado:
+            msg += f"\n“{enviado.split(chr(10), 1)[-1][:600]}”"
+        if arquivos or mats:
+            msg += f"\n📎 {len(arquivos) + len(mats)} arquivo(s)"
+        return _dizer(at3, chat, msg)
+    except ValueError as x:
+        return _dizer(at3, chat, f"⚠ {x}")
+
+
+def _dizer(at3, chat, texto):
+    try:
+        at3.enviar(chat, texto, proteger=False)
+    except Exception as x:  # noqa: BLE001
+        print("auditor: resposta ao dono:", x, flush=True)
+    return {"responder": False, "motivo": "auditor respondeu ao dono", "texto": texto}
+
+
+def lista_texto(todos=False):
+    ls = casos(abertos=not todos)
+    if not ls:
+        return "🕵️ Nenhum caso aberto na auditoria. ✅"
+    return "🕵️ *Casos da auditoria*\n\n" + "\n\n".join(_cartao(c, curto=True) for c in ls[:25])
+
+
+def _responder_dono(at3, chat, texto, arquivos):
+    low = texto.lower().strip()
+    if arquivos:
+        return _dizer(at3, chat, "📎 Recebi o arquivo. Para qual caso? Mande de novo com a legenda *A3* (o número do "
+                                 "caso) ou arraste o aviso do caso e anexe.")
+    if re.match(r"^(aviso|instabilidade)\s*[:\-]", low):
+        import aviso_momento
+        return _dizer(at3, chat, aviso_momento.comando(texto.split(":", 1)[1] if ":" in texto else texto.split("-", 1)[1]))
+    if re.search(r"pend[eê]nc|n[aã]o resolvid|resumo|panorama", low):
+        return _dizer(at3, chat, resumo_texto())
+    if re.search(r"\bcasos?\b|estorno|auditoria|abertos?", low) or not low:
+        return _dizer(at3, chat, lista_texto())
+    return _dizer(at3, chat, "🕵️ Diga o caso no começo (ex.: *A3: avise que o servidor já voltou*) ou arraste o aviso "
+                             "do caso para responder.\nOutros: *casos* · *pendências* · *aviso: texto* (para a Juliana "
+                             "e eu passarmos a todos)\n\n" + lista_texto())
+
+
+def resumo_texto():
+    partes = [lista_texto()]
+    try:
+        import recados
+        for n in linhas.lista():
+            if n != linhas.AUDITOR:
+                partes.append((f"【{linhas.nome(n)}】\n" if len(linhas.lista()) > 2 else "") + recados.pendencias_texto(n))
+    except Exception as x:  # noqa: BLE001
+        partes.append(f"(pendências da Juliana indisponíveis: {x})")
+    return "\n\n".join(partes)[:3800]
+
+
+# ------------------------------------------------------------------ rotina (no serviço do painel)
+def _laco():
+    ultimo_resumo = ""
+    while True:
+        try:
+            c_cfg = cfg()
+            agora = time.time()
+            # 1) não resolvidos (Juliana) que ainda não foram avisados: juntos, a cada lote_min
+            novos = [c for c in casos() if not c.get("avisado") and c["tipo"] not in URGENTES
+                     and agora - c.get("criado", agora) > c_cfg["lote_min"] * 60]
+            if novos and c_cfg["avisar"]:
+                _ao_dono("🕵️ *Auditoria · casos novos*\n\n" + "\n\n".join(_cartao(c, curto=True) + "\nO que houve: " +
+                                                                          c.get("motivo", "")[:200] for c in novos[:10])
+                         + "\n\n" + AJUDA.format(id=novos[0]["id"]))
+                with _trava:
+                    d = _ler()
+                    for c in novos:
+                        if c["id"] in d["casos"]:
+                            d["casos"][c["id"]]["avisado"] = agora
+                    _salvar(d)
+            # 2) caso com o auditor sem resposta do cliente há devolver_h horas → devolve à Juliana
+            for c in casos():
+                if c["status"] == "com_auditor" and agora - c.get("atualizado", agora) > c_cfg["devolver_h"] * 3600:
+                    devolver(c["id"], "devolvido", f"sem resposta do cliente há {c_cfg['devolver_h']} h")
+            # 3) resumo nos horários
+            hm = time.strftime("%H:%M")
+            if c_cfg["avisar"] and hm in (c_cfg.get("resumo_horas") or "").split(",") and ultimo_resumo != time.strftime("%Y%m%d") + hm:
+                ultimo_resumo = time.strftime("%Y%m%d") + hm
+                _ao_dono("🕵️ *Resumo da auditoria*\n\n" + resumo_texto())
+        except Exception as x:  # noqa: BLE001
+            print("auditor:", x, flush=True)
+        time.sleep(30)
+
+
+def iniciar():
+    if _vivo["ok"]:
+        return
+    _vivo["ok"] = True
+    threading.Thread(target=_laco, daemon=True, name="auditor").start()

@@ -111,6 +111,23 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.23.0 — 🕵️ Auditor (Reginaldo), número da auditoria, imagens no painel, comprovante antigo e memória da Juliana
+
+- **🕵️ Auditor** (nome configurável; padrão “Reginaldo, da auditoria de atendimento”):
+  - Vigia as conversas da Juliana. Pedido de **estorno/cancelamento**, **golpe/Procon/reclamação**, **possível corte antes do tempo** e o que ela **não resolveu** viram um caso (A1, A2…).
+  - **Entra sozinho na conversa** (padrão: estorno e golpe): se apresenta, resolve o problema real, pede o OK do cliente e devolve à Juliana. Nunca nega, promete ou dificulta estorno; se o cliente insistir, passa para você decidir.
+  - **Fala com você pelo número da auditoria**: estorno/golpe na hora; o resto junto, a cada poucos minutos; resumo às 12:00 e 19:00.
+  - **Suas ordens** no número da auditoria: `A3: o que dizer ao cliente` (ele escreve e manda), `A3 assume`, `A3 devolve`, `A3 resolvido`, `A3 material m2`, foto/PDF com a legenda `A3` (ele repassa), ou arrastando o aviso do caso. Também `casos`, `pendências` e `aviso: …`.
+  - **Atende quem chamar direto** no número da auditoria, já com a conversa que o cliente teve com a Juliana. A Juliana passa esse número em estorno, golpe ou quando não resolve.
+  - Painel: 💬 Conversas → **🕵️ Auditoria** (casos, linha do tempo de quando ele entrou e o que fez, mandar ao cliente, entrar, devolver, resolver, configuração). As mensagens dele aparecem em roxo na conversa.
+- **Número da auditoria** (WhatsApp 3): `./auditor-configurar.sh`, depois Conectar e QR code no painel (📱 → “🕵️ Auditoria”). Você conversa por ele no painel também. Sem ele ligado, os avisos vão para o Telegram.
+- **📎 Imagens e PDFs do cliente no painel**: aparecem dentro da conversa (60 dias). Figurinhas e áudios não são guardados (o áudio já vira texto).
+- **🧾 Comprovante antigo** (de outro mês/ano): não renova de novo. A Juliana diz a data com gentileza e compara com o vencimento: acesso ativo → é técnico; venceu antes do que aquele pagamento cobria → **possível corte antes do tempo** (vai para o auditor e o resumo); venceu no prazo → pede o comprovante do pagamento novo.
+- **Acesso ativo não é pagamento**: cliente diz que expirou/parou e o login está ativo → a Juliana não pede comprovante; orienta fechar e abrir o app, atualizar a lista e reiniciar o roteador.
+- **🚨 Aviso do momento** (instabilidade, manutenção): na 🕵️ Auditoria, no Telegram `/aviso texto [6h]` / `/aviso off` ou `aviso: …` no número da auditoria. Vale mais que o resto enquanto durar.
+- **Memória da Juliana**: guarda as últimas 40 mensagens por até 3 dias (antes: 14 mensagens, 24 h) e lê as últimas 24 em cada resposta.
+- Correção: no número 2, as conversas do 💬 Conversas passam a ficar separadas das do número 1.
+
 ## Jarvis 2.22.0 — 🎬 Materiais da Juliana (fotos, vídeos e PDFs para mandar ao cliente)
 
 - Nova aba **💬 Conversas → 🎬 Materiais da Juliana**: suba fotos, vídeos e PDFs (até 500 MB) com **título**, **quando usar** (o que o cliente pergunta ou precisa) e uma legenda opcional. Prévia, editar, ⏸ pausar, 🗑 apagar e **📲 Mandar para mim** (chega no seu WhatsApp como o cliente recebe).

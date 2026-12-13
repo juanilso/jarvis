@@ -666,6 +666,21 @@ def _sem_pagamento(chat, texto):
     login, info = _login_conhecido(chat, texto)
     if not c and ag.get("comprovante") and login:  # o comprovante veio antes, agora veio o login
         c = ag["comprovante"]
+    if not c and login and _ativo(info):  # acesso ATIVO: não é pagamento (instabilidade, app, aparelho)
+        with _lock:
+            d = _ler()
+            d.get("aguardando", {}).pop(chat, None)
+            _salvar(d)
+        _fato(chat, f"ACESSO ATIVO: o login {login} está ativo até {info.get('vencimento')}. NÃO é problema de "
+                    "pagamento: não peça comprovante. É técnico: oriente fechar e abrir o app, atualizar/recarregar a "
+                    "lista, reiniciar roteador e aparelho (siga o AVISO DO MOMENTO e os materiais, se houver).")
+        import atendimento
+        atendimento.lembrar_login(chat, login)
+        return None
+    if c and c.get("ts") and c["ts"] < time.time() - 3 * 86400:  # 🧾 comprovante antigo (outro mês/ano)
+        antigo = _comprovante_antigo(chat, login, info, c)
+        if antigo is not None:
+            return antigo or None
     if c:
         ok, motivo = _validar_comprovante(c)
         if not ok:
@@ -709,6 +724,75 @@ def _sem_pagamento(chat, texto):
              "não está no Telegram: pedi o comprovante (renovo sozinho quando ele mandar ou quando o pagamento chegar).",
              "info", f"ag-{chat}")
     return _texto("pag_pedir_comprovante", None, "", login=login)
+
+
+def _ativo(info, folga_h=6):
+    """O acesso vence no futuro (com folga)? info = painel_api.consultar()."""
+    try:
+        return bool(info) and float(info.get("exp") or 0) > time.time() + folga_h * 3600
+    except (TypeError, ValueError):
+        return False
+
+
+def _dias_plano(valor):
+    meses = (planos_detalhe().get(valor) or (None, None))[0]
+    if meses is None:
+        return None
+    s = str(meses).strip().lower()
+    return int(s[:-1]) if s.endswith("d") and s[:-1].isdigit() else int(float(s) * 30)
+
+
+def _fato(chat, texto, horas=6):
+    """Um fato para a IA desta conversa (vale algumas horas): entra no FATO DO SISTEMA da próxima resposta."""
+    with _lock:
+        d = _ler()
+        d.setdefault("fatos", {})[chat] = {"x": texto, "ts": time.time(), "ate": time.time() + horas * 3600}
+        d["fatos"] = {c: f for c, f in d["fatos"].items() if f.get("ate", 0) > time.time()}
+        _salvar(d)
+
+
+def _comprovante_antigo(chat, login, info, c):
+    """O cliente mandou um comprovante de outro mês/ano (ex.: 2024). Não renova de novo. Compara com o vencimento:
+    - acesso ativo → diz que está ativo (o problema é técnico);
+    - venceu ANTES do que esse pagamento cobria → possível corte antes do tempo: o auditor/dono confere;
+    - venceu no prazo normal → era de uma renovação anterior: pede o comprovante do pagamento novo, se houver.
+    Devolve "" (a IA responde com o fato) ou None (segue o fluxo normal)."""
+    data = c.get("data") or time.strftime("%d/%m/%Y", time.localtime(c["ts"]))
+    dias = _dias_plano(c.get("valor"))
+    cobre_ate = c["ts"] + dias * 86400 if dias else None
+    tel = _tel_do_chat(chat) or chat
+    if not login or not info:
+        _fato(chat, f"COMPROVANTE ANTIGO: o comprovante que o cliente mandou é de {data} (não é deste período). Ele não "
+                    "renova de novo. Diga a data com gentileza e peça o usuário (login) do aplicativo para conferir o "
+                    "vencimento.")
+        _guardar_aguardando(chat, None, "", None)
+        return ""
+    venc = info.get("vencimento")
+    exp = float(info.get("exp") or 0)
+    if _ativo(info):
+        _fato(chat, f"COMPROVANTE ANTIGO de {data}, de uma renovação anterior. O acesso {login} está ATIVO até {venc}: não "
+                    "é pagamento. Diga isso e oriente a parte técnica (fechar e abrir o app, atualizar/recarregar, "
+                    "reiniciar roteador e aparelho).")
+        return ""
+    if cobre_ate and exp and cobre_ate > exp + 2 * 86400 and cobre_ate > time.time():
+        quando = time.strftime("%d/%m/%Y", time.localtime(cobre_ate))
+        _fato(chat, f"COMPROVANTE de {data} (R$ {c.get('valor'):g}) deveria cobrir até {quando}, mas o acesso {login} "
+                    f"venceu em {venc}: POSSÍVEL CORTE ANTES DO TEMPO. Não prometa nada nem renove: diga que você viu a "
+                    "diferença e que a auditoria já está conferindo para resolver hoje.")
+        _relatar(f"⏱️ possível corte antes do tempo: {login} (+{tel}) mandou comprovante de {data} (R$ {c.get('valor'):g}, "
+                 f"cobriria até {quando}) e o acesso venceu em {venc}. Confira.", "precisa", f"corte-{chat}")
+        try:
+            import auditor
+            auditor.sinal(1, chat, f"comprovante de {data} cobriria até {quando}; venceu em {venc}", "corte_cedo",
+                          login=login)
+        except Exception as x:  # noqa: BLE001
+            print("pagamentos: auditor:", x, flush=True)
+        return ""
+    _fato(chat, f"COMPROVANTE ANTIGO de {data}: é de uma renovação anterior (o acesso {login} venceu em {venc}, dentro do "
+                "prazo daquele pagamento). Não renova de novo. Diga a data com gentileza e, se ele pagou agora, peça o "
+                "comprovante DESTE pagamento (com a data de hoje ou dos últimos dias).")
+    _guardar_aguardando(chat, login, "", None)
+    return ""
 
 
 def _guardar_aguardando(chat, login, texto, comprovante):
@@ -769,11 +853,14 @@ def fato_para_ia(chat):
     except Exception:  # noqa: BLE001
         sabido = ""
     with _lock:
+        fat = (_ler().get("fatos", {}).get(chat) or {})
+    extra = f"FATO DO SISTEMA (confirmado agora): {fat['x']}" if fat.get("ate", 0) > time.time() else ""
+    with _lock:
         d = _ler()
         rec = [x for x in d.get("recebidos", {}).values() if x["situacao"] == "renovado" and time.time() - x["ts"] < 4 * 86400
                and ((tel and x.get("tel") == tel) or x.get("chat") == chat or (sabido and (x.get("login") or "").lower() == sabido))]
         if not rec:
-            return ""
+            return extra
         x = max(rec, key=lambda r: r["ts"])
         novo = not x.get("avisado")
         if novo:
@@ -784,7 +871,7 @@ def fato_para_ia(chat):
     return (f"FATO DO SISTEMA (confirmado): o pagamento {v} deste cliente foi recebido e o acesso "
             f"{x['login']} JÁ ESTÁ RENOVADO/ATIVO até {x.get('vencimento')}. "
             + ("Comece a resposta dizendo isso (o cliente ainda não sabe). " if novo else "")
-            + "NUNCA diga que alguém ainda vai verificar o pagamento.")
+            + "NUNCA diga que alguém ainda vai verificar o pagamento." + (" " + extra if extra else ""))
 
 
 def _casar_aguardando(pag):
