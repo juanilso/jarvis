@@ -34,14 +34,15 @@ _trava = threading.RLock()
 _vivo = {"ok": False}
 
 PADRAO = {"nome": "Reginaldo", "numero_publico": "", "passar_numero": True, "avisar": True,
-          "entrar": {"estorno": True, "golpe": True, "corte_cedo": False, "nao_resolvido": False, "humano": False},
+          "entrar": {"med": True, "estorno": True, "golpe": True, "corte_cedo": False, "nao_resolvido": False, "humano": False},
+          "med_bonus_dias": 7, "bonus_auto": False,
           "resumo_horas": "12:00,19:00", "devolver_h": 24, "lote_min": 10}
 
-TIPOS = {"estorno": "💸 Pediu estorno/cancelamento", "golpe": "🚨 Falou em golpe/reclamação",
+TIPOS = {"med": "🧾 MED: contestação do PIX no banco", "estorno": "💸 Pediu estorno/cancelamento", "golpe": "🚨 Falou em golpe/reclamação",
          "corte_cedo": "⏱️ Possível corte antes do tempo", "nao_resolvido": "🧩 Juliana não resolveu",
          "humano": "📞 Pediu atendente", "contato_direto": "📲 Chamou no número da auditoria", "dono": "🙋 Aberto por você"}
-GRAVIDADE = {"estorno": 5, "golpe": 5, "corte_cedo": 4, "contato_direto": 3, "nao_resolvido": 2, "humano": 1, "dono": 3}
-URGENTES = ("estorno", "golpe", "corte_cedo", "contato_direto")
+GRAVIDADE = {"med": 6, "estorno": 5, "golpe": 5, "corte_cedo": 4, "contato_direto": 3, "nao_resolvido": 2, "humano": 1, "dono": 3}
+URGENTES = ("med", "estorno", "golpe", "corte_cedo", "contato_direto")
 
 ESTORNO = re.compile(r"estorn|reembols|chargeback|\bdevolu[cç][aã]o\b|devolv\w*[^.?!\n]{0,20}(dinheiro|valor|pagamento|grana)|"
                      r"(meu|o) dinheiro de volta|quero (o |meu )?dinheiro|\bquero cancelar\b|cancelamento|cancelar tudo|cancel\w*[^.?!\n]{0,15}(compra|pagamento|assinatura|pix)|"
@@ -68,7 +69,8 @@ def cfg():
 
 def salvar_cfg(novo):
     c = cfg()
-    for k in ("nome", "numero_publico", "passar_numero", "avisar", "resumo_horas", "devolver_h", "lote_min"):
+    for k in ("nome", "numero_publico", "passar_numero", "avisar", "resumo_horas", "devolver_h", "lote_min",
+              "med_bonus_dias", "bonus_auto"):
         if k in novo:
             c[k] = novo[k]
     if isinstance(novo.get("entrar"), dict):
@@ -78,6 +80,8 @@ def salvar_cfg(novo):
                                                                               str(c.get("resumo_horas") or "")))
     c["devolver_h"] = max(1, min(int(float(c.get("devolver_h") or 24)), 168))
     c["lote_min"] = max(2, min(int(float(c.get("lote_min") or 10)), 240))
+    c["med_bonus_dias"] = max(0, min(int(float(c.get("med_bonus_dias") or 0)), 90))
+    c["bonus_auto"] = bool(c.get("bonus_auto"))
     os.makedirs(DIR, exist_ok=True)
     _gravar(ARQ_CFG, c)
     return cfg()
@@ -131,6 +135,13 @@ def _fmt_num(n):
     if n.startswith("55") and len(n) in (12, 13):
         return f"({n[2:4]}) {n[4:-4]}-{n[-4:]}"
     return "+" + n if n else ""
+
+
+def _rs(v):
+    try:
+        return f"R$ {float(v):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    except (TypeError, ValueError):
+        return "R$ ?"
 
 
 def detectar(texto):
@@ -281,7 +292,7 @@ def _n_midias(c):
 
 
 AJUDA = ("Responda com o número do caso:\n• *{id}: o que dizer ao cliente* (eu escrevo e mando)\n• *{id} assume* · "
-         "*{id} devolve* · *{id} resolvido*\n• *{id} material m2* · foto/PDF com a legenda *{id}* (eu repasso)\n"
+         "*{id} devolve* · *{id} resolvido* · *{id} bonus 7* (dias a mais)\n• *{id} material m2* · foto/PDF com a legenda *{id}* (eu repasso)\n"
          "Ou arraste esta mensagem para responder.")
 
 
@@ -426,6 +437,20 @@ def contexto(c, linha_atual):
         except Exception:  # noqa: BLE001
             pass
     partes.append(f"CASO {c['id']}: {TIPOS.get(c['tipo'], c['tipo'])} — {c.get('motivo', '')[:300]}")
+    if c.get("med"):
+        m = c["med"]
+        bonus = int(cfg().get("med_bonus_dias") or 0)
+        partes.append(
+            f"MED (CONTESTAÇÃO NO BANCO): o cliente abriu no banco dele uma contestação do PIX de {_rs(m.get('valor'))} "
+            f"(motivo informado ao banco: {m.get('motivo') or '?'}; prazo do banco: {m.get('prazo') or '?'}). Situação: {m.get('situacao')}. "
+            "Quase sempre é porque algo não funcionou: descubra o que foi e resolva. NÃO acuse, NÃO fale em golpe, NÃO "
+            "ameace, NÃO exija que ele cancele a contestação. "
+            + (f"Como cortesia, ofereça {bonus} dias a mais de assinatura depois que o problema estiver resolvido. Quando "
+               "ele ACEITAR, escreva numa linha sozinha [[BONUS]]. " if bonus and not c.get("bonus") else
+               f"(Ele já ganhou {c['bonus']['dias']} dias de cortesia.) " if c.get("bonus") else "")
+            + "Se ele ficar satisfeito, pode dizer com naturalidade que, se quiser, ele consegue cancelar a contestação "
+            "no app do banco dele (sem pressionar). Se ele quiser mesmo o dinheiro de volta, não discuta: diga que "
+            "respeita e que quem decide é o banco, e escreva [[DONO: …]].")
     return " ".join(partes)
 
 
@@ -521,7 +546,10 @@ def depois_de_responder(at, e, chat, c, resposta):
     linha = int(getattr(at, "LINHA", 1))
     dono_m = re.search(r"\[\[DONO:?\s*([^\]]*)\]\]", resposta)
     encerrar = "[[ENCERRAR" in resposta
-    resposta = re.sub(r"\[\[(DONO|ENCERRAR)[^\]]*\]\]", "", resposta).replace("[[HUMANO]]", "").strip()
+    bonus = "[[BONUS" in resposta
+    resposta = re.sub(r"\[\[(DONO|ENCERRAR|BONUS)[^\]]*\]\]", "", resposta).replace("[[HUMANO]]", "").strip()
+    if bonus:
+        threading.Thread(target=_bonus_aceito, args=(c["id"],), daemon=True).start()
     with _trava:
         d = _ler()
         cc = d["casos"].get(c["id"])
@@ -551,7 +579,7 @@ def depois_de_responder(at, e, chat, c, resposta):
 
 
 # ------------------------------------------------------------------ falar com o cliente (ordem sua)
-def _escrever(c, instrucao):
+def _escrever(c, instrucao, interno=False):
     """O auditor escreve ao cliente seguindo a sua instrução, com a conversa toda em mente."""
     at = linhas.modulos(c["linha"])[0]
     hist = at._historico(c["chat"])
@@ -562,8 +590,9 @@ def _escrever(c, instrucao):
         regras += materiais.bloco_prompt(c["linha"])
     except Exception:  # noqa: BLE001
         pass
-    extra = (contexto(c, c["linha"]) + f" AGORA: o dono mandou você dizer ao cliente: “{instrucao}”. Escreva a mensagem "
-             "ao cliente passando exatamente isso, com as suas palavras, sem acrescentar promessa.")
+    extra = contexto(c, c["linha"]) + (f" AGORA: {instrucao}" if interno else
+                                       f" AGORA: o dono mandou você dizer ao cliente: “{instrucao}”. Escreva a mensagem "
+                                       "ao cliente passando exatamente isso, com as suas palavras, sem acrescentar promessa.")
     bruto = at._perguntar_modelo(hist or [{"p": "cliente", "x": "(sem mensagens recentes)", "t": time.time()}],
                                  at.ler_faq() + regras, extra)
     texto, _ = at.separar_saida(bruto, {})
@@ -572,7 +601,7 @@ def _escrever(c, instrucao):
 
 def _enviar_ao_cliente(c, texto, mats=()):
     at = linhas.modulos(c["linha"])[0]
-    texto = re.sub(r"\[\[(DONO|ENCERRAR|HUMANO)[^\]]*\]\]", "", texto or "").strip()
+    texto = re.sub(r"\[\[(DONO|ENCERRAR|HUMANO|BONUS)[^\]]*\]\]", "", texto or "").strip()
     try:
         import materiais
         texto, ids = materiais.extrair(texto)
@@ -643,13 +672,151 @@ def _apresentar(cid):
         c = caso(cid)
         if c and c["status"] == "com_auditor":
             _enviar_ao_cliente(c, _escrever(c, "apresente-se e diga que já está cuidando do caso pessoalmente; diga o "
-                                               "que entendeu do problema e o primeiro passo para resolver"))
+                                               "que entendeu do problema e o primeiro passo para resolver", interno=True))
             with _trava:
                 d = _ler()
                 _ev(d["casos"][cid], "🕵️ se apresentou ao cliente")
                 _salvar(d)
     except Exception as x:  # noqa: BLE001
         print("auditor: apresentar:", x, flush=True)
+
+
+# ------------------------------------------------------------------ 🧾 MED (contestação do PIX no banco)
+def sinal_med(linha, chat, m, login="", nome="", tel=""):
+    """Alerta MED do FastFlow. Aberto: abre o caso, avisa você e (marcado) o auditor entra em contato com o cliente para
+    resolver e oferecer dias a mais. Cancelado/rejeitado/aceito: registra no caso e avisa você."""
+    c_cfg = cfg()
+    resumo = (f"MED #{m['med']} · cobrança #{m.get('cobranca') or '?'} · {_rs(m.get('valor'))} · motivo: "
+              f"{m.get('motivo') or '?'} · prazo do banco: {m.get('prazo') or '?'}")
+    if not chat:
+        _ao_dono(f"🧾 *{('MED aberto' if m['situacao'] == 'aberta' else 'MED ' + m['situacao'])}* — {resumo}\n⚠ Não achei o "
+                 "pagamento dessa cobrança (sem telefone do cliente). Veja no painel do FastFlow.")
+        return {}
+    with _trava:
+        d = _ler()
+        existente = next((x for x in d["casos"].values() if (x.get("med") or {}).get("med") == m["med"]), None)
+    if m["situacao"] != "aberta":
+        txt = {"cancelada": "✅ o cliente CANCELOU a contestação", "rejeitada": "✅ o banco REJEITOU a contestação (o valor volta)",
+               "aceita": "💸 o banco ACEITOU a contestação (valor devolvido ao cliente)"}.get(m["situacao"], "🧾 MED atualizado")
+        if existente:
+            with _trava:
+                d = _ler()
+                cc = d["casos"][existente["id"]]
+                cc["med"] = dict(cc.get("med") or {}, situacao=m["situacao"])
+                _ev(cc, txt)
+                _salvar(d)
+        _ao_dono(f"🧾 *Auditoria · MED #{m['med']}*" + (f" ({existente['id']})" if existente else "") + f"\n{txt}\n{resumo}")
+        return existente or {}
+    if existente and existente["status"] in ("aberto", "com_auditor", "aguardando_dono"):
+        return existente
+    entrar = c_cfg["entrar"].get("med")
+    with _trava:  # abre o caso sem entrar ainda (para guardar o MED antes de a mensagem ser escrita)
+        d = _ler()
+        c = _caso_do_chat(d, linha, chat)
+        if not c:
+            d["seq"] = d.get("seq", 0) + 1
+            c = {"id": f"A{d['seq']}", "linha": int(linha), "chat": chat, "numero": re.sub(r"\D", "", tel or chat.split("@")[0]),
+                 "nome": nome, "login": login, "tipo": "med", "motivo": resumo, "status": "aberto", "criado": time.time(),
+                 "atualizado": time.time(), "eventos": [], "instrucoes": []}
+            d["casos"][c["id"]] = c
+        c["tipo"], c["motivo"] = "med", resumo
+        c["login"] = c.get("login") or login
+        c["nome"] = c.get("nome") or nome
+        c["med"] = {k: m.get(k) for k in ("med", "cobranca", "valor", "motivo", "prazo", "situacao")}
+        _ev(c, f"🧾 MED aberto: {resumo}")
+        _salvar(d)
+        cid = c["id"]
+    contato = ""
+    if entrar:
+        try:
+            assumir(cid, por="MED", mensagem=False)
+            enviado = _primeiro_contato_med(cid)
+            contato = "o auditor já chamou o cliente"
+            if enviado:
+                contato += f": “{enviado.split(chr(10), 1)[-1][:300]}”"
+        except Exception as x:  # noqa: BLE001
+            contato = f"não consegui chamar o cliente ({type(x).__name__})"
+            print("auditor: MED contato:", x, flush=True)
+    cc = caso(cid)
+    _ao_dono(f"🧾 *Auditoria · MED aberto* · *{cid}*\n{_cartao(cc)}\n\n🕵️ {contato or 'aguardando a sua ordem para chamar o cliente'}"
+             + (f"\n🎁 Oferta: {c_cfg['med_bonus_dias']} dias a mais (" + ("aplico sozinho quando ele aceitar)" if c_cfg["bonus_auto"]
+                else f"quando ele aceitar eu te aviso; para dar: *{cid} bonus {c_cfg['med_bonus_dias']}*)") if c_cfg["med_bonus_dias"] else "")
+             + f"\n\n{AJUDA.format(id=cid)}")
+    with _trava:
+        d = _ler()
+        if cid in d["casos"]:
+            d["casos"][cid]["avisado"] = time.time()
+            _salvar(d)
+    return dict(cc, contato=contato)
+
+
+def _primeiro_contato_med(cid):
+    c = caso(cid)
+    bonus = int(cfg().get("med_bonus_dias") or 0)
+    pedido = ("entre em contato com o cliente pela primeira vez: apresente-se, diga com gentileza que você viu que algo "
+              "não saiu como ele esperava com o serviço e que quer resolver pessoalmente; pergunte o que aconteceu (não "
+              "funcionou, aparelho, aplicativo diferente do esperado…). Não fale em MED, contestação, golpe nem dinheiro "
+              "nesta primeira mensagem" + (f"; diga que, resolvendo, ele ganha {bonus} dias a mais como cortesia" if bonus else "")
+              + ".")
+    enviado = _enviar_ao_cliente(c, _escrever(c, pedido, interno=True))
+    with _trava:
+        d = _ler()
+        _ev(d["casos"][cid], f"🕵️ {enviado.split(chr(10), 1)[-1][:300]}")
+        _salvar(d)
+    return enviado
+
+
+def aplicar_bonus(cid, dias=None, quem="dono"):
+    """🎁 Dá dias a mais ao login do cliente (pela API de renovação do painel). Uma vez por caso."""
+    c = caso(cid)
+    if not c:
+        raise ValueError("caso não encontrado")
+    if c.get("bonus"):
+        raise ValueError(f"{cid} já ganhou {c['bonus']['dias']} dias em {time.strftime('%d/%m %H:%M', time.localtime(c['bonus']['t']))}")
+    dias = int(dias or cfg().get("med_bonus_dias") or 0)
+    if not 1 <= dias <= 90:
+        raise ValueError("diga quantos dias (1 a 90)")
+    if not c.get("login"):
+        raise ValueError(f"{cid} sem login conhecido: mande “{cid}: pergunte o login” ou renove no painel")
+    import painel_api
+    if not painel_api.configurado():
+        raise ValueError("o painel do servidor não está configurado no Jarvis")
+    try:
+        novo = painel_api.renovar(c["login"], dias=dias, referencia=f"bonus-{cid}")
+    except painel_api.ErroPainel as x:
+        raise ValueError(f"o painel recusou: {x}") from x
+    venc = (novo or {}).get("vencimento") or "?"
+    with _trava:
+        d = _ler()
+        cc = d["casos"][cid]
+        cc["bonus"] = {"dias": dias, "t": time.time(), "quem": quem, "vencimento": venc}
+        cc.setdefault("instrucoes", []).append({"t": time.time(), "x": f"Já demos {dias} dias de cortesia: o acesso agora "
+                                                                        f"vence em {venc}. Confirme isso ao cliente."})
+        _ev(cc, f"🎁 {dias} dias a mais no login {c['login']} ({quem}) · vence {venc}")
+        _salvar(d)
+    return venc
+
+
+def _bonus_aceito(cid):
+    c = caso(cid)
+    if not c or c.get("bonus"):
+        return
+    dias = int(cfg().get("med_bonus_dias") or 0)
+    with _trava:
+        d = _ler()
+        _ev(d["casos"][cid], f"🎁 o cliente aceitou os {dias} dias a mais")
+        _salvar(d)
+    if cfg().get("bonus_auto") and dias:
+        try:
+            venc = aplicar_bonus(cid, dias, quem="automático")
+            _enviar_ao_cliente(caso(cid), _escrever(caso(cid), f"confirme que os {dias} dias a mais já entraram: o acesso agora "
+                                                               f"vence em {venc}", interno=True))
+            _ao_dono(f"🎁 *{cid}*: dei {dias} dias a mais a {c.get('nome') or c.get('login')} (vence {venc}).")
+            return
+        except ValueError as x:
+            _ao_dono(f"⚠ *{cid}*: o cliente aceitou os {dias} dias, mas não consegui aplicar: {x}")
+            return
+    _ao_dono(f"🎁 *{cid}*: {c.get('nome') or 'o cliente'} aceitou os {dias} dias a mais. Para dar: *{cid} bonus {dias}*")
 
 
 # ------------------------------------------------------------------ você no número da auditoria
@@ -691,6 +858,14 @@ def do_dono(at3, chat, texto, dados):
         if re.fullmatch(r"(resolvid\w*|encerr\w*|finaliz\w*|fech\w*|ok resolvido)( .{0,30})?[.!]*", low):
             devolver(cid, "resolvido", "você marcou")
             return _dizer(at3, chat, f"✅ {cid} marcado como resolvido. A Juliana volta a atender.")
+        mb = re.fullmatch(r"(?:d[aê]r?\s+)?b[oô]nus(?:\s+(?:de\s+)?(\d{1,2}))?(?:\s*dias?)?[.!]*", low)
+        if mb:
+            venc = aplicar_bonus(cid, mb.group(1), quem="você (WhatsApp)")
+            dias_b = caso(cid)["bonus"]["dias"]
+            env = _enviar_ao_cliente(caso(cid), _escrever(caso(cid), f"avise que, como cortesia, ele ganhou {dias_b} dias a mais: o "
+                                                                     f"acesso agora vence em {venc}", interno=True))
+            return _dizer(at3, chat, f"🎁 {cid}: {dias_b} dias a mais no login {c['login']} · vence {venc}.\nAvisei o cliente: "
+                                     f"“{env.split(chr(10), 1)[-1][:300]}”")
         mats = re.findall(r"\bm(\d{1,4})\b", low) if re.match(r"(manda|envia|mande|envie)?\s*(o )?materia", low) else []
         instr = "" if mats and len(low) < 40 else resto
         if not instr and not arquivos and not mats:

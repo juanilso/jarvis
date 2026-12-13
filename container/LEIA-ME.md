@@ -111,6 +111,14 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.24.0 — 🧾 MED do FastFlow (contestação do PIX) → auditor chama o cliente e oferece dias a mais
+
+- O leitor de pagamentos e o bot passam a reconhecer o alerta **“MED FASTFLOW”** (aberto, cancelado, rejeitado, aceito).
+- A **cobrança #** do MED é a mesma do pagamento: o Jarvis acha o cliente (telefone, nome, login) e abre um caso 🧾 MED na auditoria.
+- O **Reginaldo entra em contato** pelo número da Juliana: se apresenta, pergunta o que não funcionou e resolve. Nada de acusar, falar em golpe, ameaçar ou exigir que o cliente cancele. Oferece **dias a mais de cortesia** (padrão 7). Se o cliente ficar satisfeito, pode dizer que ele consegue cancelar a contestação no banco dele.
+- Quando o cliente **aceita**, você é avisado e libera com `A5 bonus 7` (no WhatsApp da auditoria) ou com 🎁 no painel; o Jarvis renova pela API do painel (uma vez por caso) e avisa o cliente. Opção de dar sozinho na configuração.
+- Você recebe o MED na hora no WhatsApp da auditoria (e no 🗒 Resumo). Quando o FastFlow avisar que foi cancelado, rejeitado ou aceito, o caso é atualizado e você é avisado.
+
 ## Jarvis 2.23.0 — 🕵️ Auditor (Reginaldo), número da auditoria, imagens no painel, comprovante antigo e memória da Juliana
 
 - **🕵️ Auditor** (nome configurável; padrão “Reginaldo, da auditoria de atendimento”):

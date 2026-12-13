@@ -108,6 +108,72 @@ def ler_mensagem(texto):
             "valor": _valor(linha(r"Valor") or ""), "data": (linha(r"Data") or "").strip()}
 
 
+def ler_med(texto):
+    """Alerta “MED FASTFLOW” (o banco do pagador abriu/decidiu uma contestação de um PIX). None se não for um."""
+    t = str(texto or "")
+    if "FASTFLOW" not in t.upper() or not re.search(r"\bMED\b", t):
+        return None
+    med = re.search(r"\bMED\s*:?\s*#\s*(\d+)", t, re.I)
+    if not med:
+        return None
+    cob = re.search(r"Cobran\w*\s+FastFlow\s*:?\s*#\s*(\d+)", t, re.I) or re.search(r"FastFlow\s*:?\s*#\s*(\d+)", t, re.I)
+    linha = lambda rot: ((re.search(rf"{rot}\s*:?\s*(.+)", t, re.I) or [None, ""])[1] or "").strip().strip("*_ ")  # noqa: E731
+    low = t.lower()
+    situacao = ("aberta" if re.search(r"abriu (uma )?contesta", low) else
+                "cancelada" if re.search(r"cancel", low) else
+                "rejeitada" if re.search(r"rejeit|negad|improced", low) else
+                "aceita" if re.search(r"aceit|procedente|devolvid|estornad", low) else "atualizada")
+    return {"med": med.group(1), "cobranca": cob.group(1) if cob else "", "valor": _valor(linha(r"Valor")),
+            "motivo": linha(r"Motivo"), "prazo": linha(r"Prazo[^:\n]*"), "situacao": situacao, "texto": t[:2000]}
+
+
+def processar_med(m, fonte="telegram"):
+    """🧾 MED: acha o cliente pela cobrança (o mesmo # do pagamento), avisa você e chama o auditor para entrar em
+    contato, resolver o problema e oferecer mais tempo de assinatura (fidelização)."""
+    chave = f"{m['med']}-{m['situacao']}"
+    with _lock:
+        d = _ler()
+        meds = d.setdefault("meds", {})
+        if chave in meds:
+            return {"ok": True, "repetido": True, "id": "MED" + m["med"]}
+        rec = d.get("recebidos", {}).get(m["cobranca"]) or {}
+        pag = ler_mensagem(d.get("textos", {}).get(m["cobranca"]) or "") or {}
+        anterior = next((v for k, v in meds.items() if k.startswith(m["med"] + "-")), {})
+    tel = rec.get("telefone") or pag.get("telefone") or anterior.get("telefone") or ""
+    login = rec.get("login") or pag.get("login") or anterior.get("login") or ""
+    nome = rec.get("pagador") or pag.get("pagador") or anterior.get("nome") or ""
+    linha_n, chat = 1, anterior.get("chat") or ""
+    if tel and not chat:
+        try:
+            import atendimento
+            mod_med, linha_n = _modulo_aviso() if avisar_ativo() else (atendimento, 1)
+            chat = mod_med.chat_do_telefone(tel)
+        except Exception as x:  # noqa: BLE001
+            print("pagamentos: MED sem chat:", x, flush=True)
+            chat = re.sub(r"\D", "", tel) + "@c.us"
+    with _lock:
+        d = _ler()
+        d.setdefault("meds", {})[chave] = dict(m, telefone=tel, login=login, nome=nome, chat=chat, linha=linha_n,
+                                               ts=time.time(), fonte=fonte, texto=m["texto"][:1500])
+        d["meds"] = dict(list(d["meds"].items())[-500:])
+        _salvar(d)
+    quem = f"{nome or 'cliente'}" + (f" (+{tel})" if tel else "") + (f" · login {login}" if login else "")
+    sit = {"aberta": "🚨 MED aberto", "cancelada": "✅ MED cancelado", "rejeitada": "✅ MED rejeitado pelo banco",
+           "aceita": "💸 MED aceito (valor devolvido)", "atualizada": "🧾 MED atualizado"}[m["situacao"]]
+    v_txt = f"R$ {m['valor']:.2f}".replace(".", ",") if m.get("valor") else "R$ ?"
+    _relatar(f"{sit} #{m['med']} · cobrança #{m['cobranca'] or '?'} · {v_txt} · {quem}"
+             + (f" · motivo: {m['motivo']}" if m.get("motivo") else "") + (f" · prazo do banco: {m['prazo']}" if m.get("prazo") else "")
+             + ("" if tel else " · NÃO achei o pagamento desta cobrança (sem telefone do cliente)"), "precisa", f"med-{m['med']}")
+    try:
+        import auditor
+        r = auditor.sinal_med(linha_n, chat, m, login=login, nome=nome, tel=tel)
+    except Exception as x:  # noqa: BLE001
+        print("pagamentos: MED → auditor:", x, flush=True)
+        r = {}
+    return {"ok": True, "id": "MED" + m["med"], "resumo": f"{sit}: {quem}" + (f" · caso {r.get('id')}" if r.get("id") else ""),
+            "whatsapp": r.get("contato", "")}
+
+
 def _ler():
     try:
         return json.load(open(ARQ, encoding="utf-8"))
@@ -1030,6 +1096,9 @@ def processar(texto, fonte="telegram", forcar=False):
     import atendimento
     import painel_api
     import rotinas
+    med = ler_med(texto)
+    if med:  # 🧾 contestação (MED) de um PIX recebido
+        return processar_med(med, fonte)
     pag = ler_mensagem(texto)
     if not pag:
         return {"ok": False, "erro": "não é uma mensagem de pagamento FastFlow reconhecida"}

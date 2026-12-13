@@ -2084,6 +2084,9 @@ class Handler(BaseHTTPRequestHandler):
                     auditor.devolver(cid)
                 elif ac == "resolver":
                     auditor.devolver(cid, "resolvido", "você marcou no painel")
+                elif ac == "bonus":  # 🎁 dias a mais (MED / fidelização)
+                    venc = auditor.aplicar_bonus(cid, dados.get("dias"), quem="você (painel)")
+                    return self._json({"ok": True, "texto": f"🎁 vence agora em {venc}", "caso": auditor.caso(cid)})
                 elif ac == "instruir":
                     mats = [m for m in re.findall(r"\bm\d{1,4}\b", str(dados.get("materiais") or ""))]
                     enviado = auditor.instruir(cid, dados.get("texto") or "", (), mats)

@@ -32,8 +32,9 @@ TOKEN = os.environ.get("JARVIS_GATILHO_TOKEN", "")
 
 
 def eh_pagamento(texto):
+    """Pagamento recebido ou 🧾 MED (contestação do PIX)."""
     t = (texto or "").upper()
-    return "FASTFLOW" in t and "RECEBIDO" in t
+    return "FASTFLOW" in t and ("RECEBIDO" in t or ("MED" in t.split() or "MED:" in t or "MED FASTFLOW" in t))
 
 
 def enviar_ao_jarvis(texto):

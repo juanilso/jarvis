@@ -632,7 +632,8 @@ def encaminhar_pagamento(texto, origem):
 def tratar_pagamento(msg):
     """Mensagens de pagamento: do grupo/canal configurado ou encaminhadas por você. True = era pagamento."""
     texto = msg.get("text") or msg.get("caption") or ""
-    if "FASTFLOW" not in texto.upper() or "RECEBIDO" not in texto.upper():
+    t_up = texto.upper()
+    if "FASTFLOW" not in t_up or not ("RECEBIDO" in t_up or "MED FASTFLOW" in t_up or "MED:" in t_up):
         return False
     chat_id = str(msg["chat"]["id"])
     if chat_id not in PAGAMENTOS_CHATS and chat_id not in ALLOWED:
