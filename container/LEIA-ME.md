@@ -111,6 +111,23 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.27.0 — Correção do atendimento: a IA não afirma o que o sistema não fez
+
+Causas encontradas (nos relatos de clientes “ela diz que ativou e não ativou”, “pede o comprovante de novo”):
+- Login NOVO gerado pelo app ao reinstalar (vem com pouco tempo) era tratado como “acesso ativo, é técnico, feche e abra” — sem renovar. Agora só conta como ativo de verdade com 5+ dias e sem o cliente falar em pagamento.
+- Qualquer renovação dos últimos 4 dias (do login antigo) virava “seu acesso já está renovado” — mesmo com o cliente usando outro login. Agora o fato diz qual login foi renovado e que não vale para outro.
+- Comprovante que não passava na conferência automática (valor fora da tabela, recebedor, data) virava “vou conferir”, o aviso ia só para o painel e o comprovante era descartado (por isso ela pedia de novo). Agora o comprovante fica guardado e o caso vai para você na hora no WhatsApp da auditoria.
+- Pagamento com valor fora da tabela (mais telas / período maior) dizia “estou liberando, confirmo em instantes”. Agora diz que o responsável confirma o plano e te chama.
+
+O que entrou:
+- **🛑 Trava da verdade**: Juliana e auditor não conseguem mais dizer que renovaram/ativaram/liberaram se o sistema não renovou aquele login nas últimas 24 h. A mensagem é trocada por uma honesta e o caso vai para você (🛑 Renovação não concluída).
+- **📂 Dossiê do sistema** em toda resposta (Juliana e auditor): pagamentos do telefone, comprovantes da conversa, logins citados conferidos no painel agora (vencido / login novo com pouco tempo / ativo de verdade / não existe) e as renovações feitas.
+- **Login novo do app**: se o pagamento renovou um login e o cliente manda outro (vencido ou com pouco tempo), o sistema renova o que ele usa com o mesmo pagamento — sem precisar dizer “não é o meu”.
+- **`A9 renova 3 2`** no WhatsApp da auditoria (3 meses, 2 telas; ou `A9 renova LOGIN 1`): renova, avisa o cliente e devolve à Juliana.
+- **Regra fixa**: os apps geram o acesso sozinhos; a única coisa a pedir é o login da tela; nunca pedir senha nem mandar criar/trocar login.
+- **📱 Guia dos aplicativos** (💬 Conversas → 🎬 Materiais): você escreve como reconhecer cada app, onde fica o login e os passos. Quem lê os prints e a Juliana/auditor seguem.
+- **🧠 Lições** (🕵️ Auditoria): cada caso resolvido com o OK do cliente vira uma lição curta que a Juliana e o auditor usam nos próximos; você apaga as erradas.
+
 ## Jarvis 2.26.0 — Juliana sem pedir de novo o que já recebeu, login trocado, IA mais forte e auditor objetivo
 
 - **🔁 “O login que você renovou não é o meu”**: se o pagamento desta conversa (comprovante ou PIX do FastFlow) renovou um login nas últimas 48 h e o cliente diz que o certo é outro, o Jarvis renova o login certo com o MESMO pagamento, sem pedir comprovante, e te avisa no 🗒 Resumo para conferir o login que recebeu por engano. Uma correção por pagamento; uma segunda troca vai para você.

@@ -53,6 +53,10 @@ main{flex:1;display:flex;min-height:0}
   <textarea id="mtLeg" placeholder="Legenda que vai junto no WhatsApp (opcional)" style="padding:6px 8px;border-radius:8px;border:1px solid var(--ln);background:var(--p);color:var(--t);font:inherit;min-height:40px;resize:vertical"></textarea>
   <div style="display:flex;gap:8px;align-items:center"><button class="btn pri" id="mtEnviar">⬆️ Adicionar à Juliana</button><span id="mtProg" style="font-size:12.5px;color:var(--m)"></span></div>
  </div></div>
+ <details id="guiaBox" style="margin:10px 0"><summary style="cursor:pointer"><b>📱 Guia dos aplicativos</b> <span class="mt">— como reconhecer cada app, onde fica o login e os passos. Quem lê os prints e a Juliana/auditor seguem isto.</span></summary>
+  <textarea id="guiaTxt" style="padding:6px 8px;border-radius:8px;border:1px solid var(--ln);background:var(--p);color:var(--t);font:inherit;width:100%;min-height:220px;margin-top:6px;font-family:ui-monospace,monospace;font-size:12.5px"></textarea>
+  <div style="display:flex;gap:6px;align-items:center;margin-top:6px"><button class="btn pri" id="guiaOk">💾 Salvar guia</button><button class="btn" id="guiaEx">Ver exemplo</button><span class="mt" id="guiaSt"></span></div>
+ </details>
  <input id="mtBusca" placeholder="🔎 buscar material" style="padding:6px 8px;border-radius:8px;border:1px solid var(--ln);background:var(--p);color:var(--t);font:inherit;margin:10px 0;min-width:240px">
  <div id="mtLista"></div>
  </div>
@@ -80,6 +84,7 @@ main{flex:1;display:flex;min-height:0}
    <label>Juntar os avisos “não resolvido” a cada <input id="auLote" type="number" min="2" max="240" style="padding:6px 8px;border-radius:8px;border:1px solid var(--ln);background:var(--p);color:var(--t);font:inherit;width:70px"> min</label>
    <div><button class="btn pri" id="auSalvar">💾 Salvar</button> <span class="mt" id="auSalvo"></span></div>
   </div></div></details>
+ <details style="margin:6px 0 10px"><summary style="cursor:pointer">🧠 Lições dos casos resolvidos <span class="mt">(a Juliana e o auditor usam as 15 mais recentes; apague as erradas)</span></summary><div id="licLista"></div></details>
  <div style="display:flex;gap:6px;margin-bottom:8px"><button class="btn" id="auAbertos">Abertos</button><button class="btn" id="auTodos">Todos (30 dias)</button></div>
  <div id="auLista"></div>
  </div>
@@ -175,7 +180,7 @@ let vista="conversas",filtro="aberto",casos=[];
 $("vista").querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>mudarVista(b.dataset.v));
 function mudarVista(v){vista=v;$("vista").querySelectorAll("[data-v]").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
   document.querySelector("main").style.display=v==="conversas"?"flex":"none";$("status").style.display=v==="status"?"block":"none";
-  $("resumo").style.display=v==="resumo"?"block":"none";$("recado").style.display=v==="recado"?"block":"none";$("materiais").style.display=v==="materiais"?"block":"none";$("auditoria").style.display=v==="auditoria"?"block":"none";if(v==="auditoria")carregarAud();if(v==="materiais")carregarMat();if(v==="status")carregarCasos();if(v==="resumo")carregarResumo();if(v==="recado")carregarRecado()}
+  $("resumo").style.display=v==="resumo"?"block":"none";$("recado").style.display=v==="recado"?"block":"none";$("materiais").style.display=v==="materiais"?"block":"none";$("auditoria").style.display=v==="auditoria"?"block":"none";if(v==="auditoria"){carregarAud();carregarConh()}if(v==="materiais"){carregarMat();carregarConh()}if(v==="status")carregarCasos();if(v==="resumo")carregarResumo();if(v==="recado")carregarRecado()}
 async function acaoStatus(acao,botao){const b=$(botao),txt=b.textContent;b.disabled=true;b.textContent="⏳ …";let r;
   try{r=await (await fetch("/api/whatsapp/acao",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({acao})})).json()}catch(e){r={erro:"sem conexão"}}
   b.disabled=false;b.textContent=txt;$("sSaida").style.display="block";$("sSaida").textContent=r.texto||("⚠ "+(r.erro||"falhou"));carregarCasos()}
@@ -298,6 +303,13 @@ $("auSalvar").onclick=async()=>{const en={};document.querySelectorAll("[data-en]
   $("auSalvo").textContent=r.ok?"✅ salvo":"⚠ "+(r.erro||"falhou");carregarAud(true)};
 $("avOk").onclick=async()=>{const r=await auPost({acao:"aviso",texto:$("avTxt").value,horas:$("avH").value});$("avSt").textContent=r.ok?"✅ ligado":"⚠ "+(r.erro||"falhou");carregarAud(true)};
 $("avOff").onclick=async()=>{await auPost({acao:"aviso",texto:""});$("avTxt").value="";carregarAud(true)};
+let conh={};
+async function carregarConh(){try{conh=await (await fetch("/api/conhecimento")).json()}catch(e){return}
+  if(document.activeElement!==$("guiaTxt"))$("guiaTxt").value=conh.guia||"";$("guiaTxt").placeholder=conh.exemplo||"";
+  $("licLista").innerHTML=(conh.licoes||[]).length?conh.licoes.map(l=>`<div class="caso" style="grid-template-columns:1fr auto" data-l="${esc(l.id)}"><div>${esc(l.x)}<div class="mt">${hora(l.t)}${l.origem?" · caso "+esc(l.origem):""}</div></div><button class="btn" data-apl>🗑</button></div>`).join(""):'<div class="vazio">Nenhuma lição ainda: elas nascem dos casos que o auditor resolve com o OK do cliente.</div>';
+  $("licLista").querySelectorAll("[data-apl]").forEach(b=>b.onclick=async()=>{await fetch("/api/conhecimento",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({acao:"apagar_licao",id:b.closest("[data-l]").dataset.l})});carregarConh()})}
+$("guiaOk").onclick=async()=>{const r=await (await fetch("/api/conhecimento",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({acao:"guia",texto:$("guiaTxt").value})})).json();$("guiaSt").textContent=r.ok?"✅ salvo: vale já na próxima mensagem":"⚠ falhou"};
+$("guiaEx").onclick=()=>{if(!$("guiaTxt").value.trim()||confirm("Trocar o texto pelo exemplo?"))$("guiaTxt").value=conh.exemplo||""};
 if(location.hash==="#auditoria")mudarVista("auditoria");
 if(location.hash==="#status")mudarVista("status");
 if(location.hash==="#resumo")mudarVista("resumo");

@@ -1391,6 +1391,10 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(corpo)
             return None
+        if url.path == "/api/conhecimento":  # 📚 guia dos aplicativos + lições dos casos resolvidos
+            import conhecimento
+            return self._json({"guia": conhecimento.guia(), "exemplo": conhecimento.EXEMPLO_GUIA,
+                               "licoes": list(reversed(conhecimento.licoes()))})
         if url.path == "/api/auditoria":  # 🕵️ casos, configuração e aviso do momento
             import auditor
             import aviso_momento
@@ -2082,6 +2086,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": False, "erro": "ação desconhecida"}, 400)
             except ValueError as e:
                 return self._json({"ok": False, "erro": str(e)}, 400)
+        if url.path == "/api/conhecimento":  # 📚 salvar o guia · apagar uma lição
+            import conhecimento
+            if dados.get("acao") == "guia":
+                return self._json({"ok": True, "guia": conhecimento.salvar_guia(dados.get("texto") or "")})
+            if dados.get("acao") == "apagar_licao":
+                conhecimento.apagar_licao(str(dados.get("id") or ""))
+                return self._json({"ok": True})
+            return self._json({"ok": False, "erro": "ação desconhecida"}, 400)
         if url.path == "/api/auditoria":  # 🕵️ salvar_cfg · assumir · devolver · resolver · instruir · aviso
             import auditor
             import aviso_momento

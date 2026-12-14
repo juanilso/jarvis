@@ -20,6 +20,9 @@ MENSAGENS = {
                        " || Recebemos seu pagamento de {valor}, {nome}! ✅ O acesso *{login}* está ativo até *{vencimento}*. 🙌"),
     "pag_renovado": "✅ Pagamento de {valor} recebido e acesso *{login}* renovado até *{vencimento}*! Obrigado! 🙌",
     "pag_liberando": "✅ Pagamento recebido! Estou liberando seu acesso e confirmo por aqui em instantes. 🙏",
+    "pag_plano_conferir": ("Recebi o seu pagamento de {valor} ✅. Esse valor é de um plano diferente dos que tenho aqui, então "
+                           "o responsável vai confirmar os meses e as telas do seu login *{login}* e eu te aviso assim que "
+                           "estiver liberado. 🙏"),
     "pag_pedir_login": ("Olá {nome}! ✅ Recebemos seu pagamento de {valor}. Para eu liberar seu acesso, me envia o seu "
                         "*login (usuário)* do aplicativo, por favor."
                         " || Oi {nome}, tudo bem? Seu pagamento de {valor} chegou! ✅ Me passa o seu *usuário* do app "
@@ -60,6 +63,7 @@ NOMES_MENSAGENS = {
     "pag_confirmado": "Pagamento recebido (acesso já estava renovado)",
     "pag_renovado": "Pagamento recebido e renovado pelo Jarvis",
     "pag_liberando": "Pagamento recebido, renovação manual (você renova)",
+    "pag_plano_conferir": "Pagamento com valor fora da tabela de planos: o dono confirma meses/telas",
     "pag_pedir_login": "Pagamento recebido sem login: pedir o login",
     "pag_ja_renovado": "Cliente avisa que pagou e o Jarvis já tinha renovado",
     "pag_login_nao_achado": "Login do pagamento não existe: ensinar a achar no app (Perfil)",

@@ -141,6 +141,17 @@ BASE:
 """
 
 REGRAS_PAINEL = """
+COMO FUNCIONAM OS APLICATIVOS (regra fixa do dono):
+- Os aplicativos GERAM O ACESSO SOZINHOS: o cliente não cria, não digita e não altera login nem senha. A ÚNICA coisa
+  que você precisa do cliente é o LOGIN (usuário) que aparece na tela do app — por texto ou print. Nunca peça senha,
+  nunca mande criar/trocar login, nunca mande “digitar o login e a senha”.
+- Se o cliente REINSTALOU o app, aparece um LOGIN NOVO: isso é normal. O login que vale é o que está na tela AGORA. O
+  sistema renova esse login novo com o pagamento (não peça outro comprovante para isso).
+- Quem renova é o SISTEMA. Você NUNCA diz que renovou, ativou ou liberou: isso só é verdade quando o DOSSIÊ DO SISTEMA
+  mostrar a renovação. Sem ela, diga o que falta (login, comprovante) ou que o responsável vai finalizar.
+- Não invente preço, plano, prazo nem passo a passo: use a BASE, o GUIA DOS APLICATIVOS e o DOSSIÊ. Se o print do
+  cliente não bate com o que você ia orientar, siga o que está no print.
+
 AÇÕES AUTOMÁTICAS (o sistema executa; você só escreve a marca, numa linha sozinha, sem mais nada na mensagem):
 - Cliente quer saber o vencimento / se o acesso está ativo: se ele já disse o login, escreva [[CONSULTAR:login]];
   se não disse, mas o sistema conhece o login dele (veja SITUAÇÃO ATUAL), escreva [[CONSULTAR:]];
@@ -2505,11 +2516,21 @@ PEDIDO_LOGIN = ("Esta é uma tela de aplicativo de TV/IPTV enviada por um client
                 "— ou exatamente: SEM_LOGIN (se não houver ou estiver ilegível).")
 
 
+def _pedido_imagem():
+    """O pedido de leitura de imagem + o guia dos aplicativos do dono (onde fica o login em cada app)."""
+    try:
+        import conhecimento
+        return PEDIDO_IMAGEM + conhecimento.para_imagem()
+    except Exception:  # noqa: BLE001
+        return PEDIDO_IMAGEM
+
+
 def _segunda_olhada_login(imagens):
     """Segunda opinião só para achar o login no print (Gemini; sem ele, o modelo forte do gateway)."""
     r = ""
     try:
-        r = _gemini_midia(PEDIDO_LOGIN, [{"inline_data": {"mime_type": "image/jpeg", "data": b}} for b in imagens])
+        import conhecimento
+        r = _gemini_midia(PEDIDO_LOGIN + conhecimento.para_imagem(), [{"inline_data": {"mime_type": "image/jpeg", "data": b}} for b in imagens])
     except Exception:  # noqa: BLE001
         try:
             conteudo = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": b}} for b in imagens]
@@ -2528,21 +2549,21 @@ def _ver(imagens, pedido):
     conteudo = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": b}} for b in imagens]
     conteudo.append({"type": "text", "text": pedido})
     try:
-        r = _chamar_modelo(PEDIDO_IMAGEM, [{"role": "user", "content": conteudo}], max_tokens=500, forte=True, tempo=90)
+        r = _chamar_modelo(_pedido_imagem(), [{"role": "user", "content": conteudo}], max_tokens=500, forte=True, tempo=90)
         _CAMINHO["imagem"] = "modelo do gateway"
         return r
     except Exception as x:  # noqa: BLE001
         erros = [f"gateway: {str(x)[:150]}"]
         try:
             partes = [{"inline_data": {"mime_type": "image/jpeg", "data": b}} for b in imagens]
-            r = _gemini_midia(PEDIDO_IMAGEM + "\n\n" + pedido, partes)
+            r = _gemini_midia(_pedido_imagem() + "\n\n" + pedido, partes)
             _CAMINHO["imagem"] = f"Gemini (reserva: o gateway falhou: {str(x)[:120]})"
             return r
         except Exception as g:  # noqa: BLE001
             erros.append(f"Gemini: {str(g)[:150]}")
         try:  # ChatGPT (gateway OpenAI do painel) vendo a imagem
             import chatgpt
-            r = chatgpt.ver_imagem(PEDIDO_IMAGEM + "\n\n" + pedido, imagens)
+            r = chatgpt.ver_imagem(_pedido_imagem() + "\n\n" + pedido, imagens)
             _CAMINHO["imagem"] = "ChatGPT (reserva: " + " | ".join(erros)[:160] + ")"
             return r
         except Exception as g:  # noqa: BLE001
@@ -3073,6 +3094,11 @@ def _responder(chat, nome, minha):
                 aviso = (aviso + " " if aviso else "") + x_aud
         except Exception as e_a:  # noqa: BLE001
             print("atendimento: auditor:", e_a, flush=True)
+        try:  # 📚 guia dos aplicativos (você escreve) e lições dos casos resolvidos
+            import conhecimento
+            regras += conhecimento.bloco()
+        except Exception as e_c:  # noqa: BLE001
+            print("atendimento: conhecimento:", e_c, flush=True)
         try:  # 🎬 materiais do dono (tutoriais, qual app, como configurar): a Juliana vê só a lista
             import materiais
             ja_m = [m for m, t in e.get("materiais_env", {}).get(chat, {}).items() if t > time.time() - 7 * 86400]
@@ -3126,6 +3152,26 @@ def _responder(chat, nome, minha):
             resposta = _pacote_adulto(e, chat, nome, resposta)
         if "[[DIFICULDADE" in resposta:
             resposta = _dificuldade(e, chat, nome, resposta, texto)
+        if erro is None and not pend and painel_api.configurado():  # 🛑 trava da verdade: só o SISTEMA diz que renovou
+            try:
+                falso = pagamentos.afirmacao_falsa(chat, resposta)
+            except Exception as e_v:  # noqa: BLE001
+                print("atendimento: trava da verdade:", e_v, flush=True)
+                falso = ""
+            if falso:
+                print(f"atendimento: 🛑 resposta barrada ({falso}): {resposta[:160]!r}", flush=True)
+                resposta = random.choice([
+                    "Ainda não consegui concluir a renovação aqui no sistema. Já passei para o responsável finalizar agora "
+                    "e te aviso assim que estiver liberado 🙏",
+                    "Deixa eu ser sincera: a renovação ainda não foi concluída no sistema. O responsável já foi avisado para "
+                    "finalizar agora, e eu te confirmo por aqui assim que estiver ativo 🙏"])
+                try:
+                    import auditor
+                    auditor.sinal(LINHA, chat, f"🛑 a IA ia dizer que renovou, mas {falso}. Login(s) que o cliente mandou: "
+                                               f"{', '.join(pagamentos._logins_da_conversa(chat)[:3]) or '?'}",
+                                  "travou_renovacao", nome=nome, e=e)
+                except Exception as e_a:  # noqa: BLE001
+                    print("atendimento: auditor (trava):", e_a, flush=True)
         if erro is None and PAUSA.search(texto or "") and DESPEDIDA.search(resposta or "") and len(resposta) < 400:
             resposta = random.choice(["Combinado! Fico aqui no aguardo 😉 Me avisa quando terminar.",
                                       "Tranquilo, faz com calma. Quando terminar, me conta se deu certo 👍",

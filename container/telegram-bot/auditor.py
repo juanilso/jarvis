@@ -38,11 +38,11 @@ PADRAO = {"nome": "Reginaldo", "numero_publico": "", "passar_numero": True, "avi
           "med_bonus_dias": 7, "bonus_auto": True, "bonus_max": 7, "versao": 2,
           "resumo_horas": "12:00,19:00", "devolver_h": 24, "lote_min": 10}
 
-TIPOS = {"med": "🧾 MED: contestação do PIX no banco", "estorno": "💸 Pediu estorno/cancelamento", "golpe": "🚨 Falou em golpe/reclamação",
+TIPOS = {"travou_renovacao": "🛑 Renovação não concluída", "conferir_plano": "💰 Pagou valor fora da tabela", "med": "🧾 MED: contestação do PIX no banco", "estorno": "💸 Pediu estorno/cancelamento", "golpe": "🚨 Falou em golpe/reclamação",
          "corte_cedo": "⏱️ Possível corte antes do tempo", "nao_resolvido": "🧩 Juliana não resolveu",
          "humano": "📞 Pediu atendente", "contato_direto": "📲 Chamou no número da auditoria", "dono": "🙋 Aberto por você"}
-GRAVIDADE = {"med": 6, "estorno": 5, "golpe": 5, "corte_cedo": 4, "contato_direto": 3, "nao_resolvido": 2, "humano": 1, "dono": 3}
-URGENTES = ("med", "estorno", "golpe", "corte_cedo", "contato_direto")
+GRAVIDADE = {"travou_renovacao": 5, "conferir_plano": 5, "med": 6, "estorno": 5, "golpe": 5, "corte_cedo": 4, "contato_direto": 3, "nao_resolvido": 2, "humano": 1, "dono": 3}
+URGENTES = ("travou_renovacao", "conferir_plano", "med", "estorno", "golpe", "corte_cedo", "contato_direto")
 
 ESTORNO = re.compile(r"estorn|reembols|chargeback|\bdevolu[cç][aã]o\b|devolv\w*[^.?!\n]{0,20}(dinheiro|valor|pagamento|grana)|"
                      r"(meu|o) dinheiro de volta|quero (o |meu )?dinheiro|\bquero cancelar\b|cancelamento|cancelar tudo|cancel\w*[^.?!\n]{0,15}(compra|pagamento|assinatura|pix)|"
@@ -301,9 +301,9 @@ def _n_midias(c):
         return 0
 
 
-RODAPE = "↩️ Para orientar: *{id}: o que fazer* (ou arraste esta mensagem)"
+RODAPE = "↩️ Para orientar: *{id}: o que fazer* (ou arraste esta mensagem) · renovar: *{id} renova 3 2*"
 AJUDA = ("Responda com o número do caso:\n• *{id}: o que dizer ao cliente* (eu escrevo e mando)\n• *{id} assume* · "
-         "*{id} devolve* · *{id} resolvido* · *{id} bonus 7* (dias a mais)\n• *{id} material m2* · foto/PDF com a legenda *{id}* (eu repasso)\n"
+         "*{id} devolve* · *{id} resolvido* · *{id} bonus 7* (dias a mais) · *{id} renova 3 2* (3 meses, 2 telas)\n• *{id} material m2* · foto/PDF com a legenda *{id}* (eu repasso)\n"
          "Ou arraste esta mensagem para responder.")
 
 
@@ -411,6 +411,13 @@ def devolver(cid, status="devolvido", motivo=""):
             at._salvar_estado(e)
         at.caixa_registrar(c["chat"], "sistema", f"🕵️ {cfg()['nome']} saiu da conversa ({'resolvido' if status == 'resolvido' else 'devolvido'})"
                                                  " · a Juliana volta a atender")
+    if status == "resolvido" and "confirmou" in (motivo or ""):  # 🧠 o que funcionou vira lição para os próximos
+        try:
+            import conhecimento
+            at_l = linhas.modulos(c["linha"])[0]
+            conhecimento.aprender_do_caso(c, at_l._historico(c["chat"]), at_l._chamar_modelo)
+        except Exception as x:  # noqa: BLE001
+            print("auditor: lição:", x, flush=True)
     return c
 
 
@@ -468,17 +475,13 @@ def contexto(c, linha_atual):
     if ins:
         partes.append("INSTRUÇÕES DO DONO PARA ESTE CASO (siga, a mais nova vale mais): " +
                       " | ".join(f"[{time.strftime('%d/%m %H:%M', time.localtime(i['t']))}] {i['x']}" for i in ins[-6:]))
-    if c.get("login"):
-        try:
-            import painel_api
-            if painel_api.configurado():
-                inf = painel_api.consultar(c["login"])
-                exp = float(inf.get("exp") or 0)
-                partes.append(f"LOGIN {c['login']}: vence {inf.get('vencimento')} — " +
-                              ("ATIVO (não é pagamento: o problema é técnico/aparelho/app)." if exp > time.time()
-                               else "VENCIDO."))
-        except Exception:  # noqa: BLE001
-            pass
+    try:  # 📂 o que o sistema sabe de verdade: pagamentos, comprovantes e logins conferidos no painel
+        import pagamentos
+        dos = pagamentos.dossie(c["chat"])
+        if dos:
+            partes.append(dos)
+    except Exception as x:  # noqa: BLE001
+        print("auditor: dossiê:", x, flush=True)
     partes.append(f"CASO {c['id']}: {TIPOS.get(c['tipo'], c['tipo'])} — {c.get('motivo', '')[:300]}")
     bmax = int(cfg().get("bonus_max") or 0)
     if bmax and not c.get("med") and not c.get("bonus"):
@@ -649,6 +652,9 @@ def _escrever(c, instrucao, interno=False):
     primeira = primeira_vez(at, c["chat"], c) if c["linha"] != linhas.AUDITOR else not any(m["p"] == "bot" for m in hist)
     regras = regras_assumido(c["linha"], c["chat"], c, primeira)
     try:
+        regras += at.REGRAS_PAINEL.split("AÇÕES AUTOMÁTICAS")[0]  # regras fixas do dono (apps, login, nunca dizer que renovou)
+        import conhecimento
+        regras += conhecimento.bloco()
         import materiais
         regras += materiais.bloco_prompt(c["linha"])
     except Exception:  # noqa: BLE001
@@ -671,6 +677,18 @@ def _enviar_ao_cliente(c, texto, mats=()):
     except Exception:  # noqa: BLE001
         ids = []
     ids = list(dict.fromkeys(list(mats) + ids))
+    if texto:
+        try:
+            import pagamentos
+            falso = pagamentos.afirmacao_falsa(c["chat"], texto)
+        except Exception:  # noqa: BLE001
+            falso = ""
+        if falso:
+            print(f"auditor: 🛑 mensagem barrada ({falso}): {texto[:160]!r}", flush=True)
+            texto = ("Ainda não consegui concluir a renovação no sistema. O responsável já foi avisado para finalizar agora e "
+                     "eu te confirmo assim que estiver ativo 🙏")
+            threading.Thread(target=_ao_dono, args=(f"🛑 *{c['id']}*: barrei uma mensagem que dizia que o acesso foi "
+                                                    f"renovado ({falso}).\n{RODAPE.format(id=c['id'])}",), daemon=True).start()
     if c["linha"] != linhas.AUDITOR and texto:
         texto = f"{assinatura()}\n{texto}"
     if texto:
@@ -941,6 +959,34 @@ def do_dono(at3, chat, texto, dados):
         if re.fullmatch(r"(resolvid\w*|encerr\w*|finaliz\w*|fech\w*|ok resolvido)( .{0,30})?[.!]*", low):
             devolver(cid, "resolvido", "você marcou")
             return _dizer(at3, chat, f"✅ {cid} marcado como resolvido. A Juliana volta a atender.")
+        mr = re.fullmatch(r"renov\w*\s+(?:o\s+)?(?:login\s+)?([\w.@-]{3,40}\s+)?(\d{1,2})\s*(?:m|mes|meses|mês)?"
+                          r"(?:\s+(\d{1,2})\s*(?:t|tela|telas)?)?[.!]*", low)
+        if mr:  # “A9 renova 3 2” / “A9 renova login123 3 2”: 3 meses, 2 telas
+            login_r = (mr.group(1) or "").strip() or c.get("login")
+            if not login_r:
+                return _dizer(at3, chat, f"⚠ {cid} sem login. Mande: *{cid} renova LOGIN 3 2* (3 meses, 2 telas)")
+            import painel_api
+            novo = painel_api.renovar(login_r, int(mr.group(2)), referencia=f"dono-{cid}-{int(time.time())}",
+                                      conexoes=int(mr.group(3)) if mr.group(3) else None)
+            venc = (novo or {}).get("vencimento") or "?"
+            txt_c = f"✅ Prontinho! Seu acesso *{login_r}* foi renovado até *{venc}*. É só fechar e abrir o aplicativo. 🙌"
+            cc = caso(cid)
+            linha_c = linhas.modulos(cc["linha"])[0]
+            linha_c.enviar(cc["chat"], txt_c)
+            linha_c._guardar(cc["chat"], "bot", txt_c, caixa_papel="sistema")
+            with _trava:
+                d = _ler()
+                _ev(d["casos"][cid], f"✅ você renovou {login_r}: {mr.group(2)} mês(es)" + (f", {mr.group(3)} tela(s)" if mr.group(3) else "")
+                    + f" · vence {venc}")
+                d["casos"][cid]["renovado"] = {"login": login_r, "t": time.time(), "vencimento": venc}
+                _salvar(d)
+            try:
+                import pagamentos
+                pagamentos.registrar_manual(cc["chat"], login_r, venc, f"dono-{cid}")
+            except Exception as x:  # noqa: BLE001
+                print("auditor: registrar renovação:", x, flush=True)
+            devolver(cid, "resolvido", f"renovado por você até {venc}")
+            return _dizer(at3, chat, f"✅ {cid}: {login_r} renovado até {venc}. Avisei o cliente e devolvi à Juliana.")
         mb = re.fullmatch(r"(?:d[aê]r?\s+)?b[oô]nus(?:\s+(?:de\s+)?(\d{1,2}))?(?:\s*dias?)?[.!]*", low)
         if mb:
             venc = aplicar_bonus(cid, mb.group(1), quem="você (WhatsApp)")
