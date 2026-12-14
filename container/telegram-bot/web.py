@@ -1353,6 +1353,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(at_l.caixa_conversa(q["chat"][0]))
             if q.get("casos"):
                 return self._json({"casos": at_l.casos()})
+            if q.get("q"):  # 🔎 busca em todas as conversas guardadas
+                return self._json({"conversas": at_l.caixa_buscar(q["q"][0]), "linhas": [{"n": n, "nome": linhas.nome(n)} for n in linhas.lista()],
+                                   "ligado": at_l.resumo().get("ligado", True), "busca": True})
             return self._json({"conversas": at_l.caixa_lista(), "linhas": [{"n": n, "nome": linhas.nome(n)} for n in linhas.lista()],
                                "ligado": at_l.resumo().get("ligado", True)})
         if url.path == "/api/tgweb/status":  # 🌐 Telegram Web: vigia do servidor ligado? último reinício?
@@ -1568,6 +1571,17 @@ class Handler(BaseHTTPRequestHandler):
             if a == "pagamento_login":  # completar um pagamento sem login pelo painel (renova e avisa o cliente)
                 import pagamentos
                 return self._json({"ok": True, "texto": pagamentos.completar_login(str(d.get("id") or ""), str(d.get("login") or "").strip())})
+            if a in ("caixa_nova", "caixa_historico"):  # ➕ nova conversa pelo número · 📥 histórico do WhatsApp
+                at_l = linhas.modulos(d.get("linha") or 1)[0]
+                try:
+                    if a == "caixa_nova":
+                        return self._json(dict(at_l.caixa_nova(str(d.get("telefone") or "")), ok=True))
+                    return self._json({"ok": True, "importados": at_l.caixa_importar_whatsapp(str(d.get("chat") or ""))})
+                except ValueError as x:
+                    return self._json({"ok": False, "erro": str(x)}, 400)
+                except Exception as x:  # noqa: BLE001
+                    return self._json({"ok": False, "erro": f"o WhatsApp não devolveu o histórico ({type(x).__name__}); "
+                                                            "veja se o QR Code está conectado"}, 502)
             if a in ("caixa_enviar", "caixa_assumir", "caixa_devolver"):  # 💬 Conversas do painel
                 at_l = linhas.modulos(d.get("linha") or 1)[0]
                 chat = str(d.get("chat") or "")

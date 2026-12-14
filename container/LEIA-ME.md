@@ -111,6 +111,12 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.25.0 — 💬 Nova conversa pelo número, busca em todas as conversas e histórico do WhatsApp
+
+- **➕ Nova conversa** (💬 Conversas, ao lado da busca): digite DDD + número; o Jarvis acha o contato no WhatsApp, abre a conversa no topo da lista e puxa as mensagens antigas que o aparelho ainda tem. Você escreve e envia dali (o robô fica calado nessa conversa, como sempre que você responde).
+- **🔎 Busca em todas as conversas guardadas** (60 dias), não só nas 80 da lista: nome, número, login e o texto das mensagens. Se não achar e você digitou um número, aparece “➕ Abrir conversa com …”.
+- **📥 Histórico** (no topo da conversa): puxa do WhatsApp as mensagens antigas e junta às do painel, sem repetir. O que foi enviado pelo seu número aparece como “📱 enviado pelo WhatsApp”; fotos e áudios antigos aparecem só como aviso (não são baixados).
+
 ## Jarvis 2.24.0 — 🧾 MED do FastFlow (contestação do PIX) → auditor chama o cliente e oferece dias a mais
 
 - O leitor de pagamentos e o bot passam a reconhecer o alerta **“MED FASTFLOW”** (aberto, cancelado, rejeitado, aceito).

@@ -302,6 +302,140 @@ def caixa_lista(n=80):
     return out
 
 
+def caixa_buscar(termo, n=60):
+    """🔎 Busca em TODAS as conversas guardadas (60 dias), não só nas 80 da lista: nome, número, login e o texto."""
+    termo = str(termo or "").strip().lower()
+    if not termo:
+        return caixa_lista()
+    dig = re.sub(r"\D", "", termo)
+    try:
+        idx = json.load(open(os.path.join(CAIXA, "indice.json"), encoding="utf-8"))
+    except (OSError, ValueError):
+        idx = {}
+    e = _ler_estado()
+    achados = {}
+    for chat in idx:
+        num = str(_numero(e, chat))
+        campos = f"{e.get('nomes', {}).get(chat, '')} {e.get('logins', {}).get(chat, '')} {chat}".lower()
+        if termo in campos or (len(dig) >= 4 and dig in re.sub(r"\D", "", num + chat)):
+            achados[chat] = ""
+    if len(termo) >= 3 and len(achados) < n:  # procura também dentro das mensagens
+        for chat in sorted(idx, key=lambda c: -idx[c].get("t", 0)):
+            if chat in achados:
+                continue
+            try:
+                with open(_caixa_arq(chat), encoding="utf-8") as f:
+                    for ln in f:
+                        if termo in ln.lower():
+                            x = json.loads(ln).get("x", "")
+                            i = x.lower().find(termo)
+                            achados[chat] = ("…" if i > 40 else "") + x[max(0, i - 40):i + 80]
+                            break
+            except (OSError, ValueError):
+                continue
+            if len(achados) >= n:
+                break
+    agora = time.time()
+    out = []
+    for chat in sorted(achados, key=lambda c: -idx[c].get("t", 0))[:n]:
+        it = idx[chat]
+        ate = e.get("humano", {}).get(chat, 0)
+        out.append({"chat": chat, "numero": _numero(e, chat), "nome": e.get("nomes", {}).get(chat, ""), "t": it.get("t"),
+                    "x": achados[chat] or it.get("x", ""), "p": "cliente" if achados[chat] else it.get("p"),
+                    "nao_lidas": it.get("nao_lidas", 0), "com_voce": int(ate - agora) if ate > agora else 0,
+                    "esperando": chat in e.get("esperando", {}) and ate <= agora})
+    return out
+
+
+def caixa_nova(telefone):
+    """➕ Nova conversa pelo número: acha o chat no WhatsApp, põe na lista e puxa o histórico que o WhatsApp tiver."""
+    tel = re.sub(r"\D", "", str(telefone or ""))
+    if len(tel) in (10, 11):  # sem o 55
+        tel = "55" + tel
+    if not 12 <= len(tel) <= 15:
+        raise ValueError("número inválido: use DDD + número (ex.: 21 98888-7777)")
+    chat = chat_do_telefone(tel)
+    importados = 0
+    try:
+        importados = caixa_importar_whatsapp(chat)
+    except Exception as x:  # noqa: BLE001
+        print("caixa: histórico do WhatsApp:", x, flush=True)
+    with _trava_caixa:
+        arq_i = os.path.join(CAIXA, "indice.json")
+        os.makedirs(CAIXA, exist_ok=True)
+        try:
+            idx = json.load(open(arq_i, encoding="utf-8"))
+        except (OSError, ValueError):
+            idx = {}
+        it = idx.get(chat) or {"x": "➕ nova conversa aberta por você", "p": "sistema", "nao_lidas": 0}
+        it["t"] = time.time()  # aberta agora: vai para o topo da lista
+        idx[chat] = it
+        if True:
+            tmp = arq_i + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(idx, f, ensure_ascii=False)
+            os.replace(tmp, arq_i)
+    return {"chat": chat, "numero": tel, "importados": importados}
+
+
+def caixa_importar_whatsapp(chat, limite=200):
+    """📥 Puxa do WhatsApp as mensagens desta conversa (as que o aparelho ainda tem) e junta às guardadas, sem repetir.
+    Devolve quantas mensagens novas entraram."""
+    r = waha(f"/api/{SESSAO}/chats/{urllib.parse.quote(chat, safe='@.')}/messages?limit={int(limite)}&downloadMedia=false",
+             tempo=60)
+    lista_m = r if isinstance(r, list) else (r.get("messages") or r.get("data") or [])
+    novos = []
+    for m in lista_m:
+        t = m.get("timestamp") or m.get("t") or 0
+        t = float(t) / (1000 if float(t or 0) > 1e11 else 1)
+        corpo = str(m.get("body") or "").strip()
+        if not corpo and m.get("hasMedia"):
+            tipo_m = str((m.get("media") or {}).get("mimetype") or m.get("type") or "")
+            corpo = "[📎 " + ("imagem" if "image" in tipo_m else "áudio" if "audio" in tipo_m or "ptt" in tipo_m
+                            else "vídeo" if "video" in tipo_m else "arquivo") + " — não guardado]"
+        if not t or not corpo:
+            continue
+        novos.append({"t": t, "p": "whats" if m.get("fromMe") else "cliente", "x": corpo[:4000], "w": 1})
+    if not novos:
+        return 0
+    with _trava_caixa:
+        os.makedirs(CAIXA, exist_ok=True)
+        atuais = []
+        try:
+            with open(_caixa_arq(chat), encoding="utf-8") as f:
+                atuais = [json.loads(ln) for ln in f if ln.strip()]
+        except (OSError, ValueError):
+            pass
+        chave = lambda m: (int(m["t"]) // 120, re.sub(r"\W+", "", m.get("x", ""))[:40])  # noqa: E731
+        vistos = {chave(m) for m in atuais}
+        entram = [m for m in novos if chave(m) not in vistos]
+        if not entram:
+            return 0
+        tudo = sorted(atuais + entram, key=lambda m: m["t"])
+        tmp = _caixa_arq(chat) + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            for m in tudo:
+                f.write(json.dumps(m, ensure_ascii=False) + "\n")
+        os.replace(tmp, _caixa_arq(chat))
+        arq_i = os.path.join(CAIXA, "indice.json")
+        try:
+            idx = json.load(open(arq_i, encoding="utf-8"))
+        except (OSError, ValueError):
+            idx = {}
+        ult = tudo[-1]
+        it = idx.get(chat, {"nao_lidas": 0})
+        if ult["t"] >= it.get("t", 0):
+            it.update(t=max(ult["t"], it.get("t", 0)), x=ult["x"][:120], p=ult["p"])
+        else:
+            it.setdefault("x", ult["x"][:120])
+        idx[chat] = it
+        tmp = arq_i + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(idx, f, ensure_ascii=False)
+        os.replace(tmp, arq_i)
+    return len(entram)
+
+
 def caixa_conversa(chat, n=300):
     try:
         with open(_caixa_arq(chat), encoding="utf-8") as f:
