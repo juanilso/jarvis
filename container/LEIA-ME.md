@@ -111,6 +111,17 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.26.0 — Juliana sem pedir de novo o que já recebeu, login trocado, IA mais forte e auditor objetivo
+
+- **🔁 “O login que você renovou não é o meu”**: se o pagamento desta conversa (comprovante ou PIX do FastFlow) renovou um login nas últimas 48 h e o cliente diz que o certo é outro, o Jarvis renova o login certo com o MESMO pagamento, sem pedir comprovante, e te avisa no 🗒 Resumo para conferir o login que recebeu por engano. Uma correção por pagamento; uma segunda troca vai para você.
+- **🧾 Memória do pagamento**: a cada resposta, a Juliana recebe o que o sistema já sabe da conversa (comprovante recebido e guardado, login renovado e quando, correção feita) e não pede de novo. Comprovante reenviado: ela diz o que já foi feito com ele.
+- **⏸ Pausa não é despedida**: “estou fazendo”, “um minuto”, “vou reiniciar”… → ela fica no aguardo, sem “qualquer coisa me chama”.
+- **🧠 IA mais forte quando importa**: pagamento, login, comprovante, reclamação, conversa longa ou com o auditor usam o modelo forte (Sonnet); conversa simples segue no rápido. Prints e comprovantes são lidos pelo modelo forte, e quando a tela é de aplicativo e o login não foi achado, o Gemini dá uma segunda olhada só para achar o usuário (em qualquer posição da tela).
+- **🕵️ Auditor objetivo e mais presente**:
+  - Avisos para você viraram um **panorama** de 4 linhas (problema, o que já foi feito, sugestão, o que precisa de você), sem copiar mensagens nem listar comandos.
+  - Ele **entra sozinho** também quando a Juliana não resolve, quando o cliente pede atendente e no corte antes do tempo, e se apresenta na hora. Você só é chamado quando ele precisa de uma decisão ou em estorno/MED.
+  - **Bônus de cortesia por conta dele**: até 7 dias (configurável), uma vez por caso, quando ajuda a manter o cliente; se não souber o login, ele pergunta e aplica. Você recebe só a confirmação.
+
 ## Jarvis 2.25.0 — 💬 Nova conversa pelo número, busca em todas as conversas e histórico do WhatsApp
 
 - **➕ Nova conversa** (💬 Conversas, ao lado da busca): digite DDD + número; o Jarvis acha o contato no WhatsApp, abre a conversa no topo da lista e puxa as mensagens antigas que o aparelho ainda tem. Você escreve e envia dali (o robô fica calado nessa conversa, como sempre que você responde).

@@ -34,8 +34,8 @@ _trava = threading.RLock()
 _vivo = {"ok": False}
 
 PADRAO = {"nome": "Reginaldo", "numero_publico": "", "passar_numero": True, "avisar": True,
-          "entrar": {"med": True, "estorno": True, "golpe": True, "corte_cedo": False, "nao_resolvido": False, "humano": False},
-          "med_bonus_dias": 7, "bonus_auto": False,
+          "entrar": {"med": True, "estorno": True, "golpe": True, "corte_cedo": True, "nao_resolvido": True, "humano": True},
+          "med_bonus_dias": 7, "bonus_auto": True, "bonus_max": 7, "versao": 2,
           "resumo_horas": "12:00,19:00", "devolver_h": 24, "lote_min": 10}
 
 TIPOS = {"med": "🧾 MED: contestação do PIX no banco", "estorno": "💸 Pediu estorno/cancelamento", "golpe": "🚨 Falou em golpe/reclamação",
@@ -58,6 +58,12 @@ def cfg():
     except (OSError, ValueError):
         salvo = {}
     c = json.loads(json.dumps(PADRAO))
+    if int(salvo.get("versao") or 1) < 2:  # 2.26: o auditor entra também no que a Juliana não resolveu e dá o bônus sozinho
+        salvo.pop("bonus_auto", None)
+        if isinstance(salvo.get("entrar"), dict):
+            for t in ("nao_resolvido", "humano", "corte_cedo"):
+                salvo["entrar"].pop(t, None)
+        salvo["versao"] = 2
     for k, v in salvo.items():
         if k == "entrar" and isinstance(v, dict):
             c["entrar"].update({t: bool(x) for t, x in v.items() if t in c["entrar"]})
@@ -70,7 +76,7 @@ def cfg():
 def salvar_cfg(novo):
     c = cfg()
     for k in ("nome", "numero_publico", "passar_numero", "avisar", "resumo_horas", "devolver_h", "lote_min",
-              "med_bonus_dias", "bonus_auto"):
+              "med_bonus_dias", "bonus_auto", "bonus_max"):
         if k in novo:
             c[k] = novo[k]
     if isinstance(novo.get("entrar"), dict):
@@ -82,6 +88,8 @@ def salvar_cfg(novo):
     c["lote_min"] = max(2, min(int(float(c.get("lote_min") or 10)), 240))
     c["med_bonus_dias"] = max(0, min(int(float(c.get("med_bonus_dias") or 0)), 90))
     c["bonus_auto"] = bool(c.get("bonus_auto"))
+    c["bonus_max"] = max(0, min(int(float(c.get("bonus_max") or 0)), 30))
+    c["versao"] = 2
     os.makedirs(DIR, exist_ok=True)
     _gravar(ARQ_CFG, c)
     return cfg()
@@ -226,6 +234,8 @@ def sinal(linha, chat, texto, tipo, login="", nome="", e=None):
     if entrar:
         assumir(caso_["id"], por="auto", e=e)
         caso_ = caso(caso_["id"]) or caso_
+        if tipo in ("nao_resolvido", "humano", "corte_cedo"):  # o sinal veio depois da resposta: ele se apresenta já
+            threading.Timer(12, _apresentar, args=(caso_["id"],)).start()
     if (novo or subiu) and c_cfg["avisar"] and tipo in URGENTES:
         threading.Thread(target=_avisar_caso, args=(caso_["id"], entrar), daemon=True).start()
     return caso_
@@ -291,9 +301,42 @@ def _n_midias(c):
         return 0
 
 
+RODAPE = "↩️ Para orientar: *{id}: o que fazer* (ou arraste esta mensagem)"
 AJUDA = ("Responda com o número do caso:\n• *{id}: o que dizer ao cliente* (eu escrevo e mando)\n• *{id} assume* · "
          "*{id} devolve* · *{id} resolvido* · *{id} bonus 7* (dias a mais)\n• *{id} material m2* · foto/PDF com a legenda *{id}* (eu repasso)\n"
          "Ou arraste esta mensagem para responder.")
+
+
+def _panorama(c, foco=""):
+    """O aviso para você: a IA lê a conversa e escreve um panorama curto (quem, problema, o que já foi feito,
+    sugestão e o que precisa de você). Sem copiar mensagens do cliente."""
+    nome = cfg()["nome"]
+    cab = f"👤 {c.get('nome') or 'cliente'} ({_fmt_num(c['numero'])})" + (f" · login {c['login']}" if c.get("login") else "")
+    try:
+        at = linhas.modulos(c["linha"])[0]
+        hist = at._historico(c["chat"])[-16:]
+        conversa = "\n".join(f"{ {'cliente': 'Cliente', 'bot': 'Atendimento', 'dono': 'Dono'}.get(m['p'], m['p']) }: {m['x'][:300]}"
+                             for m in hist)
+        evs = "\n".join(e["x"][:200] for e in c.get("eventos", [])[-8:])
+        pedido = (f"Você é o {nome}, auditor de atendimento de uma empresa de assinatura de TV (IPTV). Escreva para o DONO um "
+                  "panorama do caso abaixo, em português, em NO MÁXIMO 4 linhas curtas, neste formato exato:\n"
+                  "Problema: <o que está acontecendo de verdade, em uma frase>\n"
+                  "Já feito: <o que já foi tentado/feito, em uma frase>\n"
+                  "Sugestão: <o que você propõe para resolver e manter o cliente>\n"
+                  "Preciso de você: <a pergunta objetiva ao dono> — ou: Nada, estou cuidando.\n"
+                  "Não copie as mensagens do cliente, não liste opções de comando, não cumprimente."
+                  + (f"\nMotivo do aviso agora: {foco}" if foco else "")
+                  + f"\n\nCASO {c['id']} · {TIPOS.get(c['tipo'], c['tipo'])} · {c.get('motivo', '')[:300]}"
+                  + (f"\nLogin: {c['login']}" if c.get("login") else "")
+                  + f"\n\nLINHA DO TEMPO:\n{evs}\n\nCONVERSA (mais recente por último):\n{conversa}")
+        r = at._chamar_modelo("Você resume casos de atendimento para o dono, de forma objetiva.",
+                              [{"role": "user", "content": pedido}], max_tokens=300, forte=True, tempo=60)
+        r = "\n".join(ln.strip() for ln in r.strip().splitlines() if ln.strip())[:700]
+        if r:
+            return f"{cab}\n{r}"
+    except Exception as x:  # noqa: BLE001
+        print("auditor: panorama:", type(x).__name__, str(x)[:120], flush=True)
+    return f"{cab}\nProblema: {c.get('motivo', '')[:200]}" + (f"\nPreciso de você: {foco}" if foco else "")
 
 
 def _avisar_caso(cid, entrou):
@@ -301,8 +344,8 @@ def _avisar_caso(cid, entrou):
     if not c:
         return
     nome = cfg()["nome"]
-    cab = "🕵️ *Auditoria*" + (f" — já entrei na conversa como {nome}." if entrou else "")
-    _ao_dono(f"{cab}\n{_cartao(c)}\n\n{AJUDA.format(id=c['id'])}")
+    cab = f"🕵️ *{c['id']} · {TIPOS.get(c['tipo'], c['tipo'])}*" + (f" — já entrei na conversa ({nome})" if entrou else "")
+    _ao_dono(f"{cab}\n{_panorama(c)}\n{RODAPE.format(id=c['id'])}")
     with _trava:
         d = _ler()
         if cid in d["casos"]:
@@ -437,6 +480,15 @@ def contexto(c, linha_atual):
         except Exception:  # noqa: BLE001
             pass
     partes.append(f"CASO {c['id']}: {TIPOS.get(c['tipo'], c['tipo'])} — {c.get('motivo', '')[:300]}")
+    bmax = int(cfg().get("bonus_max") or 0)
+    if bmax and not c.get("med") and not c.get("bonus"):
+        partes.append(f"BÔNUS QUE VOCÊ PODE DAR: até {bmax} dias de cortesia, uma vez, quando isso ajudar a manter o cliente "
+                      "(pediu estorno/cancelamento, falou em golpe, ficou sem acesso por falha nossa, corte antes do tempo, "
+                      "instabilidade, demora no atendimento). Ofereça como gesto de cuidado, sem barganhar. Quando ele "
+                      f"ACEITAR, escreva numa linha sozinha [[BONUS:N]] (N = dias, no máximo {bmax}); o sistema aplica e você "
+                      "confirma o novo vencimento.")
+    elif c.get("bonus"):
+        partes.append(f"(Este cliente já ganhou {c['bonus']['dias']} dias de cortesia: vence {c['bonus'].get('vencimento')}.)")
     if c.get("med"):
         m = c["med"]
         bonus = int(cfg().get("med_bonus_dias") or 0)
@@ -521,11 +573,18 @@ def antes_de_responder(at, e, chat, nome, texto):
             c = ativo_no_chat(e, chat, linha) if c2 else None
     if not c:
         return None, _regra_numero(), ""
+    t = detectar(texto)
+    if t and GRAVIDADE.get(t, 0) > GRAVIDADE.get(c["tipo"], 0):  # piorou (ex.: agora pediu estorno): sobe e te avisa
+        sinal(linha, chat, texto, t, e=e)
+    login_e = e.get("logins", {}).get(chat) or (e.get("fichas", {}).get(chat, {}).get("f", {}).get("login") or "")
     with _trava:
         d = _ler()
         if c["id"] in d["casos"]:
+            if login_e and d["casos"][c["id"]].get("login") != login_e:
+                d["casos"][c["id"]]["login"] = login_e
             _ev(d["casos"][c["id"]], f"👤 {texto[:300]}")
             _salvar(d)
+        c = d["casos"].get(c["id"], c)
     return c, regras_assumido(linha, chat, c, primeira_vez(at, chat, c)), contexto(c, linha)
 
 
@@ -546,10 +605,12 @@ def depois_de_responder(at, e, chat, c, resposta):
     linha = int(getattr(at, "LINHA", 1))
     dono_m = re.search(r"\[\[DONO:?\s*([^\]]*)\]\]", resposta)
     encerrar = "[[ENCERRAR" in resposta
-    bonus = "[[BONUS" in resposta
+    mb = re.search(r"\[\[BONUS:?\s*(\d{0,2})\s*\]\]", resposta)
+    bonus = bool(mb)
+    dias_pedidos = int(mb.group(1)) if mb and mb.group(1) else None
     resposta = re.sub(r"\[\[(DONO|ENCERRAR|BONUS)[^\]]*\]\]", "", resposta).replace("[[HUMANO]]", "").strip()
     if bonus:
-        threading.Thread(target=_bonus_aceito, args=(c["id"],), daemon=True).start()
+        threading.Thread(target=_bonus_aceito, args=(c["id"], dias_pedidos), daemon=True).start()
     with _trava:
         d = _ler()
         cc = d["casos"].get(c["id"])
@@ -561,8 +622,10 @@ def depois_de_responder(at, e, chat, c, resposta):
                 _ev(cc, f"🙋 precisa de você: {dono_m.group(1).strip()}")
             _salvar(d)
     if dono_m:
-        threading.Thread(target=_ao_dono, args=(f"🕵️ *Auditoria · {c['id']} precisa de você*\n{_cartao(caso(c['id']) or c, curto=True)}"
-                                                f"\n❓ {dono_m.group(1).strip()}\n\n{AJUDA.format(id=c['id'])}",), daemon=True).start()
+        def _pedir(cid=c["id"], foco=dono_m.group(1).strip()):
+            cc = caso(cid) or c
+            _ao_dono(f"🙋 *{cid} precisa de você*\n{_panorama(cc, foco)}\n{RODAPE.format(id=cid)}")
+        threading.Thread(target=_pedir, daemon=True).start()
     if encerrar:
         def _fim():
             time.sleep(2)
@@ -670,7 +733,8 @@ def instruir(cid, instrucao, arquivos=(), mats=()):
 def _apresentar(cid):
     try:
         c = caso(cid)
-        if c and c["status"] == "com_auditor":
+        if c and c["status"] == "com_auditor" and (c["linha"] == linhas.AUDITOR or
+                                                   primeira_vez(linhas.modulos(c["linha"])[0], c["chat"], c)):
             _enviar_ao_cliente(c, _escrever(c, "apresente-se e diga que já está cuidando do caso pessoalmente; diga o "
                                                "que entendeu do problema e o primeiro passo para resolver", interno=True))
             with _trava:
@@ -738,10 +802,12 @@ def sinal_med(linha, chat, m, login="", nome="", tel=""):
             contato = f"não consegui chamar o cliente ({type(x).__name__})"
             print("auditor: MED contato:", x, flush=True)
     cc = caso(cid)
-    _ao_dono(f"🧾 *Auditoria · MED aberto* · *{cid}*\n{_cartao(cc)}\n\n🕵️ {contato or 'aguardando a sua ordem para chamar o cliente'}"
-             + (f"\n🎁 Oferta: {c_cfg['med_bonus_dias']} dias a mais (" + ("aplico sozinho quando ele aceitar)" if c_cfg["bonus_auto"]
-                else f"quando ele aceitar eu te aviso; para dar: *{cid} bonus {c_cfg['med_bonus_dias']}*)") if c_cfg["med_bonus_dias"] else "")
-             + f"\n\n{AJUDA.format(id=cid)}")
+    v_med = _rs(m.get("valor"))
+    _ao_dono(f"🧾 *{cid} · MED* ({v_med}, prazo do banco {m.get('prazo') or '?'})\n"
+             f"👤 {cc.get('nome') or 'cliente'} ({_fmt_num(cc['numero'])})" + (f" · login {cc['login']}" if cc.get("login") else "")
+             + f"\n🕵️ {'Já chamei o cliente para resolver' if entrar and 'não consegui' not in contato else contato or 'Aguardando você'}"
+             + (f" e ofereci {c_cfg['med_bonus_dias']} dias de cortesia" if entrar and c_cfg["med_bonus_dias"] else "") + "."
+             + f"\n{RODAPE.format(id=cid)}")
     with _trava:
         d = _ler()
         if cid in d["casos"]:
@@ -797,11 +863,15 @@ def aplicar_bonus(cid, dias=None, quem="dono"):
     return venc
 
 
-def _bonus_aceito(cid):
+def _bonus_aceito(cid, dias_pedidos=None):
     c = caso(cid)
     if not c or c.get("bonus"):
         return
-    dias = int(cfg().get("med_bonus_dias") or 0)
+    c_cfg = cfg()
+    teto = int(c_cfg.get("med_bonus_dias") or 0) if c.get("med") else int(c_cfg.get("bonus_max") or 0)
+    dias = min(int(dias_pedidos or teto or 0), teto)
+    if dias <= 0:
+        return
     with _trava:
         d = _ler()
         _ev(d["casos"][cid], f"🎁 o cliente aceitou os {dias} dias a mais")
@@ -811,10 +881,23 @@ def _bonus_aceito(cid):
             venc = aplicar_bonus(cid, dias, quem="automático")
             _enviar_ao_cliente(caso(cid), _escrever(caso(cid), f"confirme que os {dias} dias a mais já entraram: o acesso agora "
                                                                f"vence em {venc}", interno=True))
-            _ao_dono(f"🎁 *{cid}*: dei {dias} dias a mais a {c.get('nome') or c.get('login')} (vence {venc}).")
+            _ao_dono(f"🎁 *{cid}*: dei {dias} dias de cortesia a {c.get('nome') or c.get('login')} (vence {venc}) para manter o cliente.")
             return
         except ValueError as x:
-            _ao_dono(f"⚠ *{cid}*: o cliente aceitou os {dias} dias, mas não consegui aplicar: {x}")
+            if "sem login" in str(x):  # pede o login ao cliente e aplica quando ele mandar
+                with _trava:
+                    d = _ler()
+                    d["casos"][cid].setdefault("instrucoes", []).append(
+                        {"t": time.time(), "x": f"O cliente aceitou {dias} dias de cortesia, mas falta o login (usuário) do "
+                                                "aplicativo. Peça o login; quando ele mandar, escreva [[BONUS:" f"{dias}]] de novo."})
+                    _salvar(d)
+                try:
+                    _enviar_ao_cliente(caso(cid), _escrever(caso(cid), f"peça com gentileza o login (usuário) do aplicativo "
+                                                                       f"para aplicar os {dias} dias de cortesia", interno=True))
+                except Exception as y:  # noqa: BLE001
+                    print("auditor: pedir login:", y, flush=True)
+                return
+            _ao_dono(f"⚠ *{cid}*: o cliente aceitou {dias} dias, mas não consegui aplicar: {x}")
             return
     _ao_dono(f"🎁 *{cid}*: {c.get('nome') or 'o cliente'} aceitou os {dias} dias a mais. Para dar: *{cid} bonus {dias}*")
 
@@ -869,7 +952,7 @@ def do_dono(at3, chat, texto, dados):
         mats = re.findall(r"\bm(\d{1,4})\b", low) if re.match(r"(manda|envia|mande|envie)?\s*(o )?materia", low) else []
         instr = "" if mats and len(low) < 40 else resto
         if not instr and not arquivos and not mats:
-            return _dizer(at3, chat, f"{_cartao(c)}\n\n{AJUDA.format(id=cid)}")
+            return _dizer(at3, chat, f"🕵️ *{cid}*\n{_panorama(c)}\n{RODAPE.format(id=cid)}")
         enviado = instruir(cid, instr, arquivos, [f"m{x}" for x in mats])
         msg = f"📨 Mandei para {c.get('nome') or _fmt_num(c['numero'])} ({cid}):"
         if enviado:
@@ -935,10 +1018,14 @@ def _laco():
             # 1) não resolvidos (Juliana) que ainda não foram avisados: juntos, a cada lote_min
             novos = [c for c in casos() if not c.get("avisado") and c["tipo"] not in URGENTES
                      and agora - c.get("criado", agora) > c_cfg["lote_min"] * 60]
-            if novos and c_cfg["avisar"]:
-                _ao_dono("🕵️ *Auditoria · casos novos*\n\n" + "\n\n".join(_cartao(c, curto=True) + "\nO que houve: " +
-                                                                          c.get("motivo", "")[:200] for c in novos[:10])
-                         + "\n\n" + AJUDA.format(id=novos[0]["id"]))
+            if novos:  # não resolvidos: o auditor entra (se marcado); você só é chamado quando ele precisar de você
+                for c in novos:
+                    if cfg()["entrar"].get(c["tipo"]) and c["status"] == "aberto" and c["linha"] != linhas.AUDITOR:
+                        try:
+                            assumir(c["id"], por="auto")
+                            threading.Thread(target=_apresentar, args=(c["id"],), daemon=True).start()
+                        except Exception as x:  # noqa: BLE001
+                            print("auditor: entrar:", x, flush=True)
                 with _trava:
                     d = _ler()
                     for c in novos:
