@@ -1575,6 +1575,17 @@ class Handler(BaseHTTPRequestHandler):
             if a == "pagamento_login":  # completar um pagamento sem login pelo painel (renova e avisa o cliente)
                 import pagamentos
                 return self._json({"ok": True, "texto": pagamentos.completar_login(str(d.get("id") or ""), str(d.get("login") or "").strip())})
+            if a == "caixa_sou_eu":  # 🙋 “esta conversa sou eu”: a Juliana/o auditor passam a te reconhecer nela
+                at_l = linhas.modulos(d.get("linha") or 1)[0]
+                ch = str(d.get("chat") or "")
+                with at_l._lock:
+                    e_l = at_l._ler_estado()
+                    lst = [x for x in (e_l.get("donos_chat") or []) if x != ch]
+                    if d.get("sim", True):
+                        lst.append(ch)
+                    e_l["donos_chat"] = lst[-20:]
+                    at_l._salvar_estado(e_l)
+                return self._json({"ok": True, "dono": ch in lst})
             if a in ("caixa_nova", "caixa_historico"):  # ➕ nova conversa pelo número · 📥 histórico do WhatsApp
                 at_l = linhas.modulos(d.get("linha") or 1)[0]
                 try:

@@ -1,4 +1,4 @@
-"""🕵️ Auditor do atendimento (padrão: “Reginaldo, da auditoria de atendimento”).
+"""🕵️ Auditor do atendimento (padrão: “Paulo, da auditoria de atendimento”; voz masculina).
 
 O que ele faz:
 - VIGIA as conversas da Juliana (números 1 e 2). Sinais: pedido de ESTORNO/reembolso/cancelamento, “golpe”, Procon,
@@ -6,7 +6,7 @@ O que ele faz:
   (dificuldade, cliente pediu atendente). Cada cliente vira um CASO (A1, A2…).
 - AVISA VOCÊ pelo número da auditoria (linha 3): estorno/golpe na hora; o resto junto, a cada poucos minutos.
   Resumo das pendências nos horários escolhidos.
-- ENTRA NA CONVERSA da Juliana quando você manda (ou sozinho, nos tipos marcados): “Oi, aqui é o Reginaldo, da
+- ENTRA NA CONVERSA da Juliana quando você manda (ou sozinho, nos tipos marcados): “Oi, aqui é o Paulo, da
   auditoria de atendimento…”, resolve o problema real (app que não instala no aparelho, comprou um app achando que era
   outro, instabilidade…), pede o OK do cliente e devolve a conversa para a Juliana ([[ENCERRAR]]).
 - ATENDE quem chamar direto no número da auditoria, com o histórico do cliente com a Juliana.
@@ -33,7 +33,7 @@ ARQ = os.path.join(DIR, "estado.json")
 _trava = threading.RLock()
 _vivo = {"ok": False}
 
-PADRAO = {"nome": "Reginaldo", "numero_publico": "", "passar_numero": True, "avisar": True,
+PADRAO = {"nome": "Paulo", "voz_eleven": "", "numero_publico": "", "passar_numero": True, "avisar": True,
           "entrar": {"med": True, "estorno": True, "golpe": True, "corte_cedo": True, "nao_resolvido": True, "humano": True},
           "med_bonus_dias": 7, "bonus_auto": True, "bonus_max": 7, "versao": 2,
           "resumo_horas": "12:00,19:00", "devolver_h": 24, "lote_min": 10}
@@ -58,25 +58,27 @@ def cfg():
     except (OSError, ValueError):
         salvo = {}
     c = json.loads(json.dumps(PADRAO))
+    if int(salvo.get("versao") or 1) < 3 and str(salvo.get("nome") or "").strip().lower() in ("", "reginaldo"):
+        salvo["nome"] = "Paulo"  # 2.28: o auditor passou a se chamar Paulo (o Reginaldo segue como assistente pessoal)
     if int(salvo.get("versao") or 1) < 2:  # 2.26: o auditor entra também no que a Juliana não resolveu e dá o bônus sozinho
         salvo.pop("bonus_auto", None)
         if isinstance(salvo.get("entrar"), dict):
             for t in ("nao_resolvido", "humano", "corte_cedo"):
                 salvo["entrar"].pop(t, None)
-        salvo["versao"] = 2
+    salvo["versao"] = max(3, int(salvo.get("versao") or 1))
     for k, v in salvo.items():
         if k == "entrar" and isinstance(v, dict):
             c["entrar"].update({t: bool(x) for t, x in v.items() if t in c["entrar"]})
         elif k in c:
             c[k] = v
-    c["nome"] = re.sub(r"[^\wÀ-ÿ ]", "", str(c.get("nome") or "Reginaldo")).strip()[:30] or "Reginaldo"
+    c["nome"] = re.sub(r"[^\wÀ-ÿ ]", "", str(c.get("nome") or "Paulo")).strip()[:30] or "Paulo"
     return c
 
 
 def salvar_cfg(novo):
     c = cfg()
     for k in ("nome", "numero_publico", "passar_numero", "avisar", "resumo_horas", "devolver_h", "lote_min",
-              "med_bonus_dias", "bonus_auto", "bonus_max"):
+              "med_bonus_dias", "bonus_auto", "bonus_max", "voz_eleven"):
         if k in novo:
             c[k] = novo[k]
     if isinstance(novo.get("entrar"), dict):
@@ -89,7 +91,8 @@ def salvar_cfg(novo):
     c["med_bonus_dias"] = max(0, min(int(float(c.get("med_bonus_dias") or 0)), 90))
     c["bonus_auto"] = bool(c.get("bonus_auto"))
     c["bonus_max"] = max(0, min(int(float(c.get("bonus_max") or 0)), 30))
-    c["versao"] = 2
+    c["versao"] = 3
+    c["voz_eleven"] = re.sub(r"[^\w-]", "", str(c.get("voz_eleven") or ""))[:40]
     os.makedirs(DIR, exist_ok=True)
     _gravar(ARQ_CFG, c)
     return cfg()
@@ -119,6 +122,16 @@ def _salvar(d):
 def ligado():
     """O número da auditoria (linha 3) está ligado?"""
     return linhas.ativa(linhas.AUDITOR)
+
+
+VOZ_GRATUITA = os.environ.get("PAULO_VOZ_GRATUITA", "pt-BR-AntonioNeural")  # masculina
+
+
+def gerador_voz():
+    """Voz MASCULINA do auditor: a voz da ElevenLabs escolhida para ele ou, sem ela, a gratuita masculina."""
+    import elevenlabs
+    v = cfg().get("voz_eleven") or elevenlabs.config().get("voz_reginaldo") or "-"  # sem voz própria: a masculina do Reginaldo
+    return lambda texto: elevenlabs.gerar_ogg(texto, voz=v, gratuita=VOZ_GRATUITA)
 
 
 def assinatura():
@@ -330,7 +343,7 @@ def _panorama(c, foco=""):
                   + (f"\nLogin: {c['login']}" if c.get("login") else "")
                   + f"\n\nLINHA DO TEMPO:\n{evs}\n\nCONVERSA (mais recente por último):\n{conversa}")
         r = at._chamar_modelo("Você resume casos de atendimento para o dono, de forma objetiva.",
-                              [{"role": "user", "content": pedido}], max_tokens=300, forte=True, tempo=60)
+                              [{"role": "user", "content": pedido}], max_tokens=300, tempo=90, perfil="paulo")
         r = "\n".join(ln.strip() for ln in r.strip().splitlines() if ln.strip())[:700]
         if r:
             return f"{cab}\n{r}"
@@ -345,7 +358,16 @@ def _avisar_caso(cid, entrou):
         return
     nome = cfg()["nome"]
     cab = f"🕵️ *{c['id']} · {TIPOS.get(c['tipo'], c['tipo'])}*" + (f" — já entrei na conversa ({nome})" if entrou else "")
-    _ao_dono(f"{cab}\n{_panorama(c)}\n{RODAPE.format(id=c['id'])}")
+    pan = _panorama(c)
+    _ao_dono(f"{cab}\n{pan}\n{RODAPE.format(id=c['id'])}")
+    _anotar_dono("auditor", f"[{c['id']}] {pan}")
+    m_p = re.search(r"Preciso de você:\s*(.+)", pan)
+    if m_p and not re.match(r"\W*nada", m_p.group(1), re.I):
+        with _trava:
+            d = _ler()
+            if cid in d["casos"]:
+                d["casos"][cid]["pergunta_dono"] = m_p.group(1).strip()[:300]
+                _salvar(d)
     with _trava:
         d = _ler()
         if cid in d["casos"]:
@@ -475,6 +497,13 @@ def contexto(c, linha_atual):
     if ins:
         partes.append("INSTRUÇÕES DO DONO PARA ESTE CASO (siga, a mais nova vale mais): " +
                       " | ".join(f"[{time.strftime('%d/%m %H:%M', time.localtime(i['t']))}] {i['x']}" for i in ins[-6:]))
+    try:  # 🧠 memória do cliente (de todos os atendimentos)
+        import memoria_cliente
+        mc = memoria_cliente.texto(c.get("numero"), c["chat"])
+        if mc:
+            partes.append(mc)
+    except Exception:  # noqa: BLE001
+        pass
     try:  # 📂 o que o sistema sabe de verdade: pagamentos, comprovantes e logins conferidos no painel
         import pagamentos
         dos = pagamentos.dossie(c["chat"])
@@ -622,6 +651,7 @@ def depois_de_responder(at, e, chat, c, resposta):
                 _ev(cc, f"🕵️ {resposta[:300]}")
             if dono_m:
                 cc["status"] = "aguardando_dono"
+                cc["pergunta_dono"] = dono_m.group(1).strip()[:300]
                 _ev(cc, f"🙋 precisa de você: {dono_m.group(1).strip()}")
             _salvar(d)
     if dono_m:
@@ -662,13 +692,18 @@ def _escrever(c, instrucao, interno=False):
     extra = contexto(c, c["linha"]) + (f" AGORA: {instrucao}" if interno else
                                        f" AGORA: o dono mandou você dizer ao cliente: “{instrucao}”. Escreva a mensagem "
                                        "ao cliente passando exatamente isso, com as suas palavras, sem acrescentar promessa.")
-    bruto = at._perguntar_modelo(hist or [{"p": "cliente", "x": "(sem mensagens recentes)", "t": time.time()}],
-                                 at.ler_faq() + regras, extra)
+    complexo = c.get("tipo") in ("estorno", "med", "golpe", "travou_renovacao", "conferir_plano", "corte_cedo")
+    at._TURNO.perfil = "paulo_forte" if complexo else "paulo"
+    try:
+        bruto = at._perguntar_modelo(hist or [{"p": "cliente", "x": "(sem mensagens recentes)", "t": time.time()}],
+                                     at.ler_faq() + regras, extra)
+    finally:
+        at._TURNO.perfil = None
     texto, _ = at.separar_saida(bruto, {})
     return texto
 
 
-def _enviar_ao_cliente(c, texto, mats=()):
+def _enviar_ao_cliente(c, texto, mats=(), dono_afirmou=False):
     at = linhas.modulos(c["linha"])[0]
     texto = re.sub(r"\[\[(DONO|ENCERRAR|HUMANO|BONUS)[^\]]*\]\]", "", texto or "").strip()
     try:
@@ -677,7 +712,7 @@ def _enviar_ao_cliente(c, texto, mats=()):
     except Exception:  # noqa: BLE001
         ids = []
     ids = list(dict.fromkeys(list(mats) + ids))
-    if texto:
+    if texto and not dono_afirmou:  # (quando VOCÊ disse que liberou/renovou, a sua palavra vale)
         try:
             import pagamentos
             falso = pagamentos.afirmacao_falsa(c["chat"], texto)
@@ -724,8 +759,16 @@ def instruir(cid, instrucao, arquivos=(), mats=()):
         assumir(cid, por="dono", mensagem=False)
         c = caso(cid)
     enviado = ""
+    dono_afirmou = bool(re.search(r"liberei|renovei|ativei|j[aá] (liberei|renovei|ativei|est[aá] (liberad|renovad|ativ))|"
+                                  r"(foi|est[aá]) (liberad|renovad|ativad)|pode (liberar|renovar)", instrucao or "", re.I))
+    if dono_afirmou:
+        try:  # você disse que liberou/renovou: vira fato do sistema (a Juliana não é barrada depois)
+            import pagamentos
+            pagamentos.registrar_manual(c["chat"], c.get("login") or "(liberado por você)", "", f"dono-disse-{cid}-{int(time.time())}")
+        except Exception as x:  # noqa: BLE001
+            print("auditor: registrar o que o dono disse:", x, flush=True)
     if instrucao:
-        enviado = _enviar_ao_cliente(c, _escrever(c, instrucao), mats)
+        enviado = _enviar_ao_cliente(c, _escrever(c, instrucao), mats, dono_afirmou=dono_afirmou)
     elif mats:
         _enviar_ao_cliente(c, "", mats)
     at = linhas.modulos(c["linha"])[0]
@@ -932,6 +975,8 @@ def _id_no_texto(t):
 def do_dono(at3, chat, texto, dados):
     """Você escreveu no número da auditoria. Ordens por caso ou perguntas gerais."""
     texto = str(texto or "").strip()
+    if not dados.get("_interno"):
+        _anotar_dono("dono", texto)
     sem_audio = re.sub(r"^\[ÁUDIO[^:]*:\s*(.*)\]\s*$", r"\1", texto, flags=re.S).strip()
     legenda = re.search(r"\nLegenda:\s*(.*)$", sem_audio, re.S)
     corpo = legenda.group(1).strip() if legenda else re.sub(r"^\[(IMAGEM|PDF|VÍDEO|ARQUIVO)[^\]]*\]\s*", "", sem_audio).strip()
@@ -1011,6 +1056,7 @@ def do_dono(at3, chat, texto, dados):
 
 
 def _dizer(at3, chat, texto):
+    _anotar_dono("auditor", texto)
     try:
         at3.enviar(chat, texto, proteger=False)
     except Exception as x:  # noqa: BLE001
@@ -1025,21 +1071,102 @@ def lista_texto(todos=False):
     return "🕵️ *Casos da auditoria*\n\n" + "\n\n".join(_cartao(c, curto=True) for c in ls[:25])
 
 
+def _anotar_dono(quem, texto):
+    """A conversa entre você e o auditor (para ele entender a sua próxima resposta)."""
+    with _trava:
+        d = _ler()
+        d.setdefault("conversa_dono", []).append({"t": time.time(), "p": quem, "x": str(texto)[:700]})
+        d["conversa_dono"] = d["conversa_dono"][-16:]
+        _salvar(d)
+
+
+ENTENDER = """Você é o {nome}, auditor do atendimento (IPTV) do DONO. O dono acabou de te escrever pelo WhatsApp. Entenda
+de qual CASO ele está falando (pelo nome, login, assunto ou pela última pergunta que você fez a ele) e o que ele quer.
+Responda SÓ com um JSON, sem nada antes ou depois:
+{{"caso": "A7" ou "", "acao": "instruir" | "responder" | "jarvis" | "assumir" | "devolver" | "resolver" | "bonus" | "renovar",
+ "texto": "para instruir: o que dizer/fazer com o cliente, nas palavras do dono",
+ "resposta": "para responder: a sua resposta ao dono (curta, objetiva, em português)",
+ "pergunta_jarvis": "para jarvis: a pergunta sobre o sistema (servidor, painel, canais, apps)",
+ "dias": 0, "meses": 0, "telas": 0, "login": ""}}
+- “instruir”: o dono está dizendo o que fazer/dizer a um cliente (ex.: “fala pra ela que…”, “pode liberar”, “manda o vídeo”).
+- “responder”: ele perguntou algo que você sabe pelos casos (ex.: “qual o login dela?”, “o que aconteceu com o João?”).
+- “jarvis”: pergunta sobre o SISTEMA que só o Jarvis sabe (servidor, canais caídos, painel, banco).
+- “bonus” (dias de cortesia), “renovar” (meses/telas), “assumir”, “devolver”, “resolver”: ações num caso.
+- Se for sobre um cliente mas não der para saber qual, use acao "responder" e pergunte qual (citando os candidatos).
+- Ele é o DONO, nunca um cliente.
+
+CASOS ABERTOS (o primeiro é o mais recente):
+{casos}
+
+CONVERSA RECENTE ENTRE VOCÊ E O DONO:
+{conversa}
+
+MENSAGEM DO DONO AGORA: {texto}"""
+
+
+def _entender_dono(at3, chat, texto, arquivos=()):
+    """Você respondeu sem o número do caso: a IA descobre de qual caso é e o que você quer, e o auditor age."""
+    abertos = casos()[:15]
+    d = _ler()
+    lst = "\n".join(
+        f"{c['id']} · {TIPOS.get(c['tipo'], c['tipo'])} · {c.get('nome') or 'sem nome'} ({_fmt_num(c['numero'])})"
+        + (f" · login {c['login']}" if c.get("login") else "") + f" · {c['status']}"
+        + (f" · você perguntou ao dono: {c['pergunta_dono'][:200]}" if c.get("pergunta_dono") else "")
+        + f" · {str(c.get('motivo', ''))[:160]}" for c in abertos) or "(nenhum)"
+    conv = "\n".join(f"{'Dono' if m['p'] == 'dono' else 'Você'}: {m['x'][:300]}" for m in d.get("conversa_dono", [])[-10:])
+    try:
+        bruto = at3._chamar_modelo("Você entende mensagens do dono e responde só JSON.",
+                                   [{"role": "user", "content": ENTENDER.format(nome=cfg()["nome"], casos=lst, conversa=conv or "(nada)",
+                                                                                texto=texto)}],
+                                   max_tokens=500, tempo=90, perfil="paulo")
+        j = json.loads(re.search(r"\{.*\}", bruto, re.S).group(0))
+    except Exception as x:  # noqa: BLE001
+        print("auditor: entender o dono:", type(x).__name__, str(x)[:120], flush=True)
+        return _dizer(at3, chat, "🕵️ Não entendi de qual caso é. Comece com o número (ex.: *A3: …*).\n\n" + lista_texto())
+    cid = str(j.get("caso") or "").upper().strip()
+    acao = j.get("acao") or "responder"
+    c = caso(cid) if cid else None
+    if acao == "jarvis" and j.get("pergunta_jarvis"):
+        def _jv(pergunta=j["pergunta_jarvis"]):
+            import consulta_jarvis
+            resp = consulta_jarvis.perguntar(pergunta, "o dono perguntou ao auditor")
+            _dizer(at3, chat, f"🤖 *Jarvis*: {resp}")
+        _dizer(at3, chat, "🔎 Vou ver isso com o Jarvis e já te digo.")
+        threading.Thread(target=_jv, daemon=True).start()
+        return {"responder": False, "motivo": "auditor consultou o Jarvis"}
+    if not c or acao == "responder":
+        return _dizer(at3, chat, (j.get("resposta") or "Sobre qual cliente? " + ", ".join(
+            f"{x['id']} ({x.get('nome') or x.get('login') or _fmt_num(x['numero'])})" for x in abertos[:5])).strip())
+    quem = f"{cid} ({c.get('nome') or c.get('login') or _fmt_num(c['numero'])})"
+    if acao in ("assumir", "devolver", "resolver"):
+        r = do_dono(at3, chat, f"{cid} {'assume' if acao == 'assumir' else 'devolve' if acao == 'devolver' else 'resolvido'}", {"_interno": 1})
+        return r
+    if acao == "bonus":
+        return do_dono(at3, chat, f"{cid} bonus {int(j.get('dias') or 0) or ''}".strip(), {"_interno": 1})
+    if acao == "renovar":
+        return do_dono(at3, chat, f"{cid} renova {j.get('login') or ''} {int(j.get('meses') or 1)} {int(j.get('telas') or 0) or ''}"
+                       .replace("  ", " ").strip(), {"_interno": 1})
+    instr = (j.get("texto") or texto).strip()
+    try:
+        enviado = instruir(cid, instr, arquivos)
+    except ValueError as x:
+        return _dizer(at3, chat, f"⚠ {quem}: {x}")
+    return _dizer(at3, chat, f"✅ Entendi: é sobre {quem}." + (f"\nMandei: “{enviado.split(chr(10), 1)[-1][:500]}”" if enviado else "")
+                  + (f"\n📎 {len(arquivos)} arquivo(s) repassado(s)" if arquivos else ""))
+
+
 def _responder_dono(at3, chat, texto, arquivos):
     low = texto.lower().strip()
-    if arquivos:
-        return _dizer(at3, chat, "📎 Recebi o arquivo. Para qual caso? Mande de novo com a legenda *A3* (o número do "
-                                 "caso) ou arraste o aviso do caso e anexe.")
+    if arquivos and not low:
+        return _dizer(at3, chat, "📎 Recebi o arquivo. Para qual cliente? Responda com o nome, o login ou o caso (ex.: *A3*).")
     if re.match(r"^(aviso|instabilidade)\s*[:\-]", low):
         import aviso_momento
         return _dizer(at3, chat, aviso_momento.comando(texto.split(":", 1)[1] if ":" in texto else texto.split("-", 1)[1]))
     if re.search(r"pend[eê]nc|n[aã]o resolvid|resumo|panorama", low):
         return _dizer(at3, chat, resumo_texto())
-    if re.search(r"\bcasos?\b|estorno|auditoria|abertos?", low) or not low:
+    if re.fullmatch(r"\W*(casos?|casos abertos|abertos|auditoria|lista)\W*", low) or not low:
         return _dizer(at3, chat, lista_texto())
-    return _dizer(at3, chat, "🕵️ Diga o caso no começo (ex.: *A3: avise que o servidor já voltou*) ou arraste o aviso "
-                             "do caso para responder.\nOutros: *casos* · *pendências* · *aviso: texto* (para a Juliana "
-                             "e eu passarmos a todos)\n\n" + lista_texto())
+    return _entender_dono(at3, chat, texto, arquivos)
 
 
 def resumo_texto():

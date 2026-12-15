@@ -88,6 +88,7 @@ RECURSOS = {"pagamentos": True, "teste": True, "consulta": True, "jogos": True,
 VOZ = {"modo": "quando_audio",          # nunca | quando_audio (cliente mandou áudio ou pediu) | sempre
        "texto_junto": "quando_precisa"}  # sempre | quando_precisa (link, Pix, código) | nunca
 DONO = {"numero": "",      # seu WhatsApp pessoal (ou o próprio número do atendimento: ela fala na conversa "você")
+        "meus_numeros": "",  # OUTROS números seus (separados por vírgula): também são reconhecidos como você
         "avisos": True,     # a Juliana te avisa por lá quando um cliente precisa de você, o WhatsApp cai etc.
         "conversar": True,  # o que você escreve/fala nessa conversa vai para o agente (e ele responde por lá)
         "agente": "juliana",  # quem responde a VOCÊ neste número: "juliana" (atendimento) ou "reginaldo" (pessoal)
@@ -148,6 +149,9 @@ def salvar(novo):
             atual["dono"]["outros"] = lista
         elif k == "grupo":
             atual["dono"]["grupo"] = str(v or "") if re.fullmatch(r"[\w.\-]{5,60}@g\.us", str(v or "")) or not v else atual["dono"]["grupo"]
+        elif k == "meus_numeros":  # outros números seus (vírgula)
+            atual["dono"]["meus_numeros"] = ", ".join(x for x in (re.sub(r"\D", "", y) for y in re.split(r"[,;/\n]+", str(v or "")))
+                                                      if 10 <= len(x) <= 15)[:300]
         elif k == "grupo_nome":
             atual["dono"]["grupo_nome"] = str(v or "")[:60]
         elif k in DONO:

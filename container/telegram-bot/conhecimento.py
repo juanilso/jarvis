@@ -113,7 +113,7 @@ def aprender_do_caso(caso, historico, chamar_modelo):
                       "telefones, logins ou valores do cliente. Se não houver nada útil para aprender, responda só: NADA.\n\n"
                       f"Tipo do caso: {caso.get('tipo')} · {str(caso.get('motivo', ''))[:200]}\n\n{conversa}")
             r = chamar_modelo("Você extrai lições curtas de atendimentos.", [{"role": "user", "content": pedido}],
-                              max_tokens=160, forte=True, tempo=60).strip()
+                              max_tokens=160, tempo=90, perfil="paulo").strip()
             if r and not r.upper().startswith("NADA"):
                 nova_licao(r.splitlines()[0], origem=caso.get("id", ""))
         except Exception as x:  # noqa: BLE001

@@ -111,6 +111,15 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.28.0 — Paulo (auditor) e Juliana: vozes, IA de cada um, memória do cliente, te reconhecem e consultam o Jarvis
+
+- **Paulo** é o novo nome do auditor (quem salvou “Reginaldo” no auditor passa a Paulo; o Reginaldo segue como seu assistente pessoal). **Voz masculina** (a voz da ElevenLabs escolhida em 🕵️ Auditoria → ⚙️, ou a do Reginaldo, ou a gratuita masculina) e agora ele também responde em áudio. **Juliana com voz feminina**: se a voz escolhida para ela for masculina, usa a gratuita feminina.
+- **IA de cada um**: Juliana = Claude Sonnet, esforço médio. Paulo = Claude Opus, esforço médio, e alto em estorno, MED, golpe, renovação travada e valor fora da tabela. Memória e resumos no Haiku. Se o gateway não aceitar o esforço, segue sem ele. Variáveis: JULIANA_MODELO, PAULO_MODELO.
+- **🧠 Memória de cada cliente** (por telefone, de todos os atendimentos e números): atualizada em segundo plano depois das mensagens (quem é, aparelho e app, login atual e antigos, pagamentos, problemas e como foram resolvidos, pendências). Juliana e Paulo leem em toda resposta; você vê no alto da conversa no painel.
+- **Te reconhecem**: pelo código @lid do WhatsApp (o telefone por trás é conferido no WAHA), pelos “Outros números seus” (📱 → Atendimento → Dono) e pelo botão **🙋 Sou eu** na conversa do painel.
+- **Paulo entende a sua resposta sem o número do caso**: ele descobre de qual cliente é (nome, login, assunto, a última pergunta que te fez) e se é uma ordem, uma pergunta, um bônus ou uma renovação — e age. Quando você diz que liberou/renovou, a sua palavra vale (vira fato do sistema).
+- **🤖 Acesso ao Jarvis**: Juliana e Paulo podem consultar o Jarvis sobre o sistema (canal fora do ar, servidor, painel, login) — só leitura — e continuam a conversa com a resposta. Você também pergunta ao Paulo sobre o sistema e ele consulta o Jarvis.
+
 ## Jarvis 2.27.0 — Correção do atendimento: a IA não afirma o que o sistema não fez
 
 Causas encontradas (nos relatos de clientes “ela diz que ativou e não ativou”, “pede o comprovante de novo”):

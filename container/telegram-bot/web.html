@@ -561,6 +561,7 @@ main{grid-template-columns:260px minmax(0,1fr) 290px}
     <label>Quando VOCÊ escreve para este número, quem responde<select id="donoAgente">
       <option value="juliana">Juliana (agente do atendimento)</option><option value="reginaldo">Reginaldo (assistente pessoal)</option></select></label>
     <label>Seu WhatsApp (com DDD)<input id="donoNum" inputmode="tel" placeholder="5511999998888"></label>
+    <label>Outros números seus (a Juliana e o auditor reconhecem como você)<input id="donoMeus" inputmode="tel" placeholder="5511988887777, 5521977776666"></label>
     <label><input type="checkbox" id="donoAvisos"> Me avisar por lá (cliente precisando de mim, WhatsApp caiu, relatório do treinador)</label>
     <label><input type="checkbox" id="donoConversar"> O que eu responder lá (texto ou áudio) vai para a Juliana, e ela me responde por lá</label>
     <div id="regExtra">
@@ -1698,7 +1699,7 @@ async function atCarregar(){const c=await api("/api/atendimento/config");if(c&&c
   if(c.voz){$("vzModo").value=c.voz.modo;$("vzTexto").value=c.voz.texto_junto}vzCarregar();
   $("waModo").value=c.modo||"atendimento";
   $("waModoTit").textContent=`📞 PARA QUE SERVE ESTE NÚMERO (você está configurando o NÚMERO ${waLinha})`;
-  if(c.dono){$("donoAgente").value=c.dono.agente||"juliana";$("donoNum").value=c.dono.numero||"";
+  if(c.dono){$("donoAgente").value=c.dono.agente||"juliana";$("donoNum").value=c.dono.numero||"";$("donoMeus").value=c.dono.meus_numeros||"";
     $("donoOutros").value=(c.dono.outros||[]).map(o=>o.numero+" "+o.nome).join("\n");$("donoGrupoNome").checked=!!c.dono.grupo_so_nome;
     $("donoGrupo").innerHTML='<option value="">— nenhum —</option>'+(c.dono.grupo?`<option value="${esc(c.dono.grupo)}" selected>${esc(c.dono.grupo_nome||c.dono.grupo)}</option>`:"");regVer();$("donoAvisos").checked=c.dono.avisos!==false;$("donoConversar").checked=c.dono.conversar!==false}
   $("recPag").checked=c.recursos.pagamentos;$("recTeste").checked=c.recursos.teste;$("recCons").checked=c.recursos.consulta;$("recCalar").checked=c.recursos.calar_quando_respondo!==false;$("recVariar").checked=c.recursos.variar!==false;$("recIA").checked=!!c.recursos.ia_caprichada;$("recMidia").checked=c.recursos.ler_midia!==false;$("recJogos").checked=c.recursos.jogos!==false;
@@ -1708,7 +1709,7 @@ async function atCarregar(){const c=await api("/api/atendimento/config");if(c&&c
     <button class="waRestaura" data-k="${k}" style="margin-top:4px">↺ voltar ao padrão</button></details>`).join("");
   $("waModelos").querySelectorAll(".waRestaura").forEach(b=>b.onclick=()=>{$("waModelos").querySelector(`textarea[data-k="${b.dataset.k}"]`).value=atPadrao[b.dataset.k]||""})}
 function donoCfg(){const g=$("donoGrupo").selectedOptions[0];
-  return{numero:$("donoNum").value,avisos:$("donoAvisos").checked,conversar:$("donoConversar").checked,agente:$("donoAgente").value,
+  return{numero:$("donoNum").value,meus_numeros:$("donoMeus").value,avisos:$("donoAvisos").checked,conversar:$("donoConversar").checked,agente:$("donoAgente").value,
     outros:$("donoOutros").value.split("\n").map(l=>l.trim()).filter(Boolean).map(l=>{const m=l.match(/^([+\d\s().-]{10,})\s+(.*)$/);return m?{numero:m[1],nome:m[2]}:{numero:l,nome:""}}),
     grupo:$("donoGrupo").value,grupo_nome:$("donoGrupo").value&&g?(g.dataset.n||g.textContent):"",grupo_so_nome:$("donoGrupoNome").checked}}
 function regVer(){const r=$("donoAgente").value==="reginaldo";$("regExtra").style.display=r?"":"none";$("regDica").style.display=r?"":"none"}

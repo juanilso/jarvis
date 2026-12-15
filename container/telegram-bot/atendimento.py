@@ -151,6 +151,9 @@ COMO FUNCIONAM OS APLICATIVOS (regra fixa do dono):
   mostrar a renovação. Sem ela, diga o que falta (login, comprovante) ou que o responsável vai finalizar.
 - Não invente preço, plano, prazo nem passo a passo: use a BASE, o GUIA DOS APLICATIVOS e o DOSSIÊ. Se o print do
   cliente não bate com o que você ia orientar, siga o que está no print.
+- JARVIS: precisa de uma informação do SISTEMA que você não tem (um canal está fora do ar? o servidor está instável?
+  esse login existe? como algo funciona no painel?) → diga ao cliente que vai verificar e escreva numa linha sozinha
+  [[JARVIS: pergunta objetiva]]. O sistema consulta o Jarvis e você continua com a resposta. Não cite o Jarvis ao cliente.
 
 AÇÕES AUTOMÁTICAS (o sistema executa; você só escreve a marca, numa linha sozinha, sem mais nada na mensagem):
 - Cliente quer saber o vencimento / se o acesso está ativo: se ele já disse o login, escreva [[CONSULTAR:login]];
@@ -485,6 +488,8 @@ def caixa_conversa(chat, n=300):
     e = _ler_estado()
     ate = e.get("humano", {}).get(chat, 0)
     return {"chat": chat, "numero": _numero(e, chat), "nome": e.get("nomes", {}).get(chat, ""), "mensagens": msgs,
+            "dono": chat in (e.get("donos_chat") or []) or e_dono(chat, e=e),
+            "memoria": (__import__("memoria_cliente").ler(_numero(e, chat), chat) or {}).get("resumo", ""),
             "com_voce": int(ate - time.time()) if ate > time.time() else 0}
 
 
@@ -812,6 +817,30 @@ SINAL_FORTE = re.compile(r"comprovante|login|usu[aá]rio|renov|pag|pix|venc|expi
                          r"carrega)|parou|errad|estorn|reembols|cancel|golpe|procon|\[IMAGEM|\[PDF", re.I)
 
 
+# 🧠 IA de cada agente (dono pediu): Juliana = Sonnet, esforço médio · Paulo (auditor) = Opus, esforço médio, e alto
+# nos casos complexos. “rapido” = Haiku (resumos e memória). Mude por variável: JULIANA_MODELO, PAULO_MODELO.
+PERFIS = {
+    "juliana": {"modelos": ("JULIANA_MODELO", "ANTHROPIC_DEFAULT_SONNET_MODEL", "claude-sonnet-5-5", "claude-haiku-5-5"),
+                "esforco": "medium"},
+    "paulo": {"modelos": ("PAULO_MODELO", "ANTHROPIC_DEFAULT_OPUS_MODEL", "claude-opus-5-5", "claude-sonnet-5-5"),
+              "esforco": "medium"},
+    "paulo_forte": {"modelos": ("PAULO_MODELO", "ANTHROPIC_DEFAULT_OPUS_MODEL", "claude-opus-5-5", "claude-sonnet-5-5"),
+                    "esforco": "high"},
+    "rapido": {"modelos": ("ANTHROPIC_DEFAULT_HAIKU_MODEL", "claude-haiku-5-5", "claude-sonnet-5-5"), "esforco": None},
+}
+_SEM_ESFORCO = set()  # modelos/gateways que recusaram o esforço: mandamos sem
+
+
+def _lista_perfil(perfil):
+    vistos, out = set(), []
+    for k in PERFIS[perfil]["modelos"]:
+        m = os.environ.get(k, "") if k.isupper() else k
+        if m and m not in vistos:
+            vistos.add(m)
+            out.append(m)
+    return out
+
+
 def _modelos(forte=None):
     vistos, lista = set(), []
     if forte is None and getattr(_TURNO, "forte", False):
@@ -888,8 +917,12 @@ def _lembrar_frase(resposta):
         _salvar_estado(e)
 
 
-def _chamar_modelo(sistema, msgs, max_tokens=450, temperatura=None, forte=None, tempo=60):
-    """Chamada ao modelo do gateway (Anthropic Messages), com a lista de modelos de reserva."""
+def _chamar_modelo(sistema, msgs, max_tokens=450, temperatura=None, forte=None, tempo=60, perfil=None):
+    """Chamada ao modelo do gateway (Anthropic Messages), com a lista de modelos de reserva.
+    perfil: "juliana" | "paulo" | "paulo_forte" | "rapido" (sem perfil: o do turno, ou o padrão antigo por `forte`)."""
+    perfil = perfil or getattr(_TURNO, "perfil", None)
+    if perfil not in PERFIS:
+        perfil = None
     try:
         import chaves
         chaves.aplicar()
@@ -901,17 +934,21 @@ def _chamar_modelo(sistema, msgs, max_tokens=450, temperatura=None, forte=None, 
     cab = {"content-type": "application/json", "anthropic-version": "2023-06-01", "x-api-key": chave,
            "authorization": f"Bearer {chave}", "user-agent": UA, "accept": "application/json"}
     erros = []
-    for modelo in _modelos(forte):
-        corpo = {"model": modelo, "max_tokens": max_tokens, "system": sistema, "messages": msgs}
-        if temperatura is not None:
+    esforco = PERFIS[perfil]["esforco"] if perfil else None
+    for modelo in (_lista_perfil(perfil) if perfil else _modelos(forte)):
+        corpo = {"model": modelo, "max_tokens": max_tokens if not esforco else max(max_tokens, 900), "system": sistema,
+                 "messages": msgs}
+        if temperatura is not None and not esforco:
             corpo["temperature"] = temperatura
+        if esforco and modelo not in _SEM_ESFORCO:
+            corpo["output_config"] = {"effort": esforco}
         req = urllib.request.Request(url, data=json.dumps(corpo).encode(), headers=cab, method="POST")
         try:
             with urllib.request.urlopen(req, timeout=tempo) as r:
                 j = json.loads(r.read().decode("utf-8", "replace"))
             texto = "".join(b.get("text", "") for b in j.get("content", []) if b.get("type") == "text").strip()
             if texto:
-                if forte is None and not getattr(_TURNO, "forte", False) and modelo != os.environ.get("ATENDIMENTO_MODELO"):
+                if not perfil and forte is None and not getattr(_TURNO, "forte", False) and modelo != os.environ.get("ATENDIMENTO_MODELO"):
                     os.environ["ATENDIMENTO_MODELO"] = modelo
                 return texto
             erros.append(f"{modelo}: resposta vazia")
@@ -922,6 +959,18 @@ def _chamar_modelo(sistema, msgs, max_tokens=450, temperatura=None, forte=None, 
                 break
             if e.code == 400 and "temperature" in corpo_erro and temperatura is not None:
                 temperatura = None  # modelo que não aceita temperatura: tenta sem
+            if e.code == 400 and corpo.get("output_config") and re.search(r"effort|output_config|extra", corpo_erro, re.I):
+                _SEM_ESFORCO.add(modelo)  # este modelo/gateway não aceita o esforço: de novo, sem
+                corpo.pop("output_config", None)
+                try:
+                    req2 = urllib.request.Request(url, data=json.dumps(corpo).encode(), headers=cab, method="POST")
+                    with urllib.request.urlopen(req2, timeout=tempo) as r:
+                        j = json.loads(r.read().decode("utf-8", "replace"))
+                    texto = "".join(b.get("text", "") for b in j.get("content", []) if b.get("type") == "text").strip()
+                    if texto:
+                        return texto
+                except Exception as e2:  # noqa: BLE001
+                    erros.append(f"{modelo} (sem esforço): {type(e2).__name__}")
         except Exception as e:  # noqa: BLE001
             erros.append(f"{modelo}: {type(e).__name__}")
     print("atendimento: modelo falhou:", " | ".join(erros), flush=True)
@@ -1170,6 +1219,14 @@ def enviar_voz(chat, texto, gerador=None):
     import elevenlabs
     cfg = C.voz()
     _gravando(chat)
+    if gerador is None and PAPEL != "auditor":  # 👩 a Juliana fala com voz FEMININA (se a voz escolhida for masculina, usa a gratuita feminina)
+        try:
+            id_v = elevenlabs.config().get("voz")
+            info = next((v.get("info", "") for v in elevenlabs.vozes() if v.get("id") == id_v), "") if id_v else ""
+            if re.search(r"\bmale\b|masculin", info, re.I) and not re.search(r"female|feminin", info, re.I):
+                gerador = lambda t: elevenlabs.gerar_ogg(t, voz="-", gratuita="pt-BR-FranciscaNeural")  # noqa: E731
+        except Exception:  # noqa: BLE001
+            pass
     try:
         ogg, origem = (gerador or elevenlabs.gerar_ogg)(texto)
     except Exception as e:  # noqa: BLE001
@@ -1609,13 +1666,51 @@ def _meu_numero(e=None):
     return n
 
 
+_LID_TEL = {}  # "123@lid" -> ("5511…", ts): o telefone por trás do código interno do WhatsApp
+
+
+def tel_do_lid(chat):
+    """O WhatsApp agora identifica muita gente por um código (…@lid) em vez do telefone. Pergunta ao WAHA qual é o
+    telefone (guarda por 6 h)."""
+    if not str(chat).endswith("@lid"):
+        return ""
+    hit = _LID_TEL.get(chat)
+    if hit and time.time() - hit[1] < 6 * 3600:
+        return hit[0]
+    tel = ""
+    try:
+        r = waha(f"/api/{SESSAO}/lids/{urllib.parse.quote(chat, safe='@.')}", tempo=6)
+        pn = (r or {}).get("pn") or (r or {}).get("phoneNumber") or ""
+        tel = re.sub(r"\D", "", str(pn).split("@")[0])
+    except Exception:  # noqa: BLE001
+        pass
+    _LID_TEL[chat] = (tel, time.time())
+    return tel
+
+
+def meus_numeros():
+    """Seu número + os outros números seus (painel → Atendimento → Dono)."""
+    d = C.dono()
+    nums = [d.get("numero") or ""] + re.split(r"[,;\s]+", str(d.get("meus_numeros") or ""))
+    return {chave_numero(n) for n in nums if len(re.sub(r"\D", "", n or "")) >= 10}
+
+
 def e_dono(chat, telefone="", e=None):
-    num = _norm_tel(C.dono().get("numero"))
-    if not num or not chat:
+    """É você? Pelo número (e os outros números seus), pela conversa marcada “🙋 Sou eu” no painel ou pelo telefone
+    por trás do código @lid do WhatsApp."""
+    if not chat:
         return False
     e = e or _ler_estado()
+    if chat in (e.get("donos_chat") or []):
+        return True
+    nums = meus_numeros()
+    if not nums:
+        return False
     candidatos = {chat.split("@")[0], telefone or "", e.get("telefones", {}).get(chat, "")}
-    return any(c and _norm_tel(c) == num for c in candidatos) or chat == (e.get("chat_dono") or {}).get(num)
+    if any(c and chave_numero(c) in nums for c in candidatos if len(re.sub(r"\D", "", c)) >= 10) or \
+            chat in (e.get("chat_dono") or {}).values():
+        return True
+    return bool(chat.endswith("@lid") and chave_numero(tel_do_lid(chat)) in nums)
 
 
 def _chat_dono():
@@ -3094,6 +3189,13 @@ def _responder(chat, nome, minha):
                 aviso = (aviso + " " if aviso else "") + x_aud
         except Exception as e_a:  # noqa: BLE001
             print("atendimento: auditor:", e_a, flush=True)
+        try:  # 🧠 memória do cliente (de todos os atendimentos)
+            import memoria_cliente
+            mem_c = memoria_cliente.texto(_numero(e, chat), chat)
+            if mem_c:
+                aviso = (aviso + " " if aviso else "") + mem_c
+        except Exception as e_mc:  # noqa: BLE001
+            print("atendimento: memória do cliente:", e_mc, flush=True)
         try:  # 📚 guia dos aplicativos (você escreve) e lições dos casos resolvidos
             import conhecimento
             regras += conhecimento.bloco()
@@ -3116,12 +3218,18 @@ def _responder(chat, nome, minha):
     erro = None
     if resposta is None:  # a IA responde FORA da trava: um cliente não espera pelo outro
         try:
-            _TURNO.forte = bool(aud or SINAL_FORTE.search(texto or "") or len(historico) >= 8 or
-                                (e.get("fichas", {}).get(chat, {}).get("f", {}).get("etapa") or "").strip() not in ("", "início"))
+            _TURNO.forte = True
+            if aud or PAPEL == "auditor":
+                complexo = (aud or {}).get("tipo") in ("estorno", "med", "golpe", "travou_renovacao", "conferir_plano", "corte_cedo") \
+                    or (aud or {}).get("status") == "aguardando_dono" or len(historico) >= 16
+                _TURNO.perfil = "paulo_forte" if complexo else "paulo"
+            else:
+                _TURNO.perfil = "juliana"
             try:
                 bruto = _perguntar_modelo(historico, ler_faq() + regras, aviso)
             finally:
                 _TURNO.forte = False
+                _TURNO.perfil = None
             resposta, ficha = separar_saida(bruto, ficha)
             if not resposta.replace("[[HUMANO]]", "").strip() and "[[" not in resposta:
                 raise ErroModelo("resposta vazia depois do raciocínio")
@@ -3194,13 +3302,24 @@ def _responder(chat, nome, minha):
             else:
                 pref.pop(chat, None)
             resposta = resposta.replace("[[AUDIO]]", "").replace("[[TEXTO]]", "").strip()
+        jarvis_q = ""
+        if "[[JARVIS" in resposta:  # 🤖 consulta ao Jarvis: segue depois, com a resposta dele
+            import consulta_jarvis
+            resposta, jarvis_q = consulta_jarvis.extrair(resposta)
+            ult_j = e.setdefault("jarvis_consultas", {}).get(chat, 0)
+            if time.time() - ult_j < 300:
+                jarvis_q = ""  # uma consulta por conversa a cada 5 min
+            else:
+                e["jarvis_consultas"][chat] = time.time()
+            if not resposta:
+                resposta = random.choice(["Vou verificar aqui rapidinho e já te falo 🙏", "Deixa eu conferir no sistema, um instante 🙏"])
         mats = []
         if "[[MATERIAL" in resposta:
             import materiais
             resposta, mats = materiais.extrair(resposta)
             if not resposta:
                 resposta = random.choice(["Te mandei aqui embaixo 👇", "Olha esse material 👇", "Segue aqui 👇"])
-        em_audio = erro is None and not aud and _responder_em_audio(e, chat, texto)
+        em_audio = erro is None and _responder_em_audio(e, chat, texto)
         resposta = sem_marca_ia(resposta)[:1500]
         diario(chat, "cliente", texto)
         diario(chat, "robo", resposta, ficha=ficha or {}, humano=chat in e.get("esperando", {}),
@@ -3211,16 +3330,74 @@ def _responder(chat, nome, minha):
         _contar(e, "respostas")
         _salvar_estado(e)
     _lembrar_frase(resposta)
+    try:  # 🧠 atualiza a memória do cliente em segundo plano
+        import memoria_cliente
+        memoria_cliente.agendar(sys.modules[__name__], chat, _numero(_ler_estado(), chat))
+    except Exception as e_mc:  # noqa: BLE001
+        print("atendimento: memória do cliente:", e_mc, flush=True)
     try:
         if em_audio:
-            _, como = enviar_voz(chat, resposta)
+            ger = None
+            if aud or PAPEL == "auditor":  # 🕵️ o Paulo fala com voz de homem; a Juliana, com a voz feminina do painel
+                import auditor
+                ger = auditor.gerador_voz()
+            _, como = enviar_voz(chat, re.sub(r"^🕵️ \*[^*]+\*\n", "", resposta) if ger else resposta, ger)
             _mandar_materiais(chat, mats)
+            if jarvis_q:
+                threading.Thread(target=_seguir_com_jarvis, args=(chat, nome, jarvis_q, (aud or {}).get("id")), daemon=True).start()
             return {"responder": True, "texto": resposta, "enviado": True, "como": como}
         enviar(chat, resposta)
         _mandar_materiais(chat, mats)
+        if jarvis_q:
+            threading.Thread(target=_seguir_com_jarvis, args=(chat, nome, jarvis_q, (aud or {}).get("id")), daemon=True).start()
         return {"responder": True, "texto": resposta, "enviado": True}
     except Exception as erro_envio:  # noqa: BLE001
         return {"responder": True, "texto": resposta, "enviado": False, "erro": f"WAHA: {type(erro_envio).__name__}"}
+
+
+def _seguir_com_jarvis(chat, nome, pergunta, caso_id=None):
+    """🤖 Pergunta ao Jarvis e manda ao cliente a continuação, escrita pelo agente que estava atendendo."""
+    import consulta_jarvis
+    resp = consulta_jarvis.perguntar(pergunta, f"cliente {chat.split('@')[0]}")
+    with _lock:
+        e = _ler_estado()
+        _evento(e, chat, "🤖 consulta ao Jarvis", f"{pergunta} → {resp[:300]}")
+        _salvar_estado(e)
+    try:
+        regras = (REGRAS_PAINEL if __import__("painel_api").configurado() else "")
+        aud = None
+        if caso_id:
+            import auditor
+            aud = auditor.caso(caso_id)
+            if aud:
+                regras += auditor.regras_assumido(LINHA, chat, aud, False)
+        import conhecimento
+        regras += conhecimento.bloco()
+        extra = (f"RESPOSTA DO SISTEMA à sua verificação “{pergunta}”: {resp}\nAgora escreva ao cliente a continuação com essa "
+                 "informação (sem citar o Jarvis nem dizer que perguntou a alguém). Se a resposta não ajudar, diga com "
+                 "honestidade o próximo passo.")
+        _TURNO.perfil = "paulo" if (aud or PAPEL == "auditor") else "juliana"
+        try:
+            bruto = _perguntar_modelo(_historico(chat), ler_faq() + regras, extra)
+        finally:
+            _TURNO.perfil = None
+        texto, _ = separar_saida(bruto, {})
+        texto = re.sub(r"\[\[[A-Z]+[^\]]*\]\]", "", texto).strip()
+        if not texto:
+            return
+        try:
+            import pagamentos
+            if pagamentos.afirmacao_falsa(chat, texto):
+                return
+        except Exception:  # noqa: BLE001
+            pass
+        if aud and PAPEL != "auditor":
+            import auditor
+            texto = f"{auditor.assinatura()}\n{texto}"
+        enviar(chat, texto)
+        _guardar(chat, "bot", texto, caixa_papel="auditor" if aud and PAPEL != "auditor" else None)
+    except Exception as x:  # noqa: BLE001
+        print("atendimento: seguir com o Jarvis:", type(x).__name__, str(x)[:150], flush=True)
 
 
 def _mandar_materiais(chat, ids):
