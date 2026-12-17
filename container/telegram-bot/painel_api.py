@@ -51,6 +51,9 @@ def config():
         c.update({k: v for k, v in salvo.items() if k in PADRAO and v not in (None,)})
     except (OSError, json.JSONDecodeError):
         pass
+    sob = _SOBREPOR.get("c")  # 🔀 teste do domínio novo: config só nesta chamada (nada é salvo)
+    if sob:
+        c.update(sob)
     return c
 
 
@@ -185,7 +188,8 @@ class _PorThread(threading.local):
         setattr(self, k, v)
 
 
-_IP_AGORA = _PorThread()  # IP fixo do servidor do painel (direto, sem passar pela Cloudflare); o nome continua no TLS e no Host
+_IP_AGORA = _PorThread()
+_SOBREPOR = _PorThread()  # IP fixo do servidor do painel (direto, sem passar pela Cloudflare); o nome continua no TLS e no Host
 
 
 def _abrir_modo(req, ipv4, ip=""):
@@ -506,6 +510,145 @@ def testar(login_real=""):
             return {"ok": False, "msg": f"❌ a API recusou o token: {m}"}
         return {"ok": True, "msg": f"✅ API respondeu e aceitou o token{' (pelo IPv4)' if _IPV4['usar'] else ''} "
                                    f"(para um login inexistente ela disse: {m})"}
+
+
+# ------------------------------------------------------------------ 🔀 trocar o domínio da API (com teste antes)
+def _host(url):
+    import urllib.parse as up
+    return (up.urlparse(str(url or "")).hostname or "").lower()
+
+
+def _com_dominio(url, novo):
+    """O mesmo endereço (caminho e parâmetros) no domínio novo."""
+    import urllib.parse as up
+    p, n = up.urlparse(url), up.urlparse(novo if "://" in novo else "https://" + novo)
+    return up.urlunparse((n.scheme or p.scheme, n.netloc, p.path, p.params, p.query, ""))
+
+
+def plano_troca(novo):
+    """O que muda na configuração ao trocar para o domínio novo (sem salvar)."""
+    novo = str(novo or "").strip()
+    if not re.match(r"^(https?://)?([a-z0-9-]+\.)+[a-z0-9-]+(:\d+)?(/.*)?$", novo, re.I):
+        raise ValueError("domínio inválido (ex.: https://123.sentinelafw.com.br/)")
+    if not novo.startswith("http"):
+        novo = "https://" + novo
+    c = config()
+    antigo = _host(c["url"])
+    sob = {"url": _com_dominio(url_api(c["url"]), novo), "ip_servidor": "", "nao_achado_404": False}
+    if c.get("url_renovar") and _host(c["url_renovar"]) == antigo:
+        sob["url_renovar"] = _com_dominio(c["url_renovar"], novo)
+    return sob, antigo, _host(novo)
+
+
+def _bateria(login_real=""):
+    """As funções que o Jarvis usa, sem criar nem renovar nada. [(nome, ok, detalhe)] + vencimento do login real."""
+    res, venc = [], None
+    try:
+        _chamar("check_validity", username="jarvis-teste-conexao-0000")
+        res.append(("Conexão e token", True, "respondeu e aceitou o token"))
+    except ErroPainel as e:
+        m = str(e)
+        ruim = "token" in m.lower() or m.startswith(("HTTP", "URLError", "o painel devolveu", "resposta inválida")) or \
+            any(x in m for x in ("timeout", "Timeout", "Connection", "SSL", "certificate", "Name or service"))
+        res.append(("Conexão e token", not ruim, m if ruim else f"respondeu e aceitou o token (login inexistente: {m[:80]})"))
+    if login_real:
+        try:
+            info = _consultar_um(login_real)
+            venc = info.get("vencimento")
+            res.append(("Consulta de login", True, f"{info['login']} vence {venc} · {info.get('telas') or '?'} tela(s)"))
+        except ErroPainel as e:
+            res.append(("Consulta de login", False, str(e)[:200]))
+    else:
+        res.append(("Consulta de login", None, "informe um login real para conferir"))
+    acao = config()["acao_renovar"].strip()
+    if acao:
+        dados = {"username": "jarvis-teste-conexao-0000", "dias": "0", "conexoes": "1"}
+        try:
+            if (config().get("metodo_renovar") or "auto") == "get":
+                _chamar(acao, _url=url_renovacao(), **dados)
+            else:
+                _chamar(acao, _url=url_renovacao(), _post=dados)
+            res.append(("Renovação (endereço e token)", True, f"{url_renovacao()} respondeu"))
+        except ErroPainel as e:
+            m = str(e)
+            ok = e.nao_encontrado or not (m.startswith(("HTTP", "URLError", "o painel devolveu", "resposta inválida"))
+                                          or "token" in m.lower())
+            res.append(("Renovação (endereço e token)", ok,
+                        (f"{url_renovacao()} respondeu (login de teste inexistente: {m[:70]})" if ok else m[:200])))
+    else:
+        res.append(("Renovação", None, "ação de renovar não configurada"))
+    res.append(("Teste grátis / ativação", None, "não testado aqui para não criar um teste de verdade; o mesmo endereço e "
+                                                 "token da consulta"))
+    return res, venc
+
+
+def comparar_dominio(novo, login_real=""):
+    """🔀 Roda as mesmas verificações no domínio ATUAL e no NOVO, lado a lado. Não salva nada."""
+    sob, antigo, host_novo = plano_troca(novo)
+    atual, v_atual = _bateria(login_real)
+    _SOBREPOR["c"] = sob
+    try:
+        nova, v_nova = _bateria(login_real)
+    finally:
+        _SOBREPOR["c"] = None
+    ic = lambda ok: "✅" if ok else ("➖" if ok is None else "❌")  # noqa: E731
+    linhas_t = [f"🔀 Comparando {antigo} (atual) × {host_novo} (novo)", ""]
+    for (n, ok_a, d_a), (_n, ok_n, d_n) in zip(atual, nova):
+        linhas_t.append(f"• {n}\n   atual: {ic(ok_a)} {d_a}\n   novo:  {ic(ok_n)} {d_n}")
+    if v_atual and v_nova:
+        linhas_t.append("")
+        linhas_t.append("✅ O vencimento do login é o mesmo nos dois (mesmo painel)." if v_atual == v_nova else
+                        f"⚠️ O vencimento é DIFERENTE ({v_atual} × {v_nova}): pode não ser o mesmo painel.")
+    pronto = all(ok is not False for _n, ok, _d in nova) and any(ok for _n, ok, _d in nova)
+    mudancas = [f"Endereço da API: {config()['url']} → {sob['url']}"]
+    if "url_renovar" in sob:
+        mudancas.append(f"Endereço da renovação: {config()['url_renovar']} → {sob['url_renovar']}")
+    elif config().get("url_renovar"):
+        mudancas.append(f"Endereço da renovação continua {config()['url_renovar']} (é de outro domínio)")
+    else:
+        antes_r = url_renovacao()
+        _SOBREPOR["c"] = sob
+        try:
+            depois_r = url_renovacao()
+        finally:
+            _SOBREPOR["c"] = None
+        mudancas.append(f"Endereço da renovação: {antes_r} → {depois_r}")
+    if config().get("ip_servidor"):
+        mudancas.append("O IP fixo do servidor antigo será apagado (o novo domínio vai pelo DNS)")
+    return {"ok": True, "pronto": pronto, "texto": "\n".join(linhas_t), "mudancas": mudancas,
+            "atual": [list(x) for x in atual], "novo": [list(x) for x in nova]}
+
+
+def trocar_dominio(novo, login_real="", forcar=False):
+    """Troca para o domínio novo (o token é o mesmo). Testa antes; guarda o anterior para desfazer."""
+    r = comparar_dominio(novo, login_real)
+    if not r["pronto"] and not forcar:
+        raise ValueError("o domínio novo não passou no teste — veja o resultado (ou troque mesmo assim)")
+    sob, _a, host_novo = plano_troca(novo)
+    c = config()
+    _gravar_cfg({"url_anterior": {"url": c["url"], "url_renovar": c.get("url_renovar", ""), "ip_servidor": c.get("ip_servidor", ""),
+                                  "nao_achado_404": c.get("nao_achado_404", False), "t": time.time()}})
+    _gravar_cfg(sob)
+    _IPV4["usar"] = None
+    if login_real:
+        try:
+            testar(login_real)  # redescobre o 404 de “login não existe” neste domínio
+        except Exception:  # noqa: BLE001
+            pass
+    return {"ok": True, "texto": f"✅ API trocada para {host_novo}.\n" + "\n".join(r["mudancas"]) + "\n\n" + r["texto"]}
+
+
+def desfazer_dominio():
+    try:
+        ant = json.load(open(CONFIG, encoding="utf-8")).get("url_anterior")
+    except (OSError, ValueError):
+        ant = None
+    if not ant:
+        raise ValueError("não há troca de domínio para desfazer")
+    _gravar_cfg({k: ant[k] for k in ("url", "url_renovar", "ip_servidor", "nao_achado_404") if k in ant})
+    _gravar_cfg({"url_anterior": None})
+    _IPV4["usar"] = None
+    return {"ok": True, "texto": f"↩️ Voltei para {ant['url']}"}
 
 
 def buscar_endereco(url):

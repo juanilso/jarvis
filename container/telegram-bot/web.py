@@ -1703,6 +1703,27 @@ class Handler(BaseHTTPRequestHandler):
                 meu = atendimento._meu_numero() if ok else ""
                 return self._json({"ok": ok, "msg": f"{det} (saiu do número {atendimento.LINHA}"
                                                     + (f", {meu}" if meu else "") + ")" if ok else det})
+            if a == "painel_dominio":  # 🔀 trocar o domínio da API: testar lado a lado · trocar · desfazer (com a sua senha)
+                import painel_api
+                if not senha_confere(str(d.get("senha") or "")):
+                    return self._json({"ok": False, "erro": ERRO_SENHA}, 403)
+                try:
+                    sub = str(d.get("sub") or "testar")
+                    if sub == "testar":
+                        return self._json(painel_api.comparar_dominio(str(d.get("url") or ""), str(d.get("login") or "")))
+                    if sub == "trocar":
+                        r = painel_api.trocar_dominio(str(d.get("url") or ""), str(d.get("login") or ""), bool(d.get("forcar")))
+                        try:
+                            rotinas.avisar_telegram("🔀 O domínio da API do painel foi trocado pelo painel do Jarvis: "
+                                                    + painel_api._host(painel_api.config()["url"]))
+                        except Exception:  # noqa: BLE001
+                            pass
+                        return self._json(r)
+                    if sub == "desfazer":
+                        return self._json(painel_api.desfazer_dominio())
+                    return self._json({"ok": False, "erro": "ação desconhecida"}, 400)
+                except ValueError as e:
+                    return self._json({"ok": False, "erro": str(e)}, 400)
             if a == "painel_endereco":  # 🧪 abrir um endereço pela VPS (comparar com o navegador)
                 import painel_api
                 try:

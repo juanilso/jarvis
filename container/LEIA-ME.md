@@ -111,6 +111,11 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.29.0 — 🔀 Trocar o domínio da API do painel (com teste antes)
+
+- Em 📱 WhatsApp → Configurar atendimento → **🔀 Trocar o domínio da API**: informe o domínio novo e um login real. O Jarvis testa **no domínio atual e no novo, lado a lado, sem mudar nada**: conexão e token, consulta de login (compara o vencimento: mesmo painel?) e o endereço da renovação (com um login de teste inexistente: nada é renovado). O teste grátis não é criado no teste.
+- Passou → **Trocar para o novo** (o token é o mesmo; o endereço da renovação acompanha se era do mesmo domínio; o IP fixo antigo é apagado). **Desfazer** volta ao anterior. Pede a senha do painel (o teste já manda o seu token ao domínio novo) e avisa no Telegram.
+
 ## Jarvis 2.28.0 — Paulo (auditor) e Juliana: vozes, IA de cada um, memória do cliente, te reconhecem e consultam o Jarvis
 
 - **Paulo** é o novo nome do auditor (quem salvou “Reginaldo” no auditor passa a Paulo; o Reginaldo segue como seu assistente pessoal). **Voz masculina** (a voz da ElevenLabs escolhida em 🕵️ Auditoria → ⚙️, ou a do Reginaldo, ou a gratuita masculina) e agora ele também responde em áudio. **Juliana com voz feminina**: se a voz escolhida para ela for masculina, usa a gratuita feminina.

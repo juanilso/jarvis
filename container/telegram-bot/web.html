@@ -528,6 +528,12 @@ main{grid-template-columns:260px minmax(0,1fr) 290px}
     <label>Minutos sem você para o robô voltar<input id="cfgMin" type="number" min="1" max="1440"></label>
   </div>
   <div style="display:flex;gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap"><button id="cfgSalvar" class="prim">💾 Salvar</button><input id="cfgLoginReal" placeholder="um login REAL (opcional)" style="width:170px"><button id="cfgTestar">🔌 Testar conexão</button><span class="waDica" id="cfgMsg" style="white-space:pre-wrap"></span></div>
+  <details style="margin-top:8px"><summary style="cursor:pointer" class="waDica">🔀 Trocar o domínio da API (testa antes, lado a lado)</summary>
+    <div class="waDica">O token continua o mesmo. Primeiro o Jarvis testa as funções (conexão/token, consulta de login, renovação) no domínio atual e no novo, sem mudar nada. Depois você troca — dá para desfazer. Pede a senha do painel porque o teste já manda o seu token ao domínio novo.</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;align-items:center"><input id="domNovo" style="flex:1;min-width:220px" placeholder="https://novo-dominio.com.br/"><input id="domLogin" placeholder="um login REAL" style="width:150px"><input id="domSenha" type="password" placeholder="senha do painel" style="width:150px"></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button id="domTestar">🔎 Testar (sem mudar)</button><button id="domTrocar" class="prim" disabled>🔀 Trocar para o novo</button><button id="domDesfazer">↩️ Desfazer a última troca</button></div>
+    <pre id="domRes" class="waDica" style="white-space:pre-wrap;margin-top:6px"></pre>
+  </details>
   <details style="margin-top:8px"><summary style="cursor:pointer" class="waDica">💰 Testar um pagamento (sem renovar e sem mandar nada)</summary>
     <div class="waDica">Cole aqui a mensagem do FastFlow como chegou no Telegram (“PAGAMENTO FASTFLOW RECEBIDO…”). O Jarvis mostra o que faria: se reconhece, o plano (meses/telas), se o login existe no painel e se a renovação daria certo.</div>
     <textarea id="cfgPagTxt" rows="6" style="width:100%;margin-top:4px" placeholder="PAGAMENTO FASTFLOW RECEBIDO&#10;FastFlow #123&#10;Telefone: …&#10;Nome informado: …&#10;Valor: R$ 30,00"></textarea>
@@ -1683,6 +1689,15 @@ $("cfgSalvar").onclick=async()=>{const r=await api("/api/whatsapp/acao",{acao:"p
   $("cfgMsg").textContent=r.ok?"✔ salvo":"❌ "+(r.erro||"erro ao salvar");if(r.ok)cfgCarregar()};
 $("cfgTestar").onclick=async()=>{$("cfgMsg").textContent="⏳ testando…";const r=await api("/api/whatsapp/acao",{acao:"painel_testar",login:$("cfgLoginReal").value.trim()});$("cfgMsg").textContent=r.msg||r.erro||"?"};
 $("cfgPagTestar").onclick=async()=>{$("cfgPagRes").textContent="⏳ conferindo…";const r=await api("/api/whatsapp/acao",{acao:"pagamento_simular",texto:$("cfgPagTxt").value});$("cfgPagRes").textContent=r.texto||r.erro||"?"};
+const domReq=sub=>api("/api/whatsapp/acao",{acao:"painel_dominio",sub,url:$("domNovo").value.trim(),login:$("domLogin").value.trim(),senha:$("domSenha").value});
+$("domTestar").onclick=async()=>{$("domRes").textContent="⏳ testando o domínio atual e o novo…";$("domTrocar").disabled=true;const r=await domReq("testar");
+  if(!r.ok){$("domRes").textContent="⚠ "+(r.erro||"falhou");return}
+  $("domRes").textContent=r.texto+"\n\nO que muda ao trocar:\n- "+r.mudancas.join("\n- ")+(r.pronto?"\n\n✅ O novo domínio passou: pode trocar.":"\n\n❌ O novo domínio NÃO passou em tudo: confira antes de trocar.");
+  $("domTrocar").disabled=false;$("domTrocar").dataset.forcar=r.pronto?"":"1"};
+$("domTrocar").onclick=async()=>{const f=!!$("domTrocar").dataset.forcar;if(!confirm(f?"O novo domínio NÃO passou em todos os testes. Trocar mesmo assim?":"Trocar a API para o novo domínio agora?"))return;
+  $("domRes").textContent="⏳ trocando…";const r=await api("/api/whatsapp/acao",{acao:"painel_dominio",sub:"trocar",forcar:f,url:$("domNovo").value.trim(),login:$("domLogin").value.trim(),senha:$("domSenha").value});
+  $("domRes").textContent=r.ok?r.texto:"⚠ "+(r.erro||"falhou");if(r.ok){$("domSenha").value="";$("domTrocar").disabled=true;try{carregarCfg&&carregarCfg()}catch(e){}}};
+$("domDesfazer").onclick=async()=>{if(!confirm("Voltar para o domínio anterior?"))return;const r=await domReq("desfazer");$("domRes").textContent=r.ok?r.texto:"⚠ "+(r.erro||"falhou")};
 $("cfgAbrir").onclick=async()=>{$("cfgEndRes").textContent="⏳ abrindo pela VPS…";const r=await api("/api/whatsapp/acao",{acao:"painel_endereco",url:$("cfgEnd").value.trim()});$("cfgEndRes").textContent=r.texto||r.erro||"?"};
 let atPadrao={};
 async function vzCarregar(){const v=await api("/api/voz");if(!v||v.erro)return;
