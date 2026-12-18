@@ -1391,6 +1391,10 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(corpo)
             return None
+        if url.path == "/api/auditoria/comprovantes":  # 🧾 renovações por comprovante para conferir
+            import pagamentos
+            q = urllib.parse.parse_qs(url.query)
+            return self._json({"itens": pagamentos.relatorio_comprovantes(int((q.get("dias") or ["10"])[0]))})
         if url.path == "/api/conhecimento":  # 📚 guia dos aplicativos + lições dos casos resolvidos
             import conhecimento
             return self._json({"guia": conhecimento.guia(), "exemplo": conhecimento.EXEMPLO_GUIA,

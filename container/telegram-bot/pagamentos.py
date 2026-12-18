@@ -619,19 +619,21 @@ COMP_RE = re.compile(r"COMPROVANTE\s*\|(.+)", re.I)
 
 
 def _ler_comprovante(texto):
-    """Linha “COMPROVANTE | valor: … | data: … | pagador: … | recebedor: … | chave: … | id: …” que a leitura da
-    imagem escreve. Devolve dict ou None."""
-    m = COMP_RE.search(texto or "")
-    if not m:
+    """O comprovante que o SISTEMA leu da imagem/PDF (marca “COMPROVANTE_LIDO #código”, guardada pelo
+    comprovante_leitor). Uma linha digitada pelo cliente nunca vale. Devolve dict ou None."""
+    import comprovante_leitor
+    ms = comprovante_leitor.MARCA.findall(texto or "")
+    lido = None
+    for lid in reversed(ms):
+        lido = comprovante_leitor.obter(lid)
+        if lido and lido.get("tipo") == "comprovante_bancario":
+            break
+        lido = None
+    if not lido:
         return None
-    c = {}
-    for parte in m.group(1).split("|"):
-        k, _, v = parte.partition(":")
-        k = _sa(k).strip()
-        v = v.strip().strip("*_ ")
-        if k and v and v != "?":
-            c[k] = v
-    c["valor"] = _valor("R$ " + re.sub(r"R\$\s*", "", c.get("valor", ""))) if c.get("valor") else None
+    c = {"valor": lido.get("valor"), "data": lido.get("data") or "", "pagador": lido.get("pagador") or "",
+         "recebedor": lido.get("recebedor") or "", "chave": lido.get("chave") or "", "id": lido.get("id") or "",
+         "conferido": bool(lido.get("conferido")), "motivo_conf": lido.get("motivo_conf") or "", "leitura": ms[-1]}
     md = re.search(r"(\d{1,2})/(\d{1,2})/(\d{2,4})", c.get("data", ""))
     c["ts"] = None
     if md:
@@ -674,6 +676,8 @@ def _validar_comprovante(c):
     import painel_api
     if str(painel_api.config().get("comprovante_renovar", "sim")).lower() not in ("sim", "1", "true", "on"):
         return False, "renovar por comprovante está desligado no painel"
+    if c.get("conferido") is not True:  # 🧾 leitura não confirmada (duas leituras / ID PIX): nunca renova sozinho
+        return False, f"leitura do comprovante não confirmada ({c.get('motivo_conf') or 'leitura antiga'})"
     if not c.get("valor") or not plano_para_valor(c["valor"])[0]:
         return False, f"valor {c.get('valor') or 'ilegível'} é menor que o plano mais barato"
     if not c.get("ts"):
@@ -702,7 +706,10 @@ def _renovar_por_comprovante(chat, login, info, c, texto):
         if ok:
             d.setdefault("comprovantes", {})[imp] = {"login": login, "chat": chat, "valor": c["valor"], "tel": _tel_do_chat(chat),
                                                      "pagador": c.get("pagador"), "data": c.get("data"), "id": c.get("id"),
-                                                     "ts": time.time(), "conciliado": None}
+                                                     "ts": time.time(), "conciliado": None,
+                                                     "conferido": c.get("conferido"), "motivo_conf": c.get("motivo_conf"),
+                                                     "leitura": c.get("leitura"),
+                                                     "meses": (plano_para_valor(c["valor"])[0])}
             r = d.get("recebidos", {}).get(pag["id"])
             if r:
                 r.update({"chat": chat, "origem": "comprovante", "avisado": True})
@@ -948,7 +955,7 @@ def liberar_pendente(chat, login=None):
         if ok:
             msg = _renovar_por_comprovante(chat, lg, info, c, "")
             return msg, f"comprovante guardado → {lg}"
-        if "recebedor" in motivo or "já foi usado" in motivo or "últimos 3 dias" in motivo:
+        if "recebedor" in motivo or "já foi usado" in motivo or "últimos 3 dias" in motivo or "não confirmada" in motivo:
             return None, f"comprovante guardado não serve sozinho: {motivo}"
     tel = _tel_do_chat(chat)
     pend = sorted([(k, r) for k, r in d.get("recebidos", {}).items() if r.get("situacao") in ("sem_login", "falhou")
@@ -1014,6 +1021,56 @@ def varrer_pendentes():
             pass
         feitos.append((chat, motivo))
     return feitos
+
+
+def relatorio_comprovantes(dias=10):
+    """🧾 Renovações feitas por COMPROVANTE nos últimos dias, com o que é suspeito marcado, para você conferir.
+    Suspeito: lido pela versão antiga (sem conferência dupla), sem ID PIX válido, ou o PIX nunca apareceu no FastFlow."""
+    import comprovante_leitor
+    import atendimento
+    with _lock:
+        d = _ler()
+    corte = time.time() - dias * 86400
+    out = []
+    for imp, c in sorted(d.get("comprovantes", {}).items(), key=lambda kv: -kv[1].get("ts", 0)):
+        if c.get("ts", 0) < corte:
+            continue
+        sinais = []
+        if "conferido" not in c:
+            sinais.append("lido pela versão antiga (sem conferência dupla)")
+        dia = comprovante_leitor._dia(c.get("data"))
+        if not comprovante_leitor.e2e_confere(c.get("id"), dia):
+            sinais.append("sem ID PIX válido" if not comprovante_leitor.E2E.search(str(c.get("id") or "")) else
+                          "ID PIX não bate com a data")
+        if not c.get("conciliado") and time.time() - c.get("ts", 0) > 3600:
+            sinais.append("o PIX não apareceu no FastFlow")
+        midias = []
+        try:  # a imagem/PDF que o cliente mandou perto da renovação (guardada na conversa)
+            for m in atendimento.caixa_conversa(c.get("chat") or "", 200).get("mensagens", []):
+                if m.get("m") and c["ts"] - 3 * 3600 <= m.get("t", 0) <= c["ts"] + 60:
+                    midias += m["m"]
+        except Exception:  # noqa: BLE001
+            pass
+        out.append({"chave": imp, "login": c.get("login"), "corrigido_para": (c.get("corrigido") or {}).get("para"),
+                    "valor": c.get("valor"), "meses": c.get("meses"), "data": c.get("data"), "id": c.get("id"),
+                    "pagador": c.get("pagador"), "chat": c.get("chat"), "tel": c.get("tel"), "ts": c.get("ts"),
+                    "conciliado": c.get("conciliado"), "sinais": sinais, "suspeito": bool(sinais), "midias": midias[-3:]})
+    return out
+
+
+def relatorio_comprovantes_texto(dias=10):
+    ls = relatorio_comprovantes(dias)
+    if not ls:
+        return f"🧾 Nenhuma renovação por comprovante nos últimos {dias} dias."
+    sus = [x for x in ls if x["suspeito"]]
+    linhas = [f"🧾 *Renovações por comprovante ({dias} dias)*: {len(ls)} · ⚠️ para conferir: {len(sus)}"]
+    for x in sus[:25]:
+        linhas.append(f"• {time.strftime('%d/%m %H:%M', time.localtime(x['ts']))} {x['corrigido_para'] or x['login']} "
+                      f"(+{x['tel'] or '?'}) R$ {x['valor']} · comprovante {x['data'] or '?'} — " + "; ".join(x["sinais"]))
+    if len(sus) > 25:
+        linhas.append(f"… e mais {len(sus) - 25} (veja no painel: 🕵️ Auditoria → 🧾 Renovações por comprovante)")
+    linhas.append("Veja a imagem de cada um no painel e, se estiver errado, ajuste o vencimento no seu painel.")
+    return "\n".join(linhas)
 
 
 def registrar_manual(chat, login, vencimento, ref):

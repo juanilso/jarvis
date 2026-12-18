@@ -1231,6 +1231,9 @@ def _responder_dono(at3, chat, texto, arquivos):
     if re.match(r"^(aviso|instabilidade)\s*[:\-]", low):
         import aviso_momento
         return _dizer(at3, chat, aviso_momento.comando(texto.split(":", 1)[1] if ":" in texto else texto.split("-", 1)[1]))
+    if re.search(r"renova[cç][oõ]es por comprovante|\bcomprovantes\b|confer(ir|ência) (as )?renova", low):
+        import pagamentos
+        return _dizer(at3, chat, pagamentos.relatorio_comprovantes_texto(10))
     if re.fullmatch(r"\W*(resumo|pend[eê]ncias?|panorama|status|como est[aá]( o atendimento)?)\W*", low):
         return _dizer(at3, chat, resumo_lote(0) or "✅ Nenhum caso aberto agora.")
     if re.fullmatch(r"\W*(casos?|casos abertos|abertos|auditoria|lista)\W*", low) or not low:
@@ -1320,7 +1323,7 @@ def _mandar_resumo_lote(forcar=False):
 
 def aplicar_lote(at3, chat, ordens):
     """Você respondeu ao resumo por grupo (“estornos: ofereça 5 dias”, “acessos: libere”): aplica a cada caso aberto."""
-    feitos = []
+    feitos, ver = [], []
     for o in ordens:
         g = str(o.get("grupo") or "").lower().strip()
         tipos = None if g in ("todos", "tudo") else CHAVE_GRUPO.get(g)
@@ -1344,6 +1347,9 @@ def aplicar_lote(at3, chat, ordens):
                         r = do_dono(at3, chat, f"{c['id']} renova {int(o['meses'])} {int(o.get('telas') or 0) or ''}".strip(),
                                     {"_interno": 1, "_silencioso": 1})
                         n_ok += 1 if "✅" in (r or {}).get("texto", "") else 0
+                    elif "não confirmada" in mot or "recebedor" in mot:
+                        ver.append(f"{c['id']} ({c.get('nome') or c.get('login') or ''}): {mot} — veja a imagem no painel e "
+                                   f"use “{c['id']} renova 1”")
                     else:
                         instruir(c["id"], "o pagamento ainda não apareceu para liberar; peça com gentileza o comprovante "
                                           "deste pagamento (se ainda não mandou) ou o login que aparece no app agora")
@@ -1361,6 +1367,8 @@ def aplicar_lote(at3, chat, ordens):
             except Exception as x:  # noqa: BLE001
                 print("auditor: lote:", c["id"], x, flush=True)
         feitos.append(f"{g}: {n_ok}/{len(alvo)} ({acao})")
+    if ver:
+        feitos.append("🔎 NÃO liberei sozinho (precisa você olhar o comprovante):\n   " + "\n   ".join(ver))
     return feitos
 
 

@@ -696,6 +696,8 @@ def tratar(msg):
         import aviso_momento
         enviar(chat_id, aviso_momento.comando(texto.split(maxsplit=1)[1] if len(texto.split()) > 1 else ""))
         return
+    if texto.split()[0].split("@")[0].lower() == "/comprovantes":  # 🧾 renovações por comprovante para conferir
+        texto = "/pagamentos comprovantes"
     if texto.split()[0].split("@")[0].lower() in ("/pendencias", "/pendências"):  # 📋 cada problema ainda não resolvido
         texto = "/pagamentos pendencias"
     if texto.split()[0].split("@")[0].lower() == "/pagamentos":  # 💰 últimos pagamentos e o que o Jarvis fez

@@ -111,6 +111,15 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.31.0 — 🧾 Comprovante só renova com prova (fim da tela de app lida como comprovante)
+
+Causa do erro: uma única leitura da imagem descrevia, achava o login e “preenchia” o comprovante — numa tela de app com preço de plano e vencimento, a IA podia montar um comprovante com esses dados, e o sistema renovava. Além disso, a linha de comprovante era aceita em qualquer lugar do texto (até digitada pelo cliente).
+
+- **Leitura própria e estrita do comprovante** (comprovante_leitor): só é comprovante o de um banco, de PIX/transferência JÁ FEITA, com pagador e recebedor. Tela de app (login, plano, preço, vencimento), tabela de preços e tela de pagar (QR, copia e cola) NUNCA são comprovante — e a Juliana/o Paulo são avisados de que aquelas datas e valores não valem.
+- **Conferência dupla**: só renova sozinho se duas IAs diferentes (Gemini + Claude) leem o mesmo valor e a mesma data, ou se há um ID PIX (E2E) válido com a data batendo. ID PIX com outra data = barrado. Sem prova: o comprovante fica guardado, o cliente ouve que está sendo conferido, e vai para você (nem a ordem em lote “acessos: libera” libera esse).
+- **Só vale a leitura do sistema** (marca COMPROVANTE_LIDO #código). Linha digitada pelo cliente não vale mais.
+- **🧾 Conferir renovações já feitas por comprovante** (10 dias): 🕵️ Auditoria → 🧾 Renovações por comprovante (com a imagem original e “abrir conversa”), /comprovantes no Telegram ou “comprovantes” para o Paulo. Marca ⚠️: lida pela versão antiga, sem ID PIX válido, ou PIX que nunca apareceu no FastFlow.
+
 ## Jarvis 2.30.0 — Atendimento com autonomia: libera sozinho, Juliana chama o Paulo, e você recebe só o resumo
 
 - **🤖 Libera sozinho quem já mandou tudo**: a cada 3 min o sistema procura quem tem pagamento (comprovante guardado ou PIX do FastFlow sem login/que falhou) e login na conversa e ainda não foi liberado — e libera, avisando o cliente. Nunca usa um pagamento duas vezes.

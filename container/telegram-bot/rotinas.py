@@ -357,6 +357,8 @@ def executar(dados, publicar, pool, estado):
         if t.lower().startswith("resumo"):  # /resumo: o resumo da Juliana agora
             import resumo_atend
             return 200, {"ok": True, "texto": resumo_atend.pedido()}
+        if t.lower().startswith("comprovantes"):  # /comprovantes: renovações por comprovante para conferir
+            return 200, {"ok": True, "texto": pagamentos.relatorio_comprovantes_texto(10)}
         if t.lower().startswith("pendencias") or t.lower().startswith("pendências"):  # /pendencias: a lista da Juliana
             import recados
             return 200, {"ok": True, "texto": recados.pendencias_texto(1)}

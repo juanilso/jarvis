@@ -767,6 +767,7 @@ COMANDOS = [
     ("/guia", "Como usar o Jarvis, com exemplos"),
     ("/resumo", "Resumo do atendimento e dos pagamentos agora"),
     ("/pendencias", "Lista de cada problema de cliente ainda não resolvido"),
+    ("/comprovantes", "Renovações feitas por comprovante nos últimos 10 dias, com as suspeitas marcadas"),
     ("/aviso", "Aviso do momento para a Juliana (ex.: instabilidade): /aviso texto [6h] · /aviso off"),
     ("/ideia", "Guarda uma ideia na base de conhecimento"),
     ("/lembrar", "Procura na base de conhecimento"),

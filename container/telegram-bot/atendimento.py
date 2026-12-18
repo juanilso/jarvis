@@ -156,6 +156,10 @@ COMO FUNCIONAM OS APLICATIVOS (regra fixa do dono):
 - PAULO: se você não entendeu o caso, o cliente está irritado/desconfiado, falou em golpe/estorno, ou você já tentou
   duas vezes sem resolver, escreva numa linha sozinha [[PAULO: o que está acontecendo]] — o Paulo, da auditoria, entra e
   resolve. Não fique dando voltas.
+- COMPROVANTE: só é comprovante o que vier marcado “COMPROVANTE_LIDO #…” pelo sistema. Print de tela do aplicativo
+  (login, plano, preço, vencimento) NUNCA é comprovante: não diga “recebi seu comprovante”, não repita valores ou datas
+  dessa tela como pagamento ou vencimento. Comprovante “NÃO conferido” = diga que recebeu e que está conferindo; não
+  diga valor/plano/data como certos. O vencimento verdadeiro é o do DOSSIÊ (painel), nunca o da tela do app.
 - Não invente preço, plano, prazo nem passo a passo: use a BASE, o GUIA DOS APLICATIVOS e o DOSSIÊ. Se o print do
   cliente não bate com o que você ia orientar, siga o que está no print.
 - JARVIS: precisa de uma informação do SISTEMA que você não tem (um canal está fora do ar? o servidor está instável?
@@ -2547,14 +2551,14 @@ def testar_midia():
 
 
 MIDIA_MAX = 25 * 1024 * 1024
-PEDIDO_IMAGEM = ("Você é os olhos de um atendente de WhatsApp. Descreva em português, objetivamente e em até 6 linhas, "
-                 "o que o cliente mandou: o tipo (print de tela, foto, comprovante, documento, figurinha…), TODO texto "
-                 "importante que aparece (mensagens de erro, valores, datas, nomes de app/plano, códigos), e o que a "
-                 "imagem indica sobre o problema. Não invente: se algo estiver ilegível, diga. Não use saudação. "
-                 "Se for COMPROVANTE de pagamento (PIX, transferência, boleto), a PRIMEIRA linha deve ser exatamente: "
-                 "COMPROVANTE | valor: R$ 0,00 | data: DD/MM/AAAA HH:MM | pagador: NOME | recebedor: NOME | "
-                 "chave: CHAVE PIX DO RECEBEDOR | id: ID/AUTENTICAÇÃO DA TRANSAÇÃO — copiando do comprovante; use ? no "
-                 "que não aparecer. Se for tela de aplicativo/IPTV (perfil, conta, login, configurações) mostrando o "
+PEDIDO_IMAGEM = ("Você é os olhos de um atendente de WhatsApp. A PRIMEIRA linha deve ser exatamente uma destas: "
+                 "“TIPO: COMPROVANTE BANCÁRIO” (só se for o comprovante de um banco de um PIX/transferência JÁ FEITA, com "
+                 "pagador e recebedor), “TIPO: TELA DE APLICATIVO” (app de TV/IPTV: login, conta, plano, vencimento, "
+                 "erro), “TIPO: TELA DE PAGAR” (QR code, copia e cola, boleto em aberto) ou “TIPO: OUTRO”. Depois, em "
+                 "português e em até 6 linhas, descreva objetivamente o que aparece: TODO texto importante (erros, nomes "
+                 "de app, códigos) e o que a imagem indica sobre o problema. Não invente: se algo estiver ilegível, diga. "
+                 "Datas e valores de TELA DE APLICATIVO (vencimento, “expira em”, preço de plano) NÃO são pagamento nem "
+                 "vencimento confirmado: escreva-os como “(na tela do app)”. Não use saudação. Se for tela de aplicativo/IPTV (perfil, conta, login, configurações) mostrando o "
                  "usuário do cliente (campos como Usuário, Username, Login, ID, Código), escreva também uma linha "
                  "exatamente: LOGIN_NA_TELA: <o usuário, copiado letra por letra>. O usuário pode estar em qualquer "
                  "lugar: no alto à esquerda (telas grandes de TV), no meio da tela ao lado da palavra Login/Usuário, num "
@@ -2802,7 +2806,33 @@ def motivo_n8n_jarvis(desde):
             "(rode ./n8n-token-sincronizar.sh). Para o diagnóstico mostrar o erro sozinho: ./n8n-api-configurar.sh")
 
 
-def _ler_pdf(caminho, nome_arq=""):
+PARECE_COMPROVANTE = re.compile(r"TIPO:\s*COMPROVANTE|comprovante|pix (enviado|realizado|feito)|transfer[êe]ncia (realizada|"
+                                r"conclu[ií]da|efetuada)|\bE\d{8}\d{12}[A-Za-z0-9]{11}\b", re.I)
+
+
+def _marcar_comprovante(chat, imgs, desc, texto_arquivo=""):
+    """Se a imagem PARECE comprovante, faz a leitura estrita (comprovante_leitor) e põe na descrição só a marca
+    “COMPROVANTE_LIDO #…”. Tira da descrição qualquer linha antiga “COMPROVANTE | …” (não vale mais)."""
+    desc = re.sub(r"(?im)^\s*COMPROVANTE\s*\|.*$", "", desc or "").strip()
+    if re.search(r"TIPO:\s*(TELA DE APLICATIVO|TELA DE PAGAR)", desc, re.I) and not re.search(r"comprovante|pix enviado", desc, re.I):
+        return desc + "\n(NÃO é comprovante de pagamento: datas/valores desta tela não valem como pagamento)"
+    if not PARECE_COMPROVANTE.search(desc + " " + (texto_arquivo or "")):
+        return desc
+    try:
+        import comprovante_leitor
+        leitura = comprovante_leitor.analisar(sys.modules[__name__], imgs, texto_arquivo)
+    except Exception as x:  # noqa: BLE001
+        print("atendimento: leitura do comprovante:", type(x).__name__, str(x)[:120], flush=True)
+        return desc + "\n(não consegui conferir se é comprovante: peça um print mais nítido, se for)"
+    if not leitura:
+        return desc
+    if leitura.get("tipo") != "comprovante_bancario":
+        return desc + (f"\nNÃO É COMPROVANTE DE PAGAMENTO ({leitura.get('tipo')}: {leitura.get('por_que') or ''}). Não trate como "
+                       "pagamento; datas e valores desta imagem não valem como pagamento.")
+    return desc + "\n" + comprovante_leitor.guardar(chat, leitura)
+
+
+def _ler_pdf(caminho, nome_arq="", chat=""):
     """PDF do cliente (comprovante, boleto…): texto das 3 primeiras páginas + a IA vê as 2 primeiras como imagem."""
     import base64
     import glob
@@ -2831,7 +2861,7 @@ def _ler_pdf(caminho, nome_arq=""):
             pedido = "É um PDF que o cliente mandou (páginas acima). Descreva o documento."
             if texto:
                 pedido += " Texto extraído do PDF (use para conferir valor, data, nomes e ID):\n" + texto[:1500]
-            return f"[{rot}: {_ver(imgs, pedido).strip()}]"
+            return f"[{rot}: {_marcar_comprovante(chat, imgs, _ver(imgs, pedido).strip(), texto)}]"
         except Exception as x:  # noqa: BLE001
             _falha_midia("ver o PDF (modelo)", x)
     if texto:
@@ -2889,6 +2919,8 @@ def ler_midia(dados, chat, guardar=None, para_coach=False):
             except Exception as x:  # noqa: BLE001
                 _falha_midia("ver a imagem (modelo)", x)
                 raise
+            if not figurinha:  # 🧾 comprovante: leitura própria, estrita e conferida duas vezes (nunca a descrição)
+                desc = _marcar_comprovante(chat, imgs, desc)
             if not figurinha and "LOGIN_NA_TELA" not in desc and re.search(r"usu[aá]rio|username|\buser\b|login|perfil|conta|"
                                                                           r"c[oó]digo|aplicativo|\bapp\b|iptv|tela", desc, re.I):
                 desc += _segunda_olhada_login(imgs)  # 👀 tela de app sem login achado: outra IA procura só o usuário
@@ -2903,7 +2935,7 @@ def ler_midia(dados, chat, guardar=None, para_coach=False):
             desc = _ver(imgs, "São quadros em sequência de um vídeo. Descreva o que acontece.") if imgs else ""
             return f"[VÍDEO DO CLIENTE: {desc.strip()}" + (f" · Fala no vídeo: {fala}" if fala else "") + "]"
         if tipo == "application/pdf" or nome_arq.lower().endswith(".pdf"):
-            return _ler_pdf(f.name, nome_arq)
+            return _ler_pdf(f.name, nome_arq, chat)
         if nome_arq:
             return f"[ARQUIVO DO CLIENTE: {nome_arq or tipo}] (você não abre esse tipo de arquivo: peça para mandar print ou PDF)"
     return None
