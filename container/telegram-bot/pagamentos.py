@@ -43,6 +43,23 @@ def planos_detalhe():
     return t
 
 
+def plano_para_valor(valor):
+    """(meses, telas, valor_do_plano, exato). Valor fora da tabela: o MAIOR plano que cabe no que foi pago (o cliente
+    nunca leva mais do que pagou). Menor que o plano mais barato: (None, None, None, False)."""
+    pd = planos_detalhe()
+    try:
+        v = round(float(valor), 2)
+    except (TypeError, ValueError):
+        return None, None, None, False
+    if v in pd:
+        return pd[v][0], pd[v][1], v, True
+    cabem = [x for x in pd if x <= v + 0.01]
+    if not cabem:
+        return None, None, None, False
+    melhor = max(cabem)
+    return pd[melhor][0], pd[melhor][1], melhor, False
+
+
 def planos():
     """Valor pago -> meses (compatível)."""
     return {v: m for v, (m, _t) in planos_detalhe().items()}
@@ -657,8 +674,8 @@ def _validar_comprovante(c):
     import painel_api
     if str(painel_api.config().get("comprovante_renovar", "sim")).lower() not in ("sim", "1", "true", "on"):
         return False, "renovar por comprovante está desligado no painel"
-    if not c.get("valor") or c["valor"] not in planos_detalhe():
-        return False, f"valor {c.get('valor') or 'ilegível'} não é de nenhum plano"
+    if not c.get("valor") or not plano_para_valor(c["valor"])[0]:
+        return False, f"valor {c.get('valor') or 'ilegível'} é menor que o plano mais barato"
     if not c.get("ts"):
         return False, "data ilegível no comprovante"
     if c["ts"] < time.time() - 3 * 86400 or c["ts"] > time.time() + 86400:
@@ -900,6 +917,103 @@ def _corrigir_login(chat, login, info, texto, c=None):
              f"Renovei {login} com o mesmo pagamento (R$ {rec.get('valor') or '?'}) · {resumo}. Confira o {rec['login']}, que "
              "recebeu a renovação por engano.", "precisa", f"troca-{chat}")
     return msg
+
+
+def liberar_pendente(chat, login=None):
+    """🤖 O cliente já mandou tudo (pagamento + login) e ainda não foi liberado? Libera AGORA, com o pagamento que é
+    dele e ainda não foi usado: (1) o comprovante guardado nesta conversa; (2) o PIX do FastFlow deste telefone que
+    ficou sem login ou falhou. Nunca usa um pagamento duas vezes. Devolve (mensagem_ao_cliente | None, motivo)."""
+    import painel_api
+    if not painel_api.configurado():
+        return None, "painel não configurado"
+    cands = ([login] if login else []) + _logins_da_conversa(chat)
+    validos = []
+    for cand in cands:
+        if not cand or cand.lower() in [v[0].lower() for v in validos]:
+            continue
+        try:
+            validos.append((cand, painel_api.consultar(cand)))
+        except painel_api.ErroPainel:
+            continue
+    if not validos:
+        return None, "nenhum login válido na conversa"
+    lg, info = (validos[0] if login or len(validos) == 1 else
+                next(((a, b) for a, b in validos if not _ativo(b)), validos[0]))  # o mais recente que não está ativo de verdade
+    with _lock:
+        d = _ler()
+    ag = d.get("aguardando", {}).get(chat) or {}
+    c = ag.get("comprovante")
+    if c:
+        ok, motivo = _validar_comprovante(c)
+        if ok:
+            msg = _renovar_por_comprovante(chat, lg, info, c, "")
+            return msg, f"comprovante guardado → {lg}"
+        if "recebedor" in motivo or "já foi usado" in motivo or "últimos 3 dias" in motivo:
+            return None, f"comprovante guardado não serve sozinho: {motivo}"
+    tel = _tel_do_chat(chat)
+    pend = sorted([(k, r) for k, r in d.get("recebidos", {}).items() if r.get("situacao") in ("sem_login", "falhou")
+                   and (r.get("chat") == chat or (tel and r.get("tel") == tel)) and time.time() - r.get("ts", 0) < 10 * 86400],
+                  key=lambda kr: -kr[1]["ts"])
+    for k, r in pend:
+        pag = {"id": k, "telefone": r.get("telefone") or tel, "valor": r.get("valor"), "pagador": r.get("pagador") or ""}
+        msg, resumo, ok = liberar(lg, pag, info, chat=chat)
+        if ok:
+            import atendimento
+            atendimento.lembrar_login(chat, lg)
+            _relatar(f"🤖 liberado sozinho: {lg} com o PIX #{k} (R$ {r.get('valor')}) que estava em aberto · {resumo}", "ok",
+                     f"lib-{k}")
+            return msg, f"PIX #{k} → {lg}"
+        return None, f"PIX #{k}: {resumo}"
+    return None, "não há pagamento deste cliente sem uso (nem comprovante guardado, nem PIX em aberto)"
+
+
+_TENTADOS = {}
+
+
+def varrer_pendentes():
+    """🤖 A cada poucos minutos: quem já mandou pagamento e login e ainda não foi liberado, é liberado agora — sem
+    esperar você nem o cliente cobrar. Devolve [(chat, o que foi feito)]."""
+    import atendimento
+    with _lock:
+        d = _ler()
+    agora = time.time()
+    chats = {c for c, a in d.get("aguardando", {}).items() if a.get("comprovante") and agora - a.get("ts", agora) < 2 * 86400}
+    pend = [r for r in d.get("recebidos", {}).values() if r.get("situacao") in ("sem_login", "falhou")
+            and agora - r.get("ts", 0) < 7 * 86400]
+    if pend:
+        e = atendimento._ler_estado()
+        por_tel = {}
+        for c in atendimento.caixa_lista(600):
+            tl = _tel(atendimento._numero(e, c["chat"]))
+            if tl:
+                por_tel.setdefault(tl, c["chat"])
+        chats |= {r.get("chat") or por_tel.get(r.get("tel")) for r in pend} - {None}
+    feitos = []
+    for chat in chats:
+        if agora - _TENTADOS.get(chat, 0) < 10 * 60:
+            continue
+        _TENTADOS[chat] = agora
+        try:
+            msg, motivo = liberar_pendente(chat)
+        except Exception as x:  # noqa: BLE001
+            print("pagamentos: varredura:", type(x).__name__, str(x)[:120], flush=True)
+            continue
+        if not msg:
+            continue
+        try:
+            atendimento.enviar(chat, msg)
+            atendimento._guardar(chat, "bot", msg, caixa_papel="sistema")
+        except Exception as x:  # noqa: BLE001
+            print("pagamentos: varredura (enviar):", x, flush=True)
+        try:
+            import auditor
+            for cs in auditor.casos():
+                if cs["chat"] == chat and cs["tipo"] in ("travou_renovacao", "conferir_plano", "nao_resolvido", "humano"):
+                    auditor.devolver(cs["id"], "resolvido", f"liberado sozinho ({motivo})")
+        except Exception:  # noqa: BLE001
+            pass
+        feitos.append((chat, motivo))
+    return feitos
 
 
 def registrar_manual(chat, login, vencimento, ref):
@@ -1370,9 +1484,13 @@ def liberar(login, pag, ja_conferido=None, chat=None, retentativa=False):
     nome = _primeiro_nome(pag.get("pagador"))
     """Confere/renova um login para um pagamento. Devolve (mensagem_cliente, resumo_para_voce, ok)."""
     import painel_api
-    meses, telas = planos_detalhe().get(pag.get("valor"), (None, None))
+    meses, telas, v_plano, exato = plano_para_valor(pag.get("valor"))
     valor = f"R$ {pag.get('valor'):.2f}".replace(".", ",") if pag.get("valor") else "o valor"
     info = ja_conferido or painel_api.consultar(login)
+    if meses and not exato:  # 🤖 valor fora da tabela: aplica o maior plano que cabe no valor (você só fica sabendo)
+        _relatar(f"💰 {login}: pagou {valor}, que não está na tabela; apliquei o plano de R$ {v_plano:.2f} "
+                 f"({meses} mês(es){f', {telas} tela(s)' if telas else ''}). Ajuste a tabela se esse valor for de outro plano.",
+                 "info", f"plano-{pag.get('id')}")
     if not meses:  # valor que não está na tabela (mais telas, período maior…): não promete; pede a você na hora
         _registrar(pag, login, "falhou", info.get("vencimento"), None)
         tabela = ", ".join(f"R$ {v:.2f}".replace(".", ",") for v in sorted(planos_detalhe()))

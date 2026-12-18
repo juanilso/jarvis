@@ -35,7 +35,8 @@ _vivo = {"ok": False}
 
 PADRAO = {"nome": "Paulo", "voz_eleven": "", "numero_publico": "", "passar_numero": True, "avisar": True,
           "entrar": {"med": True, "estorno": True, "golpe": True, "corte_cedo": True, "nao_resolvido": True, "humano": True},
-          "med_bonus_dias": 7, "bonus_auto": True, "bonus_max": 7, "versao": 2,
+          "med_bonus_dias": 7, "bonus_auto": True, "bonus_max": 7, "versao": 4,
+          "avisos": "resumo", "resumo_min": 30,
           "resumo_horas": "12:00,19:00", "devolver_h": 24, "lote_min": 10}
 
 TIPOS = {"travou_renovacao": "🛑 Renovação não concluída", "conferir_plano": "💰 Pagou valor fora da tabela", "med": "🧾 MED: contestação do PIX no banco", "estorno": "💸 Pediu estorno/cancelamento", "golpe": "🚨 Falou em golpe/reclamação",
@@ -65,7 +66,9 @@ def cfg():
         if isinstance(salvo.get("entrar"), dict):
             for t in ("nao_resolvido", "humano", "corte_cedo"):
                 salvo["entrar"].pop(t, None)
-    salvo["versao"] = max(3, int(salvo.get("versao") or 1))
+    if int(salvo.get("versao") or 1) < 4:  # 2.30: avisos viram resumo agrupado
+        salvo.pop("avisos", None)
+    salvo["versao"] = max(4, int(salvo.get("versao") or 1))
     for k, v in salvo.items():
         if k == "entrar" and isinstance(v, dict):
             c["entrar"].update({t: bool(x) for t, x in v.items() if t in c["entrar"]})
@@ -78,7 +81,7 @@ def cfg():
 def salvar_cfg(novo):
     c = cfg()
     for k in ("nome", "numero_publico", "passar_numero", "avisar", "resumo_horas", "devolver_h", "lote_min",
-              "med_bonus_dias", "bonus_auto", "bonus_max", "voz_eleven"):
+              "med_bonus_dias", "bonus_auto", "bonus_max", "voz_eleven", "avisos", "resumo_min"):
         if k in novo:
             c[k] = novo[k]
     if isinstance(novo.get("entrar"), dict):
@@ -91,7 +94,9 @@ def salvar_cfg(novo):
     c["med_bonus_dias"] = max(0, min(int(float(c.get("med_bonus_dias") or 0)), 90))
     c["bonus_auto"] = bool(c.get("bonus_auto"))
     c["bonus_max"] = max(0, min(int(float(c.get("bonus_max") or 0)), 30))
-    c["versao"] = 3
+    c["versao"] = 4
+    c["avisos"] = c.get("avisos") if c.get("avisos") in ("resumo", "na_hora") else "resumo"
+    c["resumo_min"] = max(5, min(int(float(c.get("resumo_min") or 30)), 720))
     c["voz_eleven"] = re.sub(r"[^\w-]", "", str(c.get("voz_eleven") or ""))[:40]
     os.makedirs(DIR, exist_ok=True)
     _gravar(ARQ_CFG, c)
@@ -242,6 +247,8 @@ def sinal(linha, chat, texto, tipo, login="", nome="", e=None):
                 c["login"] = login
             _ev(c, f"{TIPOS[tipo]}: {str(texto or '')[:300]}")
         entrar = c_cfg["entrar"].get(tipo) and c["status"] == "aberto" and linha != linhas.AUDITOR
+        if novo or subiu:
+            c["novidade"] = time.time()
         _salvar(d)
         caso_ = dict(c)
     if entrar:
@@ -255,8 +262,18 @@ def sinal(linha, chat, texto, tipo, login="", nome="", e=None):
 
 
 # ------------------------------------------------------------------ falar com você (pelo número da auditoria)
-def _ao_dono(texto):
-    """Manda para você pelo número da auditoria; sem ele ligado, vai para o 🗒 Resumo e o Telegram."""
+def _ao_dono(texto, caso=None):
+    """Manda para você pelo número da auditoria; sem ele ligado, vai para o 🗒 Resumo e o Telegram.
+    caso=ID com os avisos em “resumo”: não manda agora; entra no próximo resumo agrupado."""
+    if caso and cfg().get("avisos") == "resumo":
+        with _trava:
+            d = _ler()
+            if caso in d["casos"]:
+                d["casos"][caso].setdefault("notas", []).append({"t": time.time(), "x": re.sub(r"\*", "", texto)[:400]})
+                d["casos"][caso]["notas"] = d["casos"][caso]["notas"][-6:]
+                d["casos"][caso]["novidade"] = time.time()
+                _salvar(d)
+        return True
     if ligado():
         try:
             at3 = linhas.modulos(linhas.AUDITOR)[0]
@@ -359,7 +376,7 @@ def _avisar_caso(cid, entrou):
     nome = cfg()["nome"]
     cab = f"🕵️ *{c['id']} · {TIPOS.get(c['tipo'], c['tipo'])}*" + (f" — já entrei na conversa ({nome})" if entrou else "")
     pan = _panorama(c)
-    _ao_dono(f"{cab}\n{pan}\n{RODAPE.format(id=c['id'])}")
+    _ao_dono(f"{cab}\n{pan}\n{RODAPE.format(id=c['id'])}", caso=c["id"])
     _anotar_dono("auditor", f"[{c['id']}] {pan}")
     m_p = re.search(r"Preciso de você:\s*(.+)", pan)
     if m_p and not re.match(r"\W*nada", m_p.group(1), re.I):
@@ -470,6 +487,12 @@ Samsung/LG/Roku estão em manutenção sem previsão: sugira TV Box, celular ou 
 comprou outro aplicativo, o acesso parou por instabilidade (fechar e abrir o app, atualizar/recarregar a lista,
 reiniciar roteador e aparelho) ou não sabe o login. Entenda o que aconteceu, explique com calma, resolva passo a passo
 e mande o material certo quando ajudar ([[MATERIAL:id]]).
+COMO VOCÊ ATENDE (o dono pediu): seja o MAIS CORDIAL possível. Chame o cliente pelo nome, reconheça o transtorno
+(“entendo, imagino a chateação, me desculpe por isso”), mostre que está do lado dele e que vai resolver AGORA, explique
+em uma frase o que vai fazer e FAÇA. Acalme os ânimos sem discutir; traga o cliente de volta com atenção e solução.
+Você tem autonomia: quando o cliente já mandou pagamento e login, escreva [[LIBERAR: login]] (o sistema confere e
+renova na hora); para saber de canal fora do ar, servidor ou painel, escreva [[JARVIS: pergunta]]; para manter o
+cliente, ofereça a cortesia permitida. Só chame o dono ([[DONO: …]]) quando realmente só ele puder decidir.
 CONDUTA (fixa):
 - Nunca negue, nunca prometa e nunca dificulte um estorno; não diga “não fazemos estorno”. Não pressione, não ameace,
   não chame o cliente de golpista e não invente informação, prazo ou política.
@@ -657,6 +680,9 @@ def depois_de_responder(at, e, chat, c, resposta):
     if dono_m:
         def _pedir(cid=c["id"], foco=dono_m.group(1).strip()):
             cc = caso(cid) or c
+            if cfg().get("avisos") == "resumo":
+                _ao_dono(f"precisa de você: {foco}", caso=cid)
+                return
             _ao_dono(f"🙋 *{cid} precisa de você*\n{_panorama(cc, foco)}\n{RODAPE.format(id=cid)}")
         threading.Thread(target=_pedir, daemon=True).start()
     if encerrar:
@@ -665,7 +691,7 @@ def depois_de_responder(at, e, chat, c, resposta):
             try:
                 cf = devolver(c["id"], "resolvido", "o cliente confirmou")
                 _ao_dono(f"✅ *Auditoria · {c['id']} resolvido* — {cf.get('nome') or _fmt_num(cf['numero'])} confirmou. "
-                         + ("A Juliana voltou a atender." if linha != linhas.AUDITOR else ""))
+                         + ("A Juliana voltou a atender." if linha != linhas.AUDITOR else ""), caso=c["id"])
             except Exception as x:  # noqa: BLE001
                 print("auditor: encerrar:", x, flush=True)
         threading.Thread(target=_fim, daemon=True).start()
@@ -705,7 +731,27 @@ def _escrever(c, instrucao, interno=False):
 
 def _enviar_ao_cliente(c, texto, mats=(), dono_afirmou=False):
     at = linhas.modulos(c["linha"])[0]
-    texto = re.sub(r"\[\[(DONO|ENCERRAR|HUMANO|BONUS)[^\]]*\]\]", "", texto or "").strip()
+    texto = re.sub(r"\[\[(DONO|ENCERRAR|HUMANO|BONUS|PAULO)[^\]]*\]\]", "", texto or "").strip()
+    m_l = re.search(r"\[\[LIBERAR:?\s*([^\]]*)\]\]", texto)
+    if m_l:  # 🤖 o auditor pede a liberação: o sistema confere o pagamento e renova
+        texto = re.sub(r"\s*\[\[LIBERAR[^\]]*\]\]\s*", " ", texto).strip()
+        try:
+            import pagamentos
+            msg_l, motivo_l = pagamentos.liberar_pendente(c["chat"], m_l.group(1).strip("*` ") or None)
+        except Exception as x:  # noqa: BLE001
+            msg_l, motivo_l = None, f"{type(x).__name__}"
+        with _trava:
+            d = _ler()
+            if c["id"] in d["casos"]:
+                _ev(d["casos"][c["id"]], ("🤖 liberado: " if msg_l else "🤖 não liberou: ") + motivo_l)
+                _salvar(d)
+        if msg_l:
+            texto, dono_afirmou = msg_l, True
+    m_j = re.search(r"\[\[JARVIS:?\s*([^\]]+)\]\]", texto)
+    if m_j:  # 🤖 consulta ao Jarvis: segue depois, com a resposta
+        texto = re.sub(r"\s*\[\[JARVIS[^\]]*\]\]\s*", " ", texto).strip() or "Vou verificar aqui rapidinho e já te falo 🙏"
+        threading.Thread(target=at._seguir_com_jarvis, args=(c["chat"], c.get("nome") or "", m_j.group(1).strip(), c["id"]),
+                         daemon=True).start()
     try:
         import materiais
         texto, ids = materiais.extrair(texto)
@@ -722,8 +768,8 @@ def _enviar_ao_cliente(c, texto, mats=(), dono_afirmou=False):
             print(f"auditor: 🛑 mensagem barrada ({falso}): {texto[:160]!r}", flush=True)
             texto = ("Ainda não consegui concluir a renovação no sistema. O responsável já foi avisado para finalizar agora e "
                      "eu te confirmo assim que estiver ativo 🙏")
-            threading.Thread(target=_ao_dono, args=(f"🛑 *{c['id']}*: barrei uma mensagem que dizia que o acesso foi "
-                                                    f"renovado ({falso}).\n{RODAPE.format(id=c['id'])}",), daemon=True).start()
+            threading.Thread(target=_ao_dono, args=(f"🛑 barrei uma mensagem que dizia que o acesso foi renovado ({falso}).",
+                                                    c["id"]), daemon=True).start()
     if c["linha"] != linhas.AUDITOR and texto:
         texto = f"{assinatura()}\n{texto}"
     if texto:
@@ -830,7 +876,8 @@ def sinal_med(linha, chat, m, login="", nome="", tel=""):
                 cc["med"] = dict(cc.get("med") or {}, situacao=m["situacao"])
                 _ev(cc, txt)
                 _salvar(d)
-        _ao_dono(f"🧾 *Auditoria · MED #{m['med']}*" + (f" ({existente['id']})" if existente else "") + f"\n{txt}\n{resumo}")
+        _ao_dono(f"🧾 *Auditoria · MED #{m['med']}*" + (f" ({existente['id']})" if existente else "") + f"\n{txt}\n{resumo}",
+                 caso=(existente or {}).get("id"))
         return existente or {}
     if existente and existente["status"] in ("aberto", "com_auditor", "aguardando_dono"):
         return existente
@@ -868,7 +915,7 @@ def sinal_med(linha, chat, m, login="", nome="", tel=""):
              f"👤 {cc.get('nome') or 'cliente'} ({_fmt_num(cc['numero'])})" + (f" · login {cc['login']}" if cc.get("login") else "")
              + f"\n🕵️ {'Já chamei o cliente para resolver' if entrar and 'não consegui' not in contato else contato or 'Aguardando você'}"
              + (f" e ofereci {c_cfg['med_bonus_dias']} dias de cortesia" if entrar and c_cfg["med_bonus_dias"] else "") + "."
-             + f"\n{RODAPE.format(id=cid)}")
+             + f"\n{RODAPE.format(id=cid)}", caso=cid)
     with _trava:
         d = _ler()
         if cid in d["casos"]:
@@ -942,7 +989,7 @@ def _bonus_aceito(cid, dias_pedidos=None):
             venc = aplicar_bonus(cid, dias, quem="automático")
             _enviar_ao_cliente(caso(cid), _escrever(caso(cid), f"confirme que os {dias} dias a mais já entraram: o acesso agora "
                                                                f"vence em {venc}", interno=True))
-            _ao_dono(f"🎁 *{cid}*: dei {dias} dias de cortesia a {c.get('nome') or c.get('login')} (vence {venc}) para manter o cliente.")
+            _ao_dono(f"🎁 dei {dias} dias de cortesia (vence {venc}) para manter o cliente.", caso=cid)
             return
         except ValueError as x:
             if "sem login" in str(x):  # pede o login ao cliente e aplica quando ele mandar
@@ -958,9 +1005,9 @@ def _bonus_aceito(cid, dias_pedidos=None):
                 except Exception as y:  # noqa: BLE001
                     print("auditor: pedir login:", y, flush=True)
                 return
-            _ao_dono(f"⚠ *{cid}*: o cliente aceitou {dias} dias, mas não consegui aplicar: {x}")
+            _ao_dono(f"⚠ o cliente aceitou {dias} dias, mas não consegui aplicar: {x}", caso=cid)
             return
-    _ao_dono(f"🎁 *{cid}*: {c.get('nome') or 'o cliente'} aceitou os {dias} dias a mais. Para dar: *{cid} bonus {dias}*")
+    _ao_dono(f"🎁 o cliente aceitou {dias} dias a mais; para dar: {cid} bonus {dias}", caso=cid)
 
 
 # ------------------------------------------------------------------ você no número da auditoria
@@ -975,6 +1022,12 @@ def _id_no_texto(t):
 def do_dono(at3, chat, texto, dados):
     """Você escreveu no número da auditoria. Ordens por caso ou perguntas gerais."""
     texto = str(texto or "").strip()
+    if dados.get("_silencioso"):
+        _SILENCIO.sim = True
+        try:
+            return do_dono(at3, chat, texto, {"_interno": 1})
+        finally:
+            _SILENCIO.sim = False
     if not dados.get("_interno"):
         _anotar_dono("dono", texto)
     sem_audio = re.sub(r"^\[ÁUDIO[^:]*:\s*(.*)\]\s*$", r"\1", texto, flags=re.S).strip()
@@ -1055,7 +1108,12 @@ def do_dono(at3, chat, texto, dados):
         return _dizer(at3, chat, f"⚠ {x}")
 
 
+_SILENCIO = threading.local()
+
+
 def _dizer(at3, chat, texto):
+    if getattr(_SILENCIO, "sim", False):  # ordens aplicadas em lote: um relatório só no fim
+        return {"responder": False, "motivo": "lote", "texto": texto}
     _anotar_dono("auditor", texto)
     try:
         at3.enviar(chat, texto, proteger=False)
@@ -1083,7 +1141,8 @@ def _anotar_dono(quem, texto):
 ENTENDER = """Você é o {nome}, auditor do atendimento (IPTV) do DONO. O dono acabou de te escrever pelo WhatsApp. Entenda
 de qual CASO ele está falando (pelo nome, login, assunto ou pela última pergunta que você fez a ele) e o que ele quer.
 Responda SÓ com um JSON, sem nada antes ou depois:
-{{"caso": "A7" ou "", "acao": "instruir" | "responder" | "jarvis" | "assumir" | "devolver" | "resolver" | "bonus" | "renovar",
+{{"caso": "A7" ou "", "acao": "instruir" | "responder" | "jarvis" | "assumir" | "devolver" | "resolver" | "bonus" | "renovar" | "lote",
+ "lote": [{{"grupo": "estornos|med|golpe|acessos|corte|outros|todos", "acao": "instruir|bonus|liberar|resolver", "texto": "…", "dias": 0, "meses": 0, "telas": 0}}],
  "texto": "para instruir: o que dizer/fazer com o cliente, nas palavras do dono",
  "resposta": "para responder: a sua resposta ao dono (curta, objetiva, em português)",
  "pergunta_jarvis": "para jarvis: a pergunta sobre o sistema (servidor, painel, canais, apps)",
@@ -1092,6 +1151,9 @@ Responda SÓ com um JSON, sem nada antes ou depois:
 - “responder”: ele perguntou algo que você sabe pelos casos (ex.: “qual o login dela?”, “o que aconteceu com o João?”).
 - “jarvis”: pergunta sobre o SISTEMA que só o Jarvis sabe (servidor, canais caídos, painel, banco).
 - “bonus” (dias de cortesia), “renovar” (meses/telas), “assumir”, “devolver”, “resolver”: ações num caso.
+- “lote”: o dono respondeu ao RESUMO por grupo (ex.: “estornos: ofereça 5 dias”, “acessos: libere”, “outros: resolve
+  como achar melhor”); uma ordem por grupo em "lote". “libere/ativa/renova” num grupo = acao "liberar" (o sistema usa o
+  pagamento do cliente; com “1 mês”, ponha meses).
 - Se for sobre um cliente mas não der para saber qual, use acao "responder" e pergunte qual (citando os candidatos).
 - Ele é o DONO, nunca um cliente.
 
@@ -1125,6 +1187,13 @@ def _entender_dono(at3, chat, texto, arquivos=()):
         return _dizer(at3, chat, "🕵️ Não entendi de qual caso é. Comece com o número (ex.: *A3: …*).\n\n" + lista_texto())
     cid = str(j.get("caso") or "").upper().strip()
     acao = j.get("acao") or "responder"
+    if acao == "lote" and j.get("lote"):
+        _dizer(at3, chat, "👍 Entendido, aplicando a cada caso…")
+        def _lt(ordens=j["lote"]):
+            feitos = aplicar_lote(at3, chat, ordens)
+            _dizer(at3, chat, "✅ Feito:\n" + "\n".join(f"• {f}" for f in feitos) if feitos else "⚠ Não achei casos nesses grupos.")
+        threading.Thread(target=_lt, daemon=True).start()
+        return {"responder": False, "motivo": "auditor aplicou o lote"}
     c = caso(cid) if cid else None
     if acao == "jarvis" and j.get("pergunta_jarvis"):
         def _jv(pergunta=j["pergunta_jarvis"]):
@@ -1162,8 +1231,8 @@ def _responder_dono(at3, chat, texto, arquivos):
     if re.match(r"^(aviso|instabilidade)\s*[:\-]", low):
         import aviso_momento
         return _dizer(at3, chat, aviso_momento.comando(texto.split(":", 1)[1] if ":" in texto else texto.split("-", 1)[1]))
-    if re.search(r"pend[eê]nc|n[aã]o resolvid|resumo|panorama", low):
-        return _dizer(at3, chat, resumo_texto())
+    if re.fullmatch(r"\W*(resumo|pend[eê]ncias?|panorama|status|como est[aá]( o atendimento)?)\W*", low):
+        return _dizer(at3, chat, resumo_lote(0) or "✅ Nenhum caso aberto agora.")
     if re.fullmatch(r"\W*(casos?|casos abertos|abertos|auditoria|lista)\W*", low) or not low:
         return _dizer(at3, chat, lista_texto())
     return _entender_dono(at3, chat, texto, arquivos)
@@ -1179,6 +1248,120 @@ def resumo_texto():
     except Exception as x:  # noqa: BLE001
         partes.append(f"(pendências da Juliana indisponíveis: {x})")
     return "\n\n".join(partes)[:3800]
+
+
+# ------------------------------------------------------------------ 📋 resumo agrupado (você responde em lote)
+GRUPOS = [  # (tipos, nome do grupo no resumo, chave que você usa para responder)
+    (("estorno",), "💸 Estorno / cancelamento", "estornos"),
+    (("med",), "🧾 MED (contestação do PIX)", "med"),
+    (("golpe",), "🚨 Falou em golpe / reclamação", "golpe"),
+    (("travou_renovacao", "conferir_plano"), "🛑 Acesso ainda não liberado", "acessos"),
+    (("corte_cedo",), "⏱️ Corte antes do tempo", "corte"),
+    (("nao_resolvido", "humano", "contato_direto", "dono"), "🧩 Outros problemas", "outros"),
+]
+CHAVE_GRUPO = {chave: tipos for tipos, _n, chave in GRUPOS}
+
+
+def _grupo_de(tipo):
+    return next((g for g in GRUPOS if tipo in g[0]), GRUPOS[-1])
+
+
+def resumo_lote(desde=0):
+    """O resumo para você: quantos casos de cada tipo, o que precisa de você e o que já foi resolvido sozinho."""
+    todos = casos(abertos=False)
+    abertos = [c for c in todos if c["status"] in ("aberto", "com_auditor", "aguardando_dono")]
+    resolvidos = [c for c in todos if c["status"] in ("resolvido", "devolvido") and c.get("fim", 0) > desde]
+    if not abertos and not resolvidos:
+        return ""
+    partes = [f"🕵️ *Resumo do atendimento* ({time.strftime('%H:%M')})"]
+    precisa = [c for c in abertos if c["status"] == "aguardando_dono" or c["tipo"] in ("conferir_plano",)]
+    for tipos, nome_g, chave in GRUPOS:
+        do_g = [c for c in abertos if c["tipo"] in tipos]
+        if not do_g:
+            continue
+        partes.append(f"\n*{nome_g}: {len(do_g)}*  (responda “{chave}: …”)")
+        for c in do_g[:8]:
+            quem = (c.get("nome") or "").split(" ")[0] or _fmt_num(c["numero"])
+            pergunta = c.get("pergunta_dono") if c["status"] == "aguardando_dono" else ""
+            estado = ("🙋 precisa de você: " + pergunta[:90]) if pergunta else \
+                {"com_auditor": f"{cfg()['nome']} cuidando", "aberto": "aguardando"}.get(c["status"], c["status"])
+            partes.append(f"• {c['id']} {quem}" + (f" ({c['login']})" if c.get("login") else "") +
+                          f" — {str(c.get('motivo', ''))[:70]} · {estado}")
+        if len(do_g) > 8:
+            partes.append(f"• … e mais {len(do_g) - 8}")
+    if resolvidos:
+        lib = sum(1 for c in resolvidos if any("liberad" in e["x"] for e in c.get("eventos", [])))
+        bon = sum(1 for c in resolvidos if c.get("bonus"))
+        partes.append(f"\n✅ Resolvidos desde o último resumo: {len(resolvidos)}"
+                      + (f" (liberados: {lib}" if lib else " (") + (f", com cortesia: {bon}" if bon else "") + ")")
+    partes.append("\n↩️ Responda tudo numa mensagem, ex.: *estornos: ofereça 5 dias* · *acessos: libere* · "
+                  "*A7: diga que…*" + (f"\n🙋 {len(precisa)} caso(s) esperando a sua decisão." if precisa else ""))
+    return "\n".join(partes)[:3900]
+
+
+def _mandar_resumo_lote(forcar=False):
+    with _trava:
+        d = _ler()
+        ultimo = d.get("ultimo_lote", 0)
+    novidade = any(c.get("novidade", 0) > ultimo or c.get("fim", 0) > ultimo for c in casos(abertos=False))
+    if not forcar and (not novidade or time.time() - ultimo < cfg()["resumo_min"] * 60):
+        return False
+    txt = resumo_lote(ultimo)
+    with _trava:
+        d = _ler()
+        d["ultimo_lote"] = time.time()
+        _salvar(d)
+    if not txt:
+        return False
+    _ao_dono(txt)
+    _anotar_dono("auditor", txt)
+    return True
+
+
+def aplicar_lote(at3, chat, ordens):
+    """Você respondeu ao resumo por grupo (“estornos: ofereça 5 dias”, “acessos: libere”): aplica a cada caso aberto."""
+    feitos = []
+    for o in ordens:
+        g = str(o.get("grupo") or "").lower().strip()
+        tipos = None if g in ("todos", "tudo") else CHAVE_GRUPO.get(g)
+        if g not in ("todos", "tudo") and not tipos:
+            continue
+        alvo = [c for c in casos() if tipos is None or c["tipo"] in tipos]
+        acao = o.get("acao") or "instruir"
+        n_ok = 0
+        for c in alvo:
+            try:
+                if acao == "liberar":
+                    import pagamentos
+                    msg, mot = pagamentos.liberar_pendente(c["chat"], c.get("login") or None)
+                    if msg:
+                        at_l = linhas.modulos(c["linha"])[0]
+                        at_l.enviar(c["chat"], msg)
+                        at_l._guardar(c["chat"], "bot", msg, caixa_papel="sistema")
+                        devolver(c["id"], "resolvido", f"liberado por ordem sua ({mot})")
+                        n_ok += 1
+                    elif o.get("meses") and c.get("login"):
+                        r = do_dono(at3, chat, f"{c['id']} renova {int(o['meses'])} {int(o.get('telas') or 0) or ''}".strip(),
+                                    {"_interno": 1, "_silencioso": 1})
+                        n_ok += 1 if "✅" in (r or {}).get("texto", "") else 0
+                    else:
+                        instruir(c["id"], "o pagamento ainda não apareceu para liberar; peça com gentileza o comprovante "
+                                          "deste pagamento (se ainda não mandou) ou o login que aparece no app agora")
+                elif acao == "bonus":
+                    aplicar_bonus(c["id"], o.get("dias"), quem="você (resumo)")
+                    instruir(c["id"], f"avise com carinho que demos {int(o.get('dias') or cfg()['bonus_max'])} dias de cortesia "
+                                      "e confirme o novo vencimento")
+                    n_ok += 1
+                elif acao == "resolver":
+                    devolver(c["id"], "resolvido", "você marcou pelo resumo")
+                    n_ok += 1
+                else:
+                    instruir(c["id"], str(o.get("texto") or ""))
+                    n_ok += 1
+            except Exception as x:  # noqa: BLE001
+                print("auditor: lote:", c["id"], x, flush=True)
+        feitos.append(f"{g}: {n_ok}/{len(alvo)} ({acao})")
+    return feitos
 
 
 # ------------------------------------------------------------------ rotina (no serviço do painel)
@@ -1209,6 +1392,18 @@ def _laco():
             for c in casos():
                 if c["status"] == "com_auditor" and agora - c.get("atualizado", agora) > c_cfg["devolver_h"] * 3600:
                     devolver(c["id"], "devolvido", f"sem resposta do cliente há {c_cfg['devolver_h']} h")
+            # 2b) 🤖 libera sozinho quem já mandou pagamento + login (a cada 3 min)
+            if agora - _vivo.get("varredura", 0) > 180:
+                _vivo["varredura"] = agora
+                try:
+                    import pagamentos
+                    for ch, mot in pagamentos.varrer_pendentes():
+                        print(f"auditor: 🤖 liberado sozinho {ch.split('@')[0]}: {mot}", flush=True)
+                except Exception as x:  # noqa: BLE001
+                    print("auditor: varredura:", x, flush=True)
+            # 2c) 📋 resumo agrupado (no lugar dos avisos por caso)
+            if c_cfg.get("avisos") == "resumo" and c_cfg["avisar"]:
+                _mandar_resumo_lote()
             # 3) resumo nos horários
             hm = time.strftime("%H:%M")
             if c_cfg["avisar"] and hm in (c_cfg.get("resumo_horas") or "").split(",") and ultimo_resumo != time.strftime("%Y%m%d") + hm:

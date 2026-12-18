@@ -149,6 +149,13 @@ COMO FUNCIONAM OS APLICATIVOS (regra fixa do dono):
   sistema renova esse login novo com o pagamento (não peça outro comprovante para isso).
 - Quem renova é o SISTEMA. Você NUNCA diz que renovou, ativou ou liberou: isso só é verdade quando o DOSSIÊ DO SISTEMA
   mostrar a renovação. Sem ela, diga o que falta (login, comprovante) ou que o responsável vai finalizar.
+- LIBERAR (resolva até o fim): se o cliente JÁ mandou o pagamento (comprovante na conversa ou PIX no DOSSIÊ) e o login,
+  e o DOSSIÊ ainda não mostra a renovação, NÃO peça nada de novo e NÃO mande esperar: escreva numa linha sozinha
+  [[LIBERAR: login]] (o login que o cliente usa AGORA). O sistema confere o pagamento e renova na hora, e a mensagem
+  de confirmação sai sozinha. Se faltar algo de verdade, peça só o que falta.
+- PAULO: se você não entendeu o caso, o cliente está irritado/desconfiado, falou em golpe/estorno, ou você já tentou
+  duas vezes sem resolver, escreva numa linha sozinha [[PAULO: o que está acontecendo]] — o Paulo, da auditoria, entra e
+  resolve. Não fique dando voltas.
 - Não invente preço, plano, prazo nem passo a passo: use a BASE, o GUIA DOS APLICATIVOS e o DOSSIÊ. Se o print do
   cliente não bate com o que você ia orientar, siga o que está no print.
 - JARVIS: precisa de uma informação do SISTEMA que você não tem (um canal está fora do ar? o servidor está instável?
@@ -3260,6 +3267,49 @@ def _responder(chat, nome, minha):
             resposta = _pacote_adulto(e, chat, nome, resposta)
         if "[[DIFICULDADE" in resposta:
             resposta = _dificuldade(e, chat, nome, resposta, texto)
+        if "[[PAULO" in resposta:  # 🕵️ a Juliana chama o Paulo (auditor) para assumir
+            m_p = re.search(r"\[\[PAULO:?\s*([^\]]*)\]\]", resposta)
+            resposta = re.sub(r"\s*\[\[PAULO[^\]]*\]\]\s*", " ", resposta).strip()
+            if PAPEL != "auditor" and not aud:
+                try:
+                    import auditor
+                    c_p = auditor.sinal(LINHA, chat, (m_p.group(1).strip() if m_p else "") or "a Juliana pediu ajuda",
+                                        "nao_resolvido", nome=nome, e=e)
+                    if c_p and c_p.get("status") == "aberto":
+                        auditor.assumir(c_p["id"], por="Juliana", e=e)
+                    elif c_p:  # já tinha entrado sozinho: se apresenta agora (sem esperar)
+                        threading.Timer(4, auditor._apresentar, args=(c_p["id"],)).start()
+                except Exception as e_p:  # noqa: BLE001
+                    print("atendimento: chamar o Paulo:", e_p, flush=True)
+            if not resposta:
+                resposta = "Vou chamar o Paulo, da nossa auditoria, para te ajudar pessoalmente agora 🙏"
+        if erro is None and "[[LIBERAR" in resposta:  # 🤖 o agente pede a liberação: o SISTEMA confere o pagamento e renova
+            m_l = re.search(r"\[\[LIBERAR:?\s*([^\]]*)\]\]", resposta)
+            pedido_login = (m_l.group(1).strip() if m_l else "").strip("*` ") or None
+            resto = re.sub(r"\s*\[\[LIBERAR[^\]]*\]\]\s*", " ", resposta).strip()
+            try:
+                msg_l, motivo_l = pagamentos.liberar_pendente(chat, pedido_login)
+            except Exception as e_l:  # noqa: BLE001
+                msg_l, motivo_l = None, f"{type(e_l).__name__}: {str(e_l)[:100]}"
+            _evento(e, chat, "🤖 liberar" + (" ✅" if msg_l else " ❌"), motivo_l)
+            if msg_l:
+                resposta, pend = msg_l, msg_l  # a confirmação é a do sistema (a trava da verdade não barra)
+                if aud:
+                    try:
+                        import auditor
+                        auditor.devolver(aud["id"], "resolvido", f"liberado ({motivo_l})")
+                        aud = None
+                    except Exception:  # noqa: BLE001
+                        pass
+            else:
+                resposta = resto if resto and not pagamentos.afirmacao_falsa(chat, resto) else random.choice([
+                    "Estou finalizando a liberação aqui com a equipe e te confirmo em seguida 🙏"])
+                try:
+                    import auditor
+                    auditor.sinal(LINHA, chat, f"pediram para liberar, mas o sistema não conseguiu: {motivo_l}",
+                                  "travou_renovacao", nome=nome, e=e)
+                except Exception:  # noqa: BLE001
+                    pass
         if erro is None and not pend and painel_api.configurado():  # 🛑 trava da verdade: só o SISTEMA diz que renovou
             try:
                 falso = pagamentos.afirmacao_falsa(chat, resposta)

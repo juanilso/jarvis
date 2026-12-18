@@ -111,6 +111,15 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.30.0 — Atendimento com autonomia: libera sozinho, Juliana chama o Paulo, e você recebe só o resumo
+
+- **🤖 Libera sozinho quem já mandou tudo**: a cada 3 min o sistema procura quem tem pagamento (comprovante guardado ou PIX do FastFlow sem login/que falhou) e login na conversa e ainda não foi liberado — e libera, avisando o cliente. Nunca usa um pagamento duas vezes.
+- **[[LIBERAR: login]]**: Juliana e Paulo, quando o cliente já mandou pagamento e login, pedem a liberação; o sistema confere o pagamento e renova na hora (a confirmação é a do sistema). Sem pagamento, não promete: o caso vai para o Paulo.
+- **Valor fora da tabela**: aplica o maior plano que cabe no valor pago (o cliente nunca leva mais do que pagou) e te informa no resumo. Comprovante com recebedor de outra pessoa continua NÃO sendo liberado sozinho (proteção contra comprovante falso).
+- **[[PAULO: …]]**: a Juliana chama o Paulo quando não entende, o cliente está irritado/desconfiado ou já tentou duas vezes; ele entra e se apresenta na hora.
+- **Paulo mais acolhedor**: chama pelo nome, reconhece o transtorno, diz o que vai fazer e faz; usa [[LIBERAR]], [[JARVIS: …]] (canal, servidor, painel) e a cortesia permitida; só te chama quando só você pode decidir.
+- **📋 Você recebe só o resumo agrupado** (padrão; a cada 30 min, só quando há novidade): quantos estornos, MED, acessos não liberados, outros — com o que precisa de você e o que já foi resolvido sozinho. **Responda em lote**: “estornos: ofereça 5 dias”, “acessos: libere”, “outros: resolve”, ou “A7: …” para um caso. Mande “resumo” para ver agora. Dá para voltar ao aviso por caso em 🕵️ Auditoria → ⚙️.
+
 ## Jarvis 2.29.0 — 🔀 Trocar o domínio da API do painel (com teste antes)
 
 - Em 📱 WhatsApp → Configurar atendimento → **🔀 Trocar o domínio da API**: informe o domínio novo e um login real. O Jarvis testa **no domínio atual e no novo, lado a lado, sem mudar nada**: conexão e token, consulta de login (compara o vencimento: mesmo painel?) e o endereço da renovação (com um login de teste inexistente: nada é renovado). O teste grátis não é criado no teste.
