@@ -685,13 +685,14 @@ def _validar_comprovante(c):
     if c["ts"] < time.time() - 3 * 86400 or c["ts"] > time.time() + 86400:
         return False, f"comprovante de {c.get('data')} (só aceito dos últimos 3 dias)"
     rec = _recebedor_ok(c)
-    if rec is False:
+    so_meu = str(painel_api.config().get("so_meu_pix") or "nao").lower() in ("sim", "1", "true", "on")
+    if rec is False and so_meu:
         return False, f"o recebedor ({c.get('recebedor') or c.get('chave') or '?'}) não é você"
     with _lock:
         usados = _ler().get("comprovantes", {})
     if _impressao(c) in usados:
         return False, "este comprovante já foi usado em outra renovação"
-    return True, ("" if rec else "recebedor não conferido (configure “Recebedor do PIX” no painel)")
+    return True, ("" if rec else "pago a outro recebedor (outro revendedor)" if rec is False else "")
 
 
 def _renovar_por_comprovante(chat, login, info, c, texto):
@@ -708,7 +709,8 @@ def _renovar_por_comprovante(chat, login, info, c, texto):
                                                      "pagador": c.get("pagador"), "data": c.get("data"), "id": c.get("id"),
                                                      "ts": time.time(), "conciliado": None,
                                                      "conferido": c.get("conferido"), "motivo_conf": c.get("motivo_conf"),
-                                                     "leitura": c.get("leitura"),
+                                                     "leitura": c.get("leitura"), "recebedor": c.get("recebedor"),
+                                                     "meu_pix": _recebedor_ok(c),
                                                      "meses": (plano_para_valor(c["valor"])[0])}
             r = d.get("recebidos", {}).get(pag["id"])
             if r:
@@ -1042,8 +1044,10 @@ def relatorio_comprovantes(dias=10):
         if not comprovante_leitor.e2e_confere(c.get("id"), dia):
             sinais.append("sem ID PIX válido" if not comprovante_leitor.E2E.search(str(c.get("id") or "")) else
                           "ID PIX não bate com a data")
-        if not c.get("conciliado") and time.time() - c.get("ts", 0) > 3600:
-            sinais.append("o PIX não apareceu no FastFlow")
+        if c.get("meu_pix") is False:
+            pass  # pago a outro recebedor (outro revendedor): o FastFlow não vê, não é sinal de problema
+        elif not c.get("conciliado") and time.time() - c.get("ts", 0) > 3600:
+            sinais.append("o PIX não apareceu no FastFlow" + ("" if c.get("meu_pix") else " (se foi para outro revendedor, é normal)"))
         midias = []
         try:  # a imagem/PDF que o cliente mandou perto da renovação (guardada na conversa)
             for m in atendimento.caixa_conversa(c.get("chat") or "", 200).get("mensagens", []):
@@ -1054,7 +1058,8 @@ def relatorio_comprovantes(dias=10):
         out.append({"chave": imp, "login": c.get("login"), "corrigido_para": (c.get("corrigido") or {}).get("para"),
                     "valor": c.get("valor"), "meses": c.get("meses"), "data": c.get("data"), "id": c.get("id"),
                     "pagador": c.get("pagador"), "chat": c.get("chat"), "tel": c.get("tel"), "ts": c.get("ts"),
-                    "conciliado": c.get("conciliado"), "sinais": sinais, "suspeito": bool(sinais), "midias": midias[-3:]})
+                    "conciliado": c.get("conciliado"), "sinais": sinais, "recebedor": c.get("recebedor"),
+                    "meu_pix": c.get("meu_pix"), "suspeito": bool(sinais), "midias": midias[-3:]})
     return out
 
 
@@ -1352,7 +1357,8 @@ def comprovantes_sem_fastflow():
         d = _ler()
         out = []
         for k, x in d.get("comprovantes", {}).items():
-            if not x.get("conciliado") and 86400 < time.time() - x["ts"] < 4 * 86400 and not x.get("cobrado"):
+            if not x.get("conciliado") and 86400 < time.time() - x["ts"] < 4 * 86400 and not x.get("cobrado") \
+                    and x.get("meu_pix") is not False:  # pago a outro revendedor: o FastFlow nunca vai ver
                 x["cobrado"] = time.time()
                 out.append(x)
         if out:

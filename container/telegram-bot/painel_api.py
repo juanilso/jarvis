@@ -36,6 +36,7 @@ PADRAO = {"url": os.environ.get("PAINEL_API_URL", "https://pg.tvdc.site/api.php"
           "minutos_humano": os.environ.get("ATENDIMENTO_MINUTOS_HUMANO", "30"),
           "comprovante_renovar": os.environ.get("PAINEL_COMPROVANTE_RENOVAR", "sim"),  # sim = renova pelo comprovante válido
           "recebedor_pix": os.environ.get("PAINEL_RECEBEDOR_PIX", ""),  # nomes/chaves PIX seus, separados por vírgula
+          "so_meu_pix": "nao",  # "sim" = recusa comprovante pago a outro recebedor; "nao" = aceita qualquer recebedor
           "avisos_juliana": os.environ.get("ATENDIMENTO_AVISOS", "painel"),  # painel = só quando você pede; N min; 0 = na hora
           "urgente_min": os.environ.get("ATENDIMENTO_URGENTE_MIN", "15"),
           "revisar_auto": os.environ.get("ATENDIMENTO_REVISAR_AUTO", "sim"),  # 🔁 volta nos pagamentos em aberto (30 min)

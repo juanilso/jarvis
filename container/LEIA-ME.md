@@ -111,6 +111,12 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.31.1 — Comprovante para qualquer recebedor (você ativa clientes de outros revendedores)
+
+- “Seus PIX” (antes “Recebedor do PIX”) agora só SEPARA o que é seu do que foi pago a outro revendedor; não recusa mais. Nova opção “Comprovante pago a OUTRO recebedor”: **Aceitar** (padrão) ou Recusar.
+- Pago a outro recebedor: renova normalmente (se a leitura for confirmada e o valor bater com um plano) e não gera o aviso “o PIX não apareceu no FastFlow” (o FastFlow só vê o seu PIX). No relatório 🧾 aparece como “outro revendedor”.
+- Pago no seu PIX: continua sendo conferido com o FastFlow (aviso se não aparecer em 24 h).
+
 ## Jarvis 2.31.0 — 🧾 Comprovante só renova com prova (fim da tela de app lida como comprovante)
 
 Causa do erro: uma única leitura da imagem descrevia, achava o login e “preenchia” o comprovante — numa tela de app com preço de plano e vencimento, a IA podia montar um comprovante com esses dados, e o sistema renovava. Além disso, a linha de comprovante era aceita em qualquer lugar do texto (até digitada pelo cliente).

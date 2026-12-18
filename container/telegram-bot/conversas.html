@@ -323,7 +323,7 @@ async function verComp(so){$("compLista").innerHTML='<div class="vazio">⏳</div
   const ls=(r.itens||[]).filter(x=>!so||x.suspeito);const mid=n=>`/api/whatsapp/caixa?linha=1&midia=${encodeURIComponent(n)}`;
   $("compLista").innerHTML=ls.length?ls.map(x=>`<div class="caso" style="grid-template-columns:1fr;${x.suspeito?"border-left:4px solid #e0a23a":""}"><div>
    <b>${esc(x.corrigido_para||x.login||"?")}</b> · R$ ${esc(x.valor)} · ${esc(x.meses||"?")} mês(es) · comprovante ${esc(x.data||"?")} · pagador ${esc(x.pagador||"?")} · renovado ${hora(x.ts)}
-   <div class="mt">+${esc(x.tel||"?")} · ID ${esc(x.id||"—")} · ${x.conciliado?"✅ PIX conferido no FastFlow":"PIX não visto no FastFlow"}</div>
+   <div class="mt">+${esc(x.tel||"?")} · ID ${esc(x.id||"—")} · recebedor ${esc(x.recebedor||"?")}${x.meu_pix===false?" (outro revendedor)":""} · ${x.conciliado?"✅ PIX conferido no FastFlow":x.meu_pix===false?"fora do FastFlow (outro recebedor)":"PIX não visto no FastFlow"}</div>
    ${x.sinais.length?`<div style="color:#e0a23a">⚠️ ${x.sinais.map(esc).join(" · ")}</div>`:'<div class="mt">✅ sem sinais de problema</div>'}
    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">${x.midias.map(n=>/\.pdf$/i.test(n)?`<a href="${mid(n)}" target="_blank">📄 PDF</a>`:`<a href="${mid(n)}" target="_blank"><img src="${mid(n)}" style="height:90px;border-radius:6px"></a>`).join("")}${x.chat?`<a href="#" data-abrir="1|${esc(x.chat)}">💬 abrir conversa</a>`:""}</div>
   </div></div>`).join(""):'<div class="vazio">Nada aqui. ✅</div>';
