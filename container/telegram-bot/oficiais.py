@@ -1,0 +1,180 @@
+"""📌 Informações OFICIAIS do dono: valem mais que tudo (base, procedimentos, lições, memória, histórico e as
+mensagens prontas do sistema).
+
+Problema que isto resolve: você instruía “agora é o app XCloud, do Iron Play” ou “o link de pagamento é outro”, a
+Juliana confirmava, mas continuava mandando o antigo — porque o “baixe o UniTV Brasil” estava em mensagens prontas que
+o sistema envia sozinho, e a base/lições/memória ainda tinham o link antigo.
+
+- Você define aqui (painel → 💬 Conversas → 🎬 Materiais → 📌 Informações oficiais) ou simplesmente instrui a Juliana /
+  o Paulo (“agora o app é o XCloud do desenvolvedor Iron Play”, “o link de pagamento é https://…”): a IA reconhece e
+  atualiza sozinha, e te confirma.
+- Vai no topo de toda resposta da Juliana e do Paulo como verdade.
+- Na SAÍDA, toda mensagem ao cliente é corrigida: o app antigo vira o oficial e link de pagamento diferente do oficial
+  vira o oficial — inclusive nas mensagens prontas.
+- “🔎 Procurar o que está desatualizado” mostra onde o antigo ainda aparece (base, procedimentos, lições, guia).
+"""
+import json
+import os
+import re
+import threading
+
+import jarvis_core as core
+
+ARQ = os.path.join(core.CONFIG_DIR, "atendimento", "oficiais.json")
+_trava = threading.Lock()
+PADRAO = {"app": "XCloud", "desenvolvedor": "Iron Play", "app_extra": "", "app_antigo": "UniTV Brasil, UniTV",
+          "link_pagamento": "https://pg1.valor123.lat", "links_antigos": "", "outras": ""}  # dono, 18/12/2026
+
+
+def ler():
+    try:
+        d = json.load(open(ARQ, encoding="utf-8"))
+    except (OSError, ValueError):
+        d = {}
+    return {k: str(d.get(k, v) or "") for k, v in PADRAO.items()}
+
+
+def salvar(novo):
+    with _trava:
+        d = ler()
+        for k in PADRAO:
+            if k in novo and novo[k] is not None:
+                d[k] = re.sub(r"[ \t]+", " ", str(novo[k])).strip()[:2000]
+        if d["link_pagamento"] and not d["link_pagamento"].startswith("http"):
+            d["link_pagamento"] = "https://" + d["link_pagamento"]
+        os.makedirs(os.path.dirname(ARQ), exist_ok=True)
+        tmp = ARQ + ".tmp"
+        json.dump(d, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        os.replace(tmp, ARQ)
+    return d
+
+
+def app_texto(d=None):
+    d = d or ler()
+    if not d["app"]:
+        return ""
+    return f"*{d['app']}*" + (f" (do desenvolvedor *{d['desenvolvedor']}*)" if d["desenvolvedor"] else "")
+
+
+def bloco():
+    """Topo das regras da Juliana e do Paulo."""
+    d = ler()
+    itens = []
+    if d["app"]:
+        itens.append(f"- APLICATIVO a indicar ao cliente: {app_texto(d).replace('*', '')}"
+                     + (f". {d['app_extra']}" if d["app_extra"] else "")
+                     + (f". NÃO indique mais: {d['app_antigo']}." if d["app_antigo"] else "."))
+    if d["link_pagamento"]:
+        itens.append(f"- LINK DE PAGAMENTO (para qualquer plano e quantidade de telas): {d['link_pagamento']} — sempre "
+                     "que o cliente pedir para pagar/renovar ou pedir o link, mande ESTE link, sem demora. Nunca mande outro link de pagamento.")
+    if d["outras"]:
+        itens.append("- " + d["outras"].replace("\n", "\n- "))
+    if not itens:
+        return ""
+    return ("📌 INFORMAÇÕES OFICIAIS DO DONO (valem MAIS que a base, os procedimentos, as lições, a memória e o histórico; "
+            "se qualquer outra coisa disser diferente, está DESATUALIZADA — siga estas):\n" + "\n".join(itens) + "\n\n")
+
+
+_URL = re.compile(r"https?://[^\s)>\]*_\"']+", re.I)
+_PAG = re.compile(r"pag|pix|assin|plano|renov|link de pag|valor|cobran|checkout|compra", re.I)
+_HOST_PAG = re.compile(r"^pg\d*\.|pay|pag|checkout|valor\d*\.|cobran|fatura", re.I)
+_NUNCA = re.compile(r"youtu|wa\.me|whatsapp|play\.google|apps\.apple|drive\.google|instagram|facebook|t\.me/", re.I)
+
+
+def corrigir(texto):
+    """Mensagem ao cliente: troca o app antigo pelo oficial e link de pagamento errado pelo oficial."""
+    if not texto:
+        return texto
+    d = ler()
+    t = texto
+    if d["app"]:
+        for velho in sorted([x.strip() for x in d["app_antigo"].split(",") if x.strip()], key=len, reverse=True):
+            if velho.lower() == d["app"].lower():
+                continue
+            t = re.sub(r"\*?" + r"\s*".join(map(re.escape, velho.split())) + r"\*?", app_texto(d), t, flags=re.I)
+        t = re.sub(r"(\(do desenvolvedor \*[^*]+\*\))(\s*\(do desenvolvedor \*[^*]+\*\))+", r"\1", t)
+    if d["link_pagamento"]:
+        oficial = d["link_pagamento"].rstrip("/")
+        antigos = [x.strip().rstrip("/") for x in re.split(r"[,\s]+", d["links_antigos"]) if x.strip()]
+
+        def _troca(m):
+            u = m.group(0)
+            base = u.rstrip("/.,;")
+            if base.rstrip("/") == oficial or base.startswith(oficial):
+                return u
+            if any(base.startswith(a) for a in antigos):
+                return d["link_pagamento"]
+            if _NUNCA.search(base):
+                return u
+            ini = max([0, m.start() - 45, t.rfind("\n", 0, m.start()) + 1] +
+                      [x.end() for x in _URL.finditer(t, 0, m.start())])  # só o trecho logo antes, depois do link anterior
+            antes = t[ini:m.start()]
+            host = base.split("//", 1)[-1].split("/")[0]
+            return d["link_pagamento"] if _PAG.search(antes) or _HOST_PAG.search(host) else u
+        t = _URL.sub(_troca, t)
+    return t
+
+
+EXTRAIR = """O dono de um serviço de IPTV escreveu uma instrução para a atendente. Se ela muda alguma INFORMAÇÃO OFICIAL,
+extraia. Responda SÓ JSON: {"app": "", "desenvolvedor": "", "app_antigo": "", "link_pagamento": "", "outras": ""}
+- app: o aplicativo que agora deve ser indicado ao cliente (só o nome); desenvolvedor: quem publica o app na loja.
+- app_antigo: o app que NÃO deve mais ser indicado, se ele citar.
+- link_pagamento: o link de pagamento novo, se houver (copie exato).
+- outras: outro fato fixo e geral que valha para todos os clientes (ex.: “o app só funciona em Android”), em uma frase.
+Deixe "" o que não estiver na instrução. Instrução: """
+
+
+def aprender(texto, chamar_modelo):
+    """Sua instrução (painel/WhatsApp) muda o app, o link ou um fato fixo? Atualiza e devolve o que mudou."""
+    texto = str(texto or "")
+    if not re.search(r"app|aplicativo|link|pagamento|desenvolvedor|https?://|instal|baixar|baixe", texto, re.I):
+        return []
+    try:
+        r = chamar_modelo("Você extrai informações oficiais de instruções e responde só JSON.",
+                          [{"role": "user", "content": EXTRAIR + texto[:1500]}], max_tokens=300, tempo=60, perfil="rapido")
+        j = json.loads(re.search(r"\{.*\}", r, re.S).group(0))
+    except Exception as x:  # noqa: BLE001
+        print("oficiais: aprender:", type(x).__name__, str(x)[:100], flush=True)
+        j = {}
+    m = re.search(r"https?://\S+", texto)
+    if m and not j.get("link_pagamento") and re.search(r"pag|link", texto, re.I):
+        j["link_pagamento"] = m.group(0).rstrip(".,;)")
+    atual = ler()
+    novo, mudou = {}, []
+    for k in ("app", "desenvolvedor", "link_pagamento"):
+        v = str(j.get(k) or "").strip()
+        if v and v != atual[k]:
+            novo[k] = v
+            mudou.append(f"{ {'app': 'app', 'desenvolvedor': 'desenvolvedor', 'link_pagamento': 'link de pagamento'}[k] }: {v}")
+    if novo.get("app") and atual["app"] and atual["app"].lower() not in atual["app_antigo"].lower():
+        novo["app_antigo"] = ", ".join(x for x in [atual["app_antigo"], atual["app"]] if x)
+    if str(j.get("app_antigo") or "").strip() and j["app_antigo"].lower() not in (novo.get("app_antigo") or atual["app_antigo"]).lower():
+        novo["app_antigo"] = ", ".join(x for x in [novo.get("app_antigo") or atual["app_antigo"], j["app_antigo"].strip()] if x)
+    if novo.get("link_pagamento") and atual["link_pagamento"] and atual["link_pagamento"] not in atual["links_antigos"]:
+        novo["links_antigos"] = " ".join(x for x in [atual["links_antigos"], atual["link_pagamento"]] if x)
+    o = str(j.get("outras") or "").strip()
+    if o and o.lower() not in atual["outras"].lower():
+        novo["outras"] = (atual["outras"] + "\n" + o).strip()
+        mudou.append(f"fato fixo: {o}")
+    if novo:
+        salvar(novo)
+    return mudou
+
+
+def desatualizados(textos):
+    """Onde o app antigo ou um link de pagamento diferente ainda aparece. textos = {origem: texto}."""
+    d = ler()
+    velhos = [x.strip() for x in d["app_antigo"].split(",") if x.strip() and x.strip().lower() != d["app"].lower()]
+    achados = []
+    for origem, txt in textos.items():
+        for n, ln in enumerate(str(txt or "").splitlines(), 1):
+            motivo = ""
+            if d["app"] and any(v.lower() in ln.lower() for v in velhos):
+                motivo = "app antigo"
+            elif d["link_pagamento"]:
+                for u in _URL.findall(ln):
+                    if not u.rstrip("/.,;").startswith(d["link_pagamento"].rstrip("/")) and not _NUNCA.search(u) and (_PAG.search(ln) or _PAG.search(u)):
+                        motivo = "link de pagamento diferente"
+            if motivo:
+                achados.append({"onde": origem, "linha": n, "texto": ln.strip()[:300], "motivo": motivo})
+    return achados

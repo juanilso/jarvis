@@ -93,8 +93,9 @@ def _texto(chave, pag=None, nome="", **v):
     if pag is not None and not avisar_ativo():
         return base  # modo passivo: este texto não vai para o cliente (não gasta IA à toa)
     import variar
+    import oficiais
     fatos = [v.get("login"), v.get("vencimento"), v.get("valor") if v.get("valor") and "R$" in str(v.get("valor")) else None]
-    return variar.personalizar(base, fatos, nome)
+    return oficiais.corrigir(variar.personalizar(oficiais.corrigir(base), fatos, nome))  # 📌 app/link oficiais
 
 
 def _valor(txt):

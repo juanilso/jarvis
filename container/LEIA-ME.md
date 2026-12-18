@@ -111,6 +111,17 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.32.0 — 📌 Informações oficiais acima de tudo + Juliana no Opus e Paulo no Fable
+
+Por que a Juliana “aceitava e continuava errando”: o “baixe o UniTV Brasil” estava em MENSAGENS PRONTAS que o sistema envia sozinho (a sua instrução não chegava nelas), e o link antigo estava na base/lições/memória, que a IA lia junto com a sua instrução.
+
+- **📌 Informações oficiais** (💬 Conversas → 🎬 Materiais): app a indicar + desenvolvedor, como instalar, apps antigos, link de pagamento (qualquer plano/telas), links antigos e outros fatos fixos. Já vem com **XCloud (Iron Play)** e **https://pg1.valor123.lat**.
+  - Vão no topo (e no fim) de toda resposta da Juliana e do Paulo como verdade que vale mais que base, lições, memória e histórico.
+  - **Toda mensagem ao cliente é corrigida na saída**, inclusive as prontas: app antigo → oficial; link de pagamento diferente → oficial (vídeo, WhatsApp e loja de apps não são tocados).
+  - **Aprende da sua instrução**: “agora indique o X do desenvolvedor Y”, “o link de pagamento é https://…” — pelo 🎓 Instruir, no WhatsApp com a Juliana ou com o Paulo — atualiza sozinho e confirma.
+  - **🔎 Procurar o que está desatualizado**: mostra onde o antigo ainda aparece (base, procedimentos, guia, lições, materiais).
+- **IA**: Juliana = Claude **Opus** (esforço médio), Paulo = Claude **Fable** (esforço médio; alto nos casos complexos); leitura de imagens no Opus. Se o gateway não tiver um modelo, cai para o seguinte (Opus → Sonnet).
+
 ## Jarvis 2.31.1 — Comprovante para qualquer recebedor (você ativa clientes de outros revendedores)
 
 - “Seus PIX” (antes “Recebedor do PIX”) agora só SEPARA o que é seu do que foi pago a outro revendedor; não recusa mais. Nova opção “Comprovante pago a OUTRO recebedor”: **Aceitar** (padrão) ou Recusar.

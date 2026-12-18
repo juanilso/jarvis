@@ -708,6 +708,8 @@ def _escrever(c, instrucao, interno=False):
     primeira = primeira_vez(at, c["chat"], c) if c["linha"] != linhas.AUDITOR else not any(m["p"] == "bot" for m in hist)
     regras = regras_assumido(c["linha"], c["chat"], c, primeira)
     try:
+        import oficiais
+        regras = oficiais.bloco() + regras
         regras += at.REGRAS_PAINEL.split("AÇÕES AUTOMÁTICAS")[0]  # regras fixas do dono (apps, login, nunca dizer que renovou)
         import conhecimento
         regras += conhecimento.bloco()
@@ -731,6 +733,11 @@ def _escrever(c, instrucao, interno=False):
 
 def _enviar_ao_cliente(c, texto, mats=(), dono_afirmou=False):
     at = linhas.modulos(c["linha"])[0]
+    try:
+        import oficiais
+        texto = oficiais.corrigir(texto)  # 📌 app/link oficiais
+    except Exception:  # noqa: BLE001
+        pass
     texto = re.sub(r"\[\[(DONO|ENCERRAR|HUMANO|BONUS|PAULO)[^\]]*\]\]", "", texto or "").strip()
     m_l = re.search(r"\[\[LIBERAR:?\s*([^\]]*)\]\]", texto)
     if m_l:  # 🤖 o auditor pede a liberação: o sistema confere o pagamento e renova
@@ -1030,6 +1037,13 @@ def do_dono(at3, chat, texto, dados):
             _SILENCIO.sim = False
     if not dados.get("_interno"):
         _anotar_dono("dono", texto)
+        try:  # 📌 você disse um app/link/fato novo? vira informação oficial
+            import oficiais
+            mud = oficiais.aprender(texto, at3._chamar_modelo)
+            if mud:
+                _dizer(at3, chat, "📌 Anotado como informação oficial (a Juliana e eu passamos a usar já):\n• " + "\n• ".join(mud))
+        except Exception as x:  # noqa: BLE001
+            print("auditor: oficiais:", x, flush=True)
     sem_audio = re.sub(r"^\[ÁUDIO[^:]*:\s*(.*)\]\s*$", r"\1", texto, flags=re.S).strip()
     legenda = re.search(r"\nLegenda:\s*(.*)$", sem_audio, re.S)
     corpo = legenda.group(1).strip() if legenda else re.sub(r"^\[(IMAGEM|PDF|VÍDEO|ARQUIVO)[^\]]*\]\s*", "", sem_audio).strip()

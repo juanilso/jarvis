@@ -1391,6 +1391,23 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(corpo)
             return None
+        if url.path == "/api/oficiais":  # 📌 informações oficiais (+ onde o antigo ainda aparece)
+            import oficiais
+            q = urllib.parse.parse_qs(url.query)
+            r = {"oficiais": oficiais.ler()}
+            if q.get("procurar"):
+                import conhecimento
+                at_o = linhas.modulos(1)[0]
+                textos = {"Base de respostas": at_o.ler_faq(), "Procedimentos": at_o.ler_procedimentos(),
+                          "Guia dos aplicativos": conhecimento.guia(),
+                          "Lições": "\n".join(x["x"] for x in conhecimento.licoes())}
+                try:
+                    import materiais
+                    textos["Materiais"] = "\n".join(f"{m['titulo']} · {m['quando']} · {m.get('legenda', '')}" for m in materiais.lista(1))
+                except Exception:  # noqa: BLE001
+                    pass
+                r["desatualizados"] = oficiais.desatualizados(textos)
+            return self._json(r)
         if url.path == "/api/auditoria/comprovantes":  # 🧾 renovações por comprovante para conferir
             import pagamentos
             q = urllib.parse.parse_qs(url.query)
@@ -2122,6 +2139,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": False, "erro": "ação desconhecida"}, 400)
             except ValueError as e:
                 return self._json({"ok": False, "erro": str(e)}, 400)
+        if url.path == "/api/oficiais":  # 📌 salvar as informações oficiais
+            import oficiais
+            return self._json({"ok": True, "oficiais": oficiais.salvar(dados.get("oficiais") or {})})
         if url.path == "/api/conhecimento":  # 📚 salvar o guia · apagar uma lição
             import conhecimento
             if dados.get("acao") == "guia":

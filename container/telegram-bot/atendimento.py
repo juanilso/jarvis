@@ -699,6 +699,13 @@ def ensinar(chat, instrucao, salvar=True, responder=True):
         _evento(e, chat, "🎓 você instruiu a Juliana pelo painel", instrucao)
         _salvar_estado(e)
     feito.append("instrução guardada para esta conversa (72 h)")
+    try:  # 📌 a instrução muda o app/link/fato fixo? vira informação oficial (vale para todos e corrige as respostas)
+        import oficiais
+        mud = oficiais.aprender(instrucao, _chamar_modelo)
+        if mud:
+            feito.append("📌 informação oficial atualizada: " + "; ".join(mud))
+    except Exception as x:  # noqa: BLE001
+        print("atendimento: oficiais (ensinar):", x, flush=True)
     if salvar:
         regra = _generalizar(instrucao, chat)
         arq = os.path.join(DIR, "agente", "procedimentos.md")
@@ -828,14 +835,15 @@ SINAL_FORTE = re.compile(r"comprovante|login|usu[aá]rio|renov|pag|pix|venc|expi
                          r"carrega)|parou|errad|estorn|reembols|cancel|golpe|procon|\[IMAGEM|\[PDF", re.I)
 
 
-# 🧠 IA de cada agente (dono pediu): Juliana = Sonnet, esforço médio · Paulo (auditor) = Opus, esforço médio, e alto
-# nos casos complexos. “rapido” = Haiku (resumos e memória). Mude por variável: JULIANA_MODELO, PAULO_MODELO.
+# 🧠 IA de cada agente (dono pediu, 18/12): Juliana = Opus, esforço médio · Paulo (auditor) = Fable (o mais avançado),
+# esforço médio, e alto nos casos complexos. Se um modelo falhar, cai para o seguinte da lista. “rapido” = Haiku
+# (resumos e memória). Mude por variável: JULIANA_MODELO, PAULO_MODELO.
 PERFIS = {
-    "juliana": {"modelos": ("JULIANA_MODELO", "ANTHROPIC_DEFAULT_SONNET_MODEL", "claude-sonnet-5-5", "claude-haiku-5-5"),
+    "juliana": {"modelos": ("JULIANA_MODELO", "claude-opus-5-5", "ANTHROPIC_DEFAULT_OPUS_MODEL", "claude-sonnet-5-5"),
                 "esforco": "medium"},
-    "paulo": {"modelos": ("PAULO_MODELO", "ANTHROPIC_DEFAULT_OPUS_MODEL", "claude-opus-5-5", "claude-sonnet-5-5"),
+    "paulo": {"modelos": ("PAULO_MODELO", "claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5"),
               "esforco": "medium"},
-    "paulo_forte": {"modelos": ("PAULO_MODELO", "ANTHROPIC_DEFAULT_OPUS_MODEL", "claude-opus-5-5", "claude-sonnet-5-5"),
+    "paulo_forte": {"modelos": ("PAULO_MODELO", "claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5"),
                     "esforco": "high"},
     "rapido": {"modelos": ("ANTHROPIC_DEFAULT_HAIKU_MODEL", "claude-haiku-5-5", "claude-sonnet-5-5"), "esforco": None},
 }
@@ -2085,6 +2093,15 @@ def _dono_para_juliana(chat, texto, de_mim, dados, agente="juliana"):
         return {"responder": False, "motivo": "eco da Juliana (conversa com o dono)"}
     if not C.dono().get("conversar", True) or not texto:
         return {"responder": False, "motivo": "conversa do dono (Juliana não responde por aqui)"}
+    if agente == "juliana" and not de_mim:
+        try:  # 📌 você disse um app/link/fato novo? atualiza as informações oficiais na hora e confirma
+            import oficiais
+            mud = oficiais.aprender(texto, _chamar_modelo)
+            if mud:
+                enviar(chat, f"{JULIANA}\n📌 Anotado como informação oficial (vale para todos, já a partir da próxima "
+                             "mensagem):\n• " + "\n• ".join(mud), proteger=False)
+        except Exception as x:  # noqa: BLE001
+            print("atendimento: oficiais (dono):", x, flush=True)
     import pessoal
     r_conf = pessoal.confirmacao(re.sub(r"^\[ÁUDIO[^:]*:\s*(.*)\]\s*$", r"\1", texto, flags=re.S))
     if r_conf:  # "ok 123456": confirmação do cofre (enviar e-mail etc.)
@@ -2655,7 +2672,8 @@ def _ver(imagens, pedido):
     conteudo = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": b}} for b in imagens]
     conteudo.append({"type": "text", "text": pedido})
     try:
-        r = _chamar_modelo(_pedido_imagem(), [{"role": "user", "content": conteudo}], max_tokens=500, forte=True, tempo=90)
+        r = _chamar_modelo(_pedido_imagem(), [{"role": "user", "content": conteudo}], max_tokens=500, tempo=90,
+                           perfil="juliana")  # leitura de imagem no mesmo modelo da Juliana (Opus)
         _CAMINHO["imagem"] = "modelo do gateway"
         return r
     except Exception as x:  # noqa: BLE001
@@ -3235,6 +3253,14 @@ def _responder(chat, nome, minha):
                 aviso = (aviso + " " if aviso else "") + mem_c
         except Exception as e_mc:  # noqa: BLE001
             print("atendimento: memória do cliente:", e_mc, flush=True)
+        try:  # 📌 informações oficiais (app, link de pagamento): no topo e no fim, valem mais que tudo
+            import oficiais
+            of = oficiais.bloco()
+            if of:
+                regras = of + regras
+                aviso = (aviso + " " if aviso else "") + of.replace("\n", " ")
+        except Exception as e_o:  # noqa: BLE001
+            print("atendimento: oficiais:", e_o, flush=True)
         try:  # 📚 guia dos aplicativos (você escreve) e lições dos casos resolvidos
             import conhecimento
             regras += conhecimento.bloco()
@@ -3411,6 +3437,11 @@ def _responder(chat, nome, minha):
         _guardar(chat, "bot", resposta, caixa_papel="auditor" if aud and PAPEL != "auditor" else None)
         _contar(e, "respostas")
         _salvar_estado(e)
+    try:  # 📌 app e link de pagamento OFICIAIS (corrige o antigo em qualquer resposta, inclusive as prontas)
+        import oficiais
+        resposta = oficiais.corrigir(resposta)
+    except Exception as e_o:  # noqa: BLE001
+        print("atendimento: oficiais:", e_o, flush=True)
     _lembrar_frase(resposta)
     try:  # 🧠 atualiza a memória do cliente em segundo plano
         import memoria_cliente
@@ -3467,6 +3498,8 @@ def _seguir_com_jarvis(chat, nome, pergunta, caso_id=None):
         texto = re.sub(r"\[\[[A-Z]+[^\]]*\]\]", "", texto).strip()
         if not texto:
             return
+        import oficiais
+        texto = oficiais.corrigir(texto)
         try:
             import pagamentos
             if pagamentos.afirmacao_falsa(chat, texto):

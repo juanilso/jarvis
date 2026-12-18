@@ -191,7 +191,8 @@ def versao(texto, nome="", evitar=(), usar_ia=True):
         if not novo:
             novo = variar._local(texto, nome)
         if _h(novo) not in ja and _norm(novo) != _norm(texto):
-            return novo
+            import oficiais
+            return oficiais.corrigir(novo)
     # último recurso: a variação local + um fecho sorteado até ficar diferente
     for _ in range(20):
         novo = variar._local(texto, nome) + random.choice(["", " 🙂", " 👍", "\nAbraço!", "\nQualquer coisa me chama.", " 😉"])
