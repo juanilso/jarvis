@@ -111,6 +111,20 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.33.0 — 🧠 Cérebro do atendimento (a mente pensante da Juliana e do Paulo)
+
+A Juliana continua atendendo e o Paulo continua supervisionando. O cérebro reúne tudo, orienta os dois e só fala com o cliente quando você manda retomar (ou liga o automático). Painel → 💬 Conversas → **🧠 Cérebro** (página `/cerebro`). Telegram: **/mente** (o /cerebro continua sendo o dos modelos do Jarvis).
+
+- **📚 Base única**: 📌 informações oficiais, 📱 aplicativos, 📏 diretrizes, 🏆 modelos de sucesso, notas por conversa e erros encontrados.
+- **📱 Aplicativos**: cadastre cada app (⭐ oficial · aceito · 🚫 não indicar), mande os **prints** (o cérebro olha com o Claude Fable e o Gemini confere: como reconhecer, onde fica o login) e os **links** (ele abre a loja/site/download e diz o que é e se o nome/desenvolvedor confere). O ⭐ oficial vira a informação oficial; os 🚫 são trocados pelo oficial em qualquer mensagem. Quem lê os prints dos clientes também recebe o que ele aprendeu. Links para endereços internos não são abertos.
+- **🧭 Orienta a cada resposta**, acima do auditor (só as informações oficiais valem mais): apps, diretrizes, o modelo do melhor atendimento parecido e a orientação específica da conversa. O Paulo recebe o papel de supervisor (não uma segunda Juliana).
+- **👁 Vigia na hora**: pediu link e não veio? indicou app errado? → registra o erro e orienta a próxima resposta daquela conversa.
+- **🔎 Revisão** (a cada 20 min, até 8 conversas, Claude Fable esforço alto): ✅ concluído · ⏳ em andamento · ⚠️ pendente (sem resposta, app/link errado, informação errada, insatisfeito, risco de estorno…), com o que falta e a instrução para retomar. Cliente sem resposta há 10 min entra sem gastar IA.
+- **✉️ Retomar**: um a um (você pode editar a instrução) ou todos (pede a senha do painel); saem com 1–2 min de intervalo e respeitando a proteção do número. Modo automático opcional (pede a senha).
+- **📏 Aprende**: junta os erros e cria diretrizes (o Gemini confere); já valem, com ↩️ desfazer — ou você aprova antes (⚙️ Ajustes). Atendimentos nota ≥ 8 viram 🏆 modelos.
+- **🧪 Simulações**: clientes de mentira contra a Juliana de verdade, nada sai no WhatsApp; mostra se ela acertou sozinha e o que a correção de saída consertou.
+- **🗣 Fale com o cérebro** (painel ou `/mente texto`): “a Juliana não manda o link quando pedem” → ele atualiza a base, cria a diretriz, orienta a conversa citada, simula para conferir, consulta o Jarvis (só leitura) se precisar do servidor, e responde o que fez.
+
 ## Jarvis 2.32.0 — 📌 Informações oficiais acima de tudo + Juliana no Opus e Paulo no Fable
 
 Por que a Juliana “aceitava e continuava errando”: o “baixe o UniTV Brasil” estava em MENSAGENS PRONTAS que o sistema envia sozinho (a sua instrução não chegava nelas), e o link antigo estava na base/lições/memória, que a IA lia junto com a sua instrução.

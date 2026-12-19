@@ -357,6 +357,13 @@ def executar(dados, publicar, pool, estado):
         if t.lower().startswith("resumo"):  # /resumo: o resumo da Juliana agora
             import resumo_atend
             return 200, {"ok": True, "texto": resumo_atend.pedido()}
+        if t.lower().startswith("mente"):  # /mente [ordem]: o cérebro do atendimento
+            import cerebro_atend
+            o = t[len("mente"):].strip()
+            if not o:
+                return 200, {"ok": True, "texto": cerebro_atend.texto_telegram()}
+            r = cerebro_atend.ordem(o)
+            return 200, {"ok": True, "texto": "🧠 " + (r["resposta"] or "feito") + ("\n\n" + "\n".join("• " + x for x in r["feito"]) if r["feito"] else "")}
         if t.lower().startswith("comprovantes"):  # /comprovantes: renovações por comprovante para conferir
             return 200, {"ok": True, "texto": pagamentos.relatorio_comprovantes_texto(10)}
         if t.lower().startswith("pendencias") or t.lower().startswith("pendências"):  # /pendencias: a lista da Juliana

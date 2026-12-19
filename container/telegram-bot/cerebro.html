@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>🧠 Cérebro do atendimento · Jarvis</title>
+<style>
+:root{--f:#0b1220;--p:#111a2e;--p2:#16223a;--ln:#24314f;--t:#e6edf7;--m:#8a99b8;--c:#2dd4bf;--ou:#f59e0b;--vd:#22c55e;--vm:#ef4444}
+*{box-sizing:border-box}body{margin:0;font:14px system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--f);color:var(--t)}
+header{display:flex;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--ln);flex-wrap:wrap;position:sticky;top:0;background:var(--f);z-index:2}
+header a{color:var(--m);text-decoration:none}h1{font-size:16px;margin:0}
+.abas{display:flex;gap:6px;flex-wrap:wrap}.abas button{background:var(--p2);color:var(--t);border:1px solid var(--ln);border-radius:16px;padding:4px 12px;cursor:pointer;font:inherit;font-size:13px}.abas button.on{background:var(--c);color:#04201c;border-color:var(--c)}
+main{max-width:1000px;margin:0 auto;padding:14px}
+section{display:none}section.on{display:block}
+.card{border:1px solid var(--ln);border-radius:12px;background:var(--p);padding:12px;margin-bottom:10px}
+.mt{color:var(--m);font-size:12.5px}.big{font-size:22px;font-weight:700}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:10px}
+.kpi{border:1px solid var(--ln);border-radius:12px;padding:10px;background:var(--p)}
+.btn{background:var(--p2);color:var(--t);border:1px solid var(--ln);border-radius:8px;padding:7px 11px;cursor:pointer;font:inherit;font-size:13px}.btn.pri{background:var(--c);color:#04201c;border-color:var(--c);font-weight:600}.btn.vm{border-color:var(--vm);color:#fca5a5}
+input,textarea,select{padding:7px 9px;border-radius:8px;border:1px solid var(--ln);background:var(--f);color:var(--t);font:inherit}
+textarea{width:100%;min-height:60px;resize:vertical}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.tag{font-size:11.5px;padding:2px 8px;border-radius:10px;border:1px solid var(--ln);white-space:nowrap}
+.t-pend{border-color:var(--ou);color:var(--ou)}.t-ok{border-color:var(--vd);color:var(--vd)}.t-ruim{border-color:var(--vm);color:#fca5a5}
+.prints{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.prints img{height:90px;border-radius:6px;border:1px solid var(--ln);cursor:zoom-in}
+pre{white-space:pre-wrap;word-wrap:break-word;font:inherit;margin:4px 0}
+.vazio{color:var(--m);padding:18px;text-align:center}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--p2);border:1px solid var(--c);padding:8px 14px;border-radius:10px;display:none;z-index:5;max-width:90vw}
+</style></head><body>
+<header><a href="/conversas">← Conversas</a><h1>🧠 Cérebro do atendimento</h1>
+<div class="abas" id="abas"><button class="on" data-s="visao">📊 Visão geral</button><button data-s="revisao">🔎 Revisão</button><button data-s="apps">📱 Aplicativos</button><button data-s="diretrizes">📏 Diretrizes</button><button data-s="modelos">🏆 Modelos</button><button data-s="sim">🧪 Simulações</button><button data-s="cfg">⚙️ Ajustes</button></div>
+<span class="mt" id="st"></span></header>
+<main>
+<section id="s-visao" class="on">
+ <div class="kpis" id="kpis"></div>
+ <div class="card"><b>🗣 Fale com o cérebro</b> <span class="mt">— diga o que está errado ou o que quer. Ele corrige a base, cria diretrizes, orienta conversas, simula para conferir e consulta o Jarvis se precisar.</span>
+  <textarea id="ordem" placeholder="Ex.: a Juliana não manda o link de pagamento quando o cliente pede · o cliente 21 99999-0000 precisa de atenção, ele pediu estorno"></textarea>
+  <div class="row" style="margin-top:6px"><button class="btn pri" id="ordemOk">Enviar</button><span class="mt" id="ordemSt"></span></div>
+  <div id="ordemR"></div></div>
+ <div class="card"><b>📜 O que o cérebro fez</b><div id="eventos"></div></div>
+</section>
+<section id="s-revisao">
+ <div class="card row"><button class="btn pri" id="revOk">🔎 Revisar agora</button><button class="btn" id="retTodos">✉️ Retomar todos os pendentes</button>
+  <select id="revFiltro"><option value="pendente">⚠️ Pendentes</option><option value="concluido">✅ Concluídos</option></select><span class="mt" id="revSt"></span></div>
+ <div id="revLista"></div>
+</section>
+<section id="s-apps">
+ <div class="card"><b>➕ Novo aplicativo</b><div class="row" style="margin-top:6px"><input id="nApp" placeholder="Nome (ex.: XCloud)"><input id="nDev" placeholder="Desenvolvedor (ex.: Iron Play)"><select id="nSt"><option value="oficial">⭐ Oficial (indicar)</option><option value="aceito">Aceito</option><option value="nao_indicar">🚫 Não indicar</option></select><button class="btn pri" id="nOk">Criar</button></div>
+ <div class="mt" style="margin-top:6px">Depois de criar, mande os prints (telas do app, tela de login) e os links (Play Store, site, download). O cérebro olha os prints e abre os links para aprender. O app ⭐ oficial vira a 📌 informação oficial; os 🚫 são trocados pelo oficial em qualquer mensagem.</div></div>
+ <div id="appsLista"></div>
+</section>
+<section id="s-diretrizes">
+ <div class="card"><b>➕ Diretriz sua</b><textarea id="dTxt" placeholder="Ex.: Quando o cliente pedir o link de pagamento, mande o link oficial na mesma hora, sem perguntar quantas telas."></textarea>
+ <div class="row" style="margin-top:6px"><select id="dPara"><option value="todos">Juliana e Paulo</option><option value="juliana">Só a Juliana</option><option value="paulo">Só o Paulo</option></select><button class="btn pri" id="dOk">Adicionar</button><button class="btn" id="consOk">🧠 Aprender com os erros agora</button><span class="mt" id="dSt"></span></div></div>
+ <div id="dLista"></div>
+ <div class="card"><b>⚠️ Erros encontrados</b> <span class="mt">(viram diretrizes)</span><div id="erros"></div></div>
+</section>
+<section id="s-modelos"><div class="card mt">Os atendimentos com nota 8 ou mais viram modelos (genéricos, sem dados do cliente). A Juliana recebe o modelo da situação parecida.</div><div id="mLista"></div></section>
+<section id="s-sim">
+ <div class="card"><b>🧪 Simular clientes</b> <span class="mt">— a Juliana responde de verdade (mesmo prompt), mas nada sai no WhatsApp. Sem mensagens: testa app, link e os erros recentes.</span>
+  <textarea id="simMsgs" placeholder="Uma mensagem de cliente por linha (opcional)"></textarea>
+  <div class="row" style="margin-top:6px"><button class="btn pri" id="simOk">Simular</button><span class="mt" id="simSt"></span></div></div>
+ <div id="simLista"></div>
+</section>
+<section id="s-cfg"><div class="card" id="cfgBox"></div></section>
+</main>
+<div id="toast"></div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const dt=t=>t?new Date(t*1000).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"—";
+const PROB={sem_resposta:"sem resposta",app_errado:"app errado",link_errado:"link de pagamento",info_errada:"informação errada",demora:"demora",nao_entendeu:"não entendeu",cliente_insatisfeito:"insatisfeito",risco_estorno:"risco de estorno",renovacao_travada:"renovação travada",outro:"outro",nenhum:"",simulacao:"simulação"};
+let E={};
+function toast(t){const x=$("toast");x.textContent=t;x.style.display="block";clearTimeout(x._t);x._t=setTimeout(()=>x.style.display="none",4000)}
+async function post(d){const r=await fetch("/api/cerebro",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(d)});const j=await r.json().catch(()=>({erro:"falhou"}));
+  if(j.senha){const s=prompt("Senha do painel (vai mandar mensagem para clientes):");if(!s)return j;return post({...d,senha:s})}
+  if(!j.ok&&j.erro)toast("⚠ "+j.erro);return j}
+document.querySelectorAll("#abas button").forEach(b=>b.onclick=()=>{document.querySelectorAll("#abas button").forEach(x=>x.classList.toggle("on",x===b));document.querySelectorAll("section").forEach(s=>s.classList.toggle("on",s.id==="s-"+b.dataset.s))});
+async function carregar(){try{E=await (await fetch("/api/cerebro")).json()}catch(e){return}desenhar()}
+function desenhar(){
+ const c=E.contagem||{};
+ $("st").textContent=(E.revisando?"🔎 revisando… ":"")+(E.simulando?"🧪 simulando… ":"")+"última revisão: "+dt(E.ultima_revisao)+(E.fila?` · ✉️ ${E.fila} na fila`:"");
+ const dz=(E.diretrizes||[]).filter(x=>x.estado==="ativa").length;const sim=E.simulacao||{};
+ $("kpis").innerHTML=[["⚠️ Pendentes",c.pendente||0,"t-pend"],["✅ Concluídos",c.concluido||0],["⏳ Em andamento",c.em_andamento||0],["📏 Diretrizes ativas",dz],["📱 Aplicativos",(E.apps||[]).length],["🧪 Última simulação",sim.total?`${sim.acertos}/${sim.total}`:"—"]].map(k=>`<div class="kpi"><div class="mt">${k[0]}</div><div class="big">${k[1]}</div></div>`).join("");
+ $("eventos").innerHTML=(E.eventos||[]).slice().reverse().slice(0,40).map(e=>`<div class="mt" style="padding:3px 0;border-bottom:1px solid var(--ln)">${dt(e.t)} · <span style="color:var(--t)">${esc(e.x)}</span></div>`).join("")||'<div class="vazio">Nada ainda.</div>';
+ desenharRev();desenharApps();desenharDir();desenharMod();desenharSim();desenharCfg()}
+function desenharRev(){
+ const f=$("revFiltro").value;const ls=f==="pendente"?(E.pendentes||[]):(E.concluidos||[]);
+ $("revLista").innerHTML=ls.map(v=>`<div class="card"><div class="row"><b>${esc(v.nome||v.numero)}</b><span class="mt">${esc(v.numero)}</span>
+  <span class="tag ${v.status==="pendente"?"t-pend":"t-ok"}">${v.status==="pendente"?"⚠️ "+esc(PROB[v.problema]||v.problema):"✅ concluído"}</span>${v.situacao?`<span class="tag">${esc(v.situacao)}</span>`:""}${v.nota!=null&&v.nota!==undefined?`<span class="tag">nota ${v.nota}</span>`:""}${v.retomado?`<span class="tag t-ok">✉️ retomada ${dt(v.retomado)}</span>`:""}<span class="mt" style="margin-left:auto">${dt(v.t_conv)}</span></div>
+  <div style="margin-top:6px">${esc(v.resumo)}</div>${v.o_que_falta?`<div class="mt">Falta: ${esc(v.o_que_falta)}</div>`:""}${v.erro_agente?`<div class="mt" style="color:#fca5a5">Erro (${esc(v.agente)}): ${esc(v.erro_agente)}</div>`:""}
+  ${v.status==="pendente"?`<textarea data-k="${esc(v.chave)}" class="ri" style="margin-top:6px">${esc(v.retomar||"")}</textarea><div class="row" style="margin-top:6px"><button class="btn pri" data-ret="${esc(v.chave)}">✉️ Retomar agora</button><button class="btn" data-ign="${esc(v.chave)}">Ignorar</button><a class="btn" href="/conversas" style="text-decoration:none">💬 Abrir conversas</a></div>`:""}
+  ${v.retomado_x?`<div class="mt" style="margin-top:4px">Enviado: ${esc(v.retomado_x)}</div>`:""}</div>`).join("")||`<div class="vazio">${f==="pendente"?"Nenhuma conversa pendente ✅":"Nada revisado ainda."}</div>`;
+ document.querySelectorAll("[data-ret]").forEach(b=>b.onclick=async()=>{const k=b.dataset.ret;const ins=[...document.querySelectorAll("textarea.ri")].find(t=>t.dataset.k===k);b.disabled=true;b.textContent="⏳";const r=await post({acao:"retomar",chave:k,instrucao:ins?ins.value:""});if(r.ok)toast("✉️ Enviado: "+r.enviado.slice(0,120));b.disabled=false;b.textContent="✉️ Retomar agora";carregar()});
+ document.querySelectorAll("[data-ign]").forEach(b=>b.onclick=async()=>{await post({acao:"ignorar",chave:b.dataset.ign});carregar()})}
+function desenharApps(){
+ const st={oficial:"⭐ oficial",aceito:"aceito",nao_indicar:"🚫 não indicar"};
+ $("appsLista").innerHTML=(E.apps||[]).map(a=>`<div class="card" data-app="${esc(a.id)}"><div class="row"><b>${esc(a.nome)}</b><span class="tag ${a.status==="oficial"?"t-ok":a.status==="nao_indicar"?"t-ruim":""}">${st[a.status]||a.status}</span><span class="mt">${a.desenvolvedor?"dev: "+esc(a.desenvolvedor):""}</span></div>
+  <div class="row" style="margin-top:6px"><input data-f="nome" value="${esc(a.nome)}" placeholder="Nome"><input data-f="desenvolvedor" value="${esc(a.desenvolvedor||"")}" placeholder="Desenvolvedor"><select data-f="status">${Object.entries(st).map(([k,v])=>`<option value="${k}"${a.status===k?" selected":""}>${v}</option>`).join("")}</select><input data-f="dispositivos" value="${esc(a.dispositivos||"")}" placeholder="Aparelhos (ex.: TV Android, celular)"></div>
+  <textarea data-f="como_instalar" placeholder="Como instalar (passo a passo que a Juliana passa)" style="margin-top:6px">${esc(a.como_instalar||"")}</textarea>
+  <input data-f="onde_login" value="${esc(a.onde_login||"")}" placeholder="Onde fica o login na tela" style="width:100%;margin-top:6px">
+  <div class="prints">${(a.prints||[]).map(f=>`<img src="/api/cerebro/print?app=${encodeURIComponent(a.id)}&f=${encodeURIComponent(f)}" onclick="window.open(this.src)">`).join("")}</div>
+  ${a.visao?`<details><summary class="mt" style="cursor:pointer">👁 O que o cérebro entendeu dos prints (${dt(a.visao_t)})</summary><pre class="mt">${esc(a.visao)}</pre></details>`:""}
+  ${(a.links||[]).map(l=>`<div class="mt" style="margin-top:4px">🔗 <a href="${esc(l.url)}" target="_blank" rel="noopener" style="color:var(--c)">${esc(l.url)}</a><pre>${esc(l.entendido)}</pre></div>`).join("")}
+  <div class="row" style="margin-top:6px"><button class="btn pri" data-sv>💾 Salvar</button><label class="btn">🖼 Mandar prints<input type="file" accept="image/*" multiple hidden data-up></label><input data-link placeholder="https://link do app (loja, site, download)" style="flex:1;min-width:200px"><button class="btn" data-ln>🔗 Abrir e aprender</button><button class="btn" data-an>👁 Olhar de novo</button><button class="btn vm" data-del>Apagar</button></div></div>`).join("")||'<div class="vazio">Nenhum aplicativo cadastrado.</div>';
+ document.querySelectorAll("[data-app]").forEach(el=>{const id=el.dataset.app;
+  el.querySelector("[data-sv]").onclick=async()=>{const a={id};el.querySelectorAll("[data-f]").forEach(i=>a[i.dataset.f]=i.value);const r=await post({acao:"app_salvar",app:a});if(r.ok){toast("💾 salvo");carregar()}};
+  el.querySelector("[data-up]").onchange=async ev=>{for(const f of ev.target.files){const b64=await new Promise(ok=>{const fr=new FileReader();fr.onload=()=>ok(fr.result);fr.readAsDataURL(f)});toast("⏳ enviando "+f.name);await post({acao:"app_print",id,b64})}toast("🖼 guardado: o cérebro está olhando (1 min)");carregar()};
+  el.querySelector("[data-ln]").onclick=async b=>{const u=el.querySelector("[data-link]").value.trim();if(!u)return;b.target.disabled=true;b.target.textContent="⏳ abrindo…";const r=await post({acao:"app_link",id,url:u});b.target.disabled=false;b.target.textContent="🔗 Abrir e aprender";if(r.ok){toast("🔗 aprendido");carregar()}};
+  el.querySelector("[data-an]").onclick=async b=>{b.target.textContent="⏳";await post({acao:"app_analisar",id});carregar()};
+  el.querySelector("[data-del]").onclick=async()=>{if(confirm("Apagar este aplicativo do cérebro?")){await post({acao:"app_apagar",id});carregar()}}})}
+function desenharDir(){
+ const ls=(E.diretrizes||[]).slice().reverse();
+ $("dLista").innerHTML=ls.map(x=>`<div class="card"><div class="row"><span class="tag ${x.estado==="ativa"?"t-ok":x.estado==="proposta"?"t-pend":""}">${x.estado==="ativa"?"ativa":x.estado==="proposta"?"proposta":"desfeita"}</span><span class="tag">${x.para==="todos"?"Juliana e Paulo":x.para==="paulo"?"Paulo":"Juliana"}</span><span class="mt">${x.origem==="dono"?"sua":"do cérebro"} · ${dt(x.t)}</span>
+  <span style="margin-left:auto">${x.estado==="ativa"?`<button class="btn" data-d="${x.id}" data-e="desfeita">↩️ Desfazer</button>`:`<button class="btn pri" data-d="${x.id}" data-e="ativa">${x.estado==="proposta"?"✅ Aprovar":"Ativar de novo"}</button>`}</span></div>
+  <div style="margin-top:6px">${esc(x.x)}</div>${x.por_que?`<div class="mt">Por quê: ${esc(x.por_que)}</div>`:""}</div>`).join("")||'<div class="vazio">Nenhuma diretriz ainda.</div>';
+ document.querySelectorAll("[data-d]").forEach(b=>b.onclick=async()=>{await post({acao:"diretriz",id:b.dataset.d,estado:b.dataset.e});carregar()});
+ $("erros").innerHTML=(E.erros||[]).slice().reverse().map(x=>`<div class="mt" style="padding:3px 0;border-bottom:1px solid var(--ln)">${dt(x.t)} · ${esc(x.agente)} · ${esc(PROB[x.tipo]||x.tipo)} · <span style="color:var(--t)">${esc(x.x)}</span></div>`).join("")||'<div class="vazio">Nenhum erro registrado.</div>'}
+function desenharMod(){
+ const m=E.modelos||{};const ks=Object.keys(m).filter(k=>m[k].length);
+ $("mLista").innerHTML=ks.map(k=>`<div class="card"><b>${esc(k)}</b>${m[k].map(x=>`<div style="margin-top:8px;border-top:1px solid var(--ln);padding-top:6px"><div class="row"><span class="tag">nota ${x.nota}</span><span class="mt">${dt(x.t)}${x.gatilho?" · quando: "+esc(x.gatilho):""}</span><button class="btn vm" style="margin-left:auto" data-m="${x.id}">Apagar</button></div><pre>${esc(x.x)}</pre></div>`).join("")}</div>`).join("")||'<div class="vazio">Nenhum modelo ainda: eles aparecem conforme os atendimentos bem feitos forem revisados.</div>';
+ document.querySelectorAll("[data-m]").forEach(b=>b.onclick=async()=>{await post({acao:"modelo_apagar",id:b.dataset.m});carregar()})}
+function desenharSim(){
+ const s=E.simulacao||{};
+ $("simLista").innerHTML=s.total?`<div class="mt" style="margin-bottom:6px">${dt(s.t)} · a Juliana acertou ${s.acertos} de ${s.total} sozinha</div>`+s.resultados.map(r=>`<div class="card"><div class="row"><span class="tag ${r.ok?"t-ok":"t-ruim"}">${r.ok?"✅ acertou":"❌ errou"}</span>${!r.ok&&r.ok_saida?'<span class="tag t-pend">corrigido na saída</span>':""}<b>Cliente:</b> ${esc(r.msg)}</div><pre class="mt" style="margin-top:6px"><b style="color:var(--t)">Juliana:</b> ${esc(r.resposta)}</pre>${r.corrigida?`<pre class="mt"><b style="color:var(--t)">Depois da correção:</b> ${esc(r.corrigida)}</pre>`:""}${r.problema?`<div class="mt" style="color:#fca5a5">${esc(r.problema)}</div>`:""}</div>`).join(""):'<div class="vazio">Nenhuma simulação ainda.</div>'}
+function desenharCfg(){
+ if(document.activeElement&&document.activeElement.closest&&document.activeElement.closest("#cfgBox"))return;
+ const c=E.cfg||{};const sn=(k,a,b)=>`<select data-c="${k}"><option value="sim"${c[k]==="sim"?" selected":""}>${a}</option><option value="nao"${c[k]==="nao"?" selected":""}>${b}</option></select>`;
+ $("cfgBox").innerHTML=`<div style="display:grid;gap:8px">
+  <label><input type="checkbox" data-c="ligado"${c.ligado?" checked":""}> Cérebro ligado</label>
+  <label>Revisar as conversas a cada <input type="number" data-c="revisar_min" value="${c.revisar_min}" style="width:70px"> min, até <input type="number" data-c="revisar_max" value="${c.revisar_max}" style="width:60px"> por vez, das últimas <input type="number" data-c="janela_h" value="${c.janela_h}" style="width:60px"> h</label>
+  <label>Cliente sem resposta há <input type="number" data-c="sem_resposta_min" value="${c.sem_resposta_min}" style="width:60px"> min = pendente</label>
+  <label>Retomar conversas pendentes: <select data-c="retomar"><option value="aprovar"${c.retomar==="aprovar"?" selected":""}>eu aprovo (✉️ no painel)</option><option value="auto"${c.retomar==="auto"?" selected":""}>automático (com intervalo, pede a senha)</option><option value="nao"${c.retomar==="nao"?" selected":""}>não retomar</option></select></label>
+  <label>Diretrizes que o cérebro cria: ${sn("diretrizes_auto","já valem (eu posso desfazer)","eu aprovo antes")}</label>
+  <label>Segunda opinião do Gemini: ${sn("gemini","ligada","desligada")}</label>
+  <label>Me avisar no Telegram de pendentes: ${sn("avisar","sim (máx. 1 vez por hora)","não")}</label>
+  <div class="mt">🧠 IA do cérebro: Claude Fable com esforço alto (se o gateway não tiver, Opus). O Gemini usa as chaves do 🔑 Chaves. No Telegram: /mente.</div>
+  <div class="row"><button class="btn pri" id="cfgOk">💾 Salvar</button></div></div>`;
+ $("cfgOk").onclick=async()=>{const n={};document.querySelectorAll("[data-c]").forEach(i=>n[i.dataset.c]=i.type==="checkbox"?i.checked:i.value);const r=await post({acao:"cfg",cfg:n});if(r.ok){toast("💾 salvo");carregar()}}}
+$("revFiltro").onchange=desenharRev;
+$("revOk").onclick=async()=>{const r=await post({acao:"revisar"});if(r.ok){$("revSt").textContent=r.msg;setTimeout(carregar,3000)}};
+$("retTodos").onclick=async()=>{if(!confirm("Retomar todas as conversas pendentes? A Juliana escreve para cada cliente, com 1–2 min entre eles."))return;const r=await post({acao:"retomar_todos"});if(r.ok)toast(r.msg);carregar()};
+$("nOk").onclick=async()=>{const r=await post({acao:"app_salvar",app:{nome:$("nApp").value,desenvolvedor:$("nDev").value,status:$("nSt").value}});if(r.ok){$("nApp").value=$("nDev").value="";toast("📱 criado: agora mande os prints e os links");carregar()}};
+$("dOk").onclick=async()=>{const r=await post({acao:"diretriz_add",texto:$("dTxt").value,para:$("dPara").value});if(r.ok){$("dTxt").value="";carregar()}};
+$("consOk").onclick=async()=>{$("dSt").textContent="⏳ pensando…";const r=await post({acao:"consolidar"});$("dSt").textContent=r.msg||"";carregar()};
+$("simOk").onclick=async()=>{const r=await post({acao:"simular",msgs:$("simMsgs").value});if(r.ok){$("simSt").textContent=r.msg;const t=setInterval(async()=>{await carregar();if(!E.simulando){clearInterval(t);$("simSt").textContent=""}},5000)}};
+$("ordemOk").onclick=async()=>{const t=$("ordem").value.trim();if(!t)return;$("ordemSt").textContent="🧠 pensando… (até 2 min)";$("ordemOk").disabled=true;const r=await post({acao:"ordem",texto:t});$("ordemOk").disabled=false;$("ordemSt").textContent="";
+ if(r.ok){$("ordem").value="";$("ordemR").innerHTML=`<div class="card" style="margin-top:8px;background:var(--p2)"><pre>${esc(r.resposta)}</pre>${(r.feito||[]).map(x=>`<div class="mt">• ${esc(x)}</div>`).join("")}${r.simulacao?`<div class="mt">🧪 ${r.simulacao.acertos}/${r.simulacao.total} acertos (aba 🧪)</div>`:""}</div>`;carregar()}};
+carregar();setInterval(()=>{if(!document.hidden)carregar()},20000);
+</script></body></html>

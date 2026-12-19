@@ -696,6 +696,8 @@ def tratar(msg):
         import aviso_momento
         enviar(chat_id, aviso_momento.comando(texto.split(maxsplit=1)[1] if len(texto.split()) > 1 else ""))
         return
+    if texto.split()[0].split("@")[0].lower() == "/mente":  # 🧠 cérebro do atendimento (o /cerebro é o do Jarvis)
+        texto = "/pagamentos mente " + (texto.split(maxsplit=1)[1] if len(texto.split()) > 1 else "")
     if texto.split()[0].split("@")[0].lower() == "/comprovantes":  # 🧾 renovações por comprovante para conferir
         texto = "/pagamentos comprovantes"
     if texto.split()[0].split("@")[0].lower() in ("/pendencias", "/pendências"):  # 📋 cada problema ainda não resolvido
@@ -708,7 +710,9 @@ def tratar(msg):
                                                           "texto": texto.partition(" ")[2].strip()}).encode(),
                                          headers={"Authorization": "Bearer " + os.environ.get("JARVIS_GATILHO_TOKEN", ""),
                                                   "Content-Type": "application/json"})
-            with urllib.request.urlopen(req, timeout=30) as r:
+            if texto.startswith("/pagamentos mente "):
+                enviar(chat_id, "🧠 pensando…")
+            with urllib.request.urlopen(req, timeout=300 if texto.startswith("/pagamentos mente ") else 30) as r:
                 enviar(chat_id, json.loads(r.read().decode()).get("texto") or "sem dados")
         except Exception as e:  # noqa: BLE001
             enviar(chat_id, f"Não consegui ler os pagamentos: {e}")

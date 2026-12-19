@@ -709,7 +709,11 @@ def _escrever(c, instrucao, interno=False):
     regras = regras_assumido(c["linha"], c["chat"], c, primeira)
     try:
         import oficiais
-        regras = oficiais.bloco() + regras
+        import cerebro_atend
+        regras = oficiais.bloco() + cerebro_atend.bloco("auditor", " ".join(m.get("x", "") for m in hist[-3:])) + regras
+        n_c = cerebro_atend.nota(c["linha"], c["chat"])
+        if n_c:
+            regras += "\n" + n_c + "\n"
         regras += at.REGRAS_PAINEL.split("AÇÕES AUTOMÁTICAS")[0]  # regras fixas do dono (apps, login, nunca dizer que renovou)
         import conhecimento
         regras += conhecimento.bloco()

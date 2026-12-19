@@ -100,7 +100,13 @@ def bloco(para="atendimento"):
 def para_imagem():
     """Trecho do guia para quem lê os prints: onde fica o login em cada app."""
     g = guia()
-    return ("\nGUIA DOS APLICATIVOS (onde fica o login em cada um):\n" + g[:3000] + "\n") if g else ""
+    extra = ""
+    try:  # 🧠 o que o cérebro aprendeu olhando os prints que o dono mandou de cada app
+        import cerebro_atend
+        extra = cerebro_atend.para_imagem()
+    except Exception:  # noqa: BLE001
+        pass
+    return (("\nGUIA DOS APLICATIVOS (onde fica o login em cada um):\n" + g[:3000] + "\n") if g else "") + extra
 
 
 def aprender_do_caso(caso, historico, chamar_modelo):

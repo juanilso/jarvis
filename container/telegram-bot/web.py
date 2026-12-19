@@ -1391,6 +1391,22 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(corpo)
             return None
+        if url.path == "/api/cerebro":  # 🧠 cérebro do atendimento (tudo para a página)
+            import cerebro_atend
+            return self._json(cerebro_atend.estado())
+        if url.path == "/api/cerebro/print":  # 📱 print de um app
+            import cerebro_atend
+            q = urllib.parse.parse_qs(url.query)
+            c_p = cerebro_atend.print_caminho(q.get("app", [""])[0], q.get("f", [""])[0])
+            if not c_p:
+                return self._json({"erro": "não achei"}, 404)
+            dados_p = open(c_p, "rb").read()
+            self.send_response(200)
+            self.send_header("Content-Type", "image/jpeg")
+            self.send_header("Content-Length", str(len(dados_p)))
+            self.send_header("Cache-Control", "private, max-age=86400")
+            self.end_headers()
+            return self.wfile.write(dados_p)
         if url.path == "/api/oficiais":  # 📌 informações oficiais (+ onde o antigo ainda aparece)
             import oficiais
             q = urllib.parse.parse_qs(url.query)
@@ -1454,9 +1470,9 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 desde = 0
             return self._json({"mensagens": telegram_espelho.listar(desde, 400, q.get("busca", [""])[0])})
-        if url.path in ("/conversas", "/telegram", "/tgpessoal", "/tgweb", "/banco", "/canais"):
+        if url.path in ("/conversas", "/telegram", "/tgpessoal", "/tgweb", "/banco", "/canais", "/cerebro"):
             caminho = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                   {"/conversas": "conversas.html", "/telegram": "telegram.html", "/banco": "banco.html",
+                                   {"/conversas": "conversas.html", "/cerebro": "cerebro.html", "/telegram": "telegram.html", "/banco": "banco.html",
                                     "/canais": "canais.html",
                                     "/tgweb": "tgweb.html"}.get(url.path, "tgpessoal.html"))
             with open(caminho, "rb") as f:
@@ -2139,6 +2155,57 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": False, "erro": "ação desconhecida"}, 400)
             except ValueError as e:
                 return self._json({"ok": False, "erro": str(e)}, 400)
+        if url.path == "/api/cerebro":  # 🧠 ações do cérebro do atendimento
+            import cerebro_atend as cb
+            ac = dados.get("acao")
+            try:
+                if ac in ("retomar_todos",) or (ac == "cfg" and (dados.get("cfg") or {}).get("retomar") == "auto"
+                                                 and cb.cfg().get("retomar") != "auto"):
+                    if not self._senha_ok(dados):  # manda mensagem para vários clientes: pede a senha do painel
+                        return self._json({"ok": False, "erro": "senha do painel incorreta", "senha": True}, 403)
+                if ac == "cfg":
+                    return self._json({"ok": True, "cfg": cb.salvar_cfg(dados.get("cfg") or {})})
+                if ac == "revisar":
+                    threading.Thread(target=cb.revisar, kwargs={"forcar": True}, daemon=True).start()
+                    return self._json({"ok": True, "msg": "revisando… (a lista atualiza sozinha)"})
+                if ac == "consolidar":
+                    return self._json({"ok": True, "msg": cb.consolidar(forcar=True)})
+                if ac == "simular":
+                    extras = [x for x in str(dados.get("msgs") or "").splitlines() if x.strip()][:6]
+                    threading.Thread(target=cb.simular, args=(extras,), daemon=True).start()
+                    return self._json({"ok": True, "msg": "simulando… (leva 1–2 min)"})
+                if ac == "ordem":
+                    return self._json({"ok": True, **cb.ordem(dados.get("texto"))})
+                if ac == "retomar":
+                    return self._json({"ok": True, "enviado": cb.retomar(str(dados.get("chave") or ""), dados.get("instrucao"))})
+                if ac == "retomar_todos":
+                    return self._json({"ok": True, "msg": f"{cb.retomar_todos()} conversa(s) na fila (saem com 1–2 min de intervalo)"})
+                if ac == "ignorar":
+                    return self._json({"ok": cb.ignorar(str(dados.get("chave") or ""))})
+                if ac == "app_salvar":
+                    return self._json({"ok": True, "app": cb.app_salvar(dados.get("app") or {})})
+                if ac == "app_apagar":
+                    return self._json({"ok": cb.app_apagar(str(dados.get("id") or ""))})
+                if ac == "app_print":
+                    import base64 as b64m
+                    bruto = b64m.b64decode(str(dados.get("b64") or "").split(",")[-1])
+                    return self._json({"ok": True, "f": cb.app_print(str(dados.get("id") or ""), bruto),
+                                       "msg": "guardado: o cérebro está olhando o print (1 min)"})
+                if ac == "app_link":
+                    return self._json({"ok": True, "link": cb.app_link(str(dados.get("id") or ""), dados.get("url"))})
+                if ac == "app_analisar":
+                    return self._json({"ok": True, "visao": cb.app_analisar(str(dados.get("id") or ""))})
+                if ac == "diretriz_add":
+                    return self._json({"ok": True, "d": cb.diretriz_add(dados.get("texto"), dados.get("para") or "todos")})
+                if ac == "diretriz":
+                    return self._json({"ok": cb.diretriz_mudar(str(dados.get("id") or ""), dados.get("estado"))})
+                if ac == "modelo_apagar":
+                    return self._json({"ok": cb.modelo_apagar(str(dados.get("id") or ""))})
+            except (ValueError, KeyError) as e_cb:
+                return self._json({"ok": False, "erro": str(e_cb)}, 400)
+            except Exception as e_cb:  # noqa: BLE001
+                return self._json({"ok": False, "erro": f"{type(e_cb).__name__}: {str(e_cb)[:200]}"}, 500)
+            return self._json({"ok": False, "erro": "ação desconhecida"}, 400)
         if url.path == "/api/oficiais":  # 📌 salvar as informações oficiais
             import oficiais
             return self._json({"ok": True, "oficiais": oficiais.salvar(dados.get("oficiais") or {})})
@@ -2635,6 +2702,8 @@ def main():
         recados.iniciar()  # 📣 retoma um recado que estava saindo antes de reiniciar
         import auditor
         auditor.iniciar()  # 🕵️ avisos em lote, resumo nos horários, devolve casos parados
+        import cerebro_atend
+        cerebro_atend.iniciar()  # 🧠 revisa as conversas, aprende com os erros, retoma pendentes
     except Exception as e_r:  # noqa: BLE001
         print("recados:", e_r, flush=True)
 

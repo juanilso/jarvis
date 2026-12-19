@@ -845,6 +845,8 @@ PERFIS = {
               "esforco": "medium"},
     "paulo_forte": {"modelos": ("PAULO_MODELO", "claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5"),
                     "esforco": "high"},
+    "cerebro": {"modelos": ("CEREBRO_MODELO", "claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5"),
+                "esforco": "high"},  # 🧠 cérebro do atendimento: o mais avançado
     "rapido": {"modelos": ("ANTHROPIC_DEFAULT_HAIKU_MODEL", "claude-haiku-5-5", "claude-sonnet-5-5"), "esforco": None},
 }
 _SEM_ESFORCO = set()  # modelos/gateways que recusaram o esforço: mandamos sem
@@ -3260,7 +3262,16 @@ def _responder(chat, nome, minha):
                 regras = of + regras
                 aviso = (aviso + " " if aviso else "") + of.replace("\n", " ")
         except Exception as e_o:  # noqa: BLE001
+            of = ""
             print("atendimento: oficiais:", e_o, flush=True)
+        try:  # 🧠 cérebro do atendimento: apps, diretrizes, melhores atendimentos (acima do auditor) + nota da conversa
+            import cerebro_atend
+            regras = regras[:len(of or "")] + cerebro_atend.bloco(PAPEL, texto) + regras[len(of or ""):]
+            n_c = cerebro_atend.nota(LINHA, chat)
+            if n_c:
+                aviso = (aviso + " " if aviso else "") + n_c
+        except Exception as e_cb:  # noqa: BLE001
+            print("atendimento: cérebro:", e_cb, flush=True)
         try:  # 📚 guia dos aplicativos (você escreve) e lições dos casos resolvidos
             import conhecimento
             regras += conhecimento.bloco()
@@ -3437,6 +3448,11 @@ def _responder(chat, nome, minha):
         _guardar(chat, "bot", resposta, caixa_papel="auditor" if aud and PAPEL != "auditor" else None)
         _contar(e, "respostas")
         _salvar_estado(e)
+    try:  # 🧠 o cérebro confere a resposta (antes da correção): pediu link e não veio? app errado? → aprende e orienta
+        import cerebro_atend
+        cerebro_atend.vigiar(sys.modules[__name__], chat, texto, resposta)
+    except Exception as e_cv:  # noqa: BLE001
+        print("atendimento: cérebro (vigiar):", e_cv, flush=True)
     try:  # 📌 app e link de pagamento OFICIAIS (corrige o antigo em qualquer resposta, inclusive as prontas)
         import oficiais
         resposta = oficiais.corrigir(resposta)
