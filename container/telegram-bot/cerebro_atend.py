@@ -368,9 +368,10 @@ def para_imagem():
     partes = []
     for a in apps().values():
         t = a.get("onde_login") or ""
-        v = a.get("visao") or ""
+        v = re.split(r"\n?\(2ª olhada", a.get("visao") or "")[0]
         if t or v:
-            partes.append(f"- {a.get('nome')}: " + (f"login: {t}. " if t else "") + v[:500].replace("\n", " "))
+            partes.append(f"- {a.get('nome')}" + (f" ({a['desenvolvedor']})" if a.get("desenvolvedor") else "") + ": "
+                          + (f"login: {t}. " if t else "") + v[:280].replace("\n", " "))
     return ("\nAPLICATIVOS CONHECIDOS (o que o cérebro aprendeu com os prints do dono):\n" + "\n".join(partes)[:3000] + "\n") if partes else ""
 
 
@@ -549,10 +550,15 @@ Critérios:
 
 def _revisar_um(linha, chat, msgs, nome=""):
     import oficiais
+    import rastro
     contexto = oficiais.bloco() + bloco("auditor" if linha == linhas.AUDITOR else "atendimento")
+    ras = rastro.resumo(linha, chat, 8)
     r = _ia("Você avalia atendimentos com rigor e responde só JSON.",
             REVISAR + "\n" + contexto[:5000] + f"\n\nAgora: {time.strftime('%d/%m %H:%M')}\nCONVERSA ({nome or chat.split('@')[0]}):\n"
-            + _texto_conversa(msgs, linha), max_tokens=1200)
+            + _texto_conversa(msgs, linha)
+            + ("\n\nRASTRO DO SISTEMA (o que mudou cada resposta; use para dizer a ORIGEM do erro em erro_agente — ex.: "
+               "“mensagem pronta do pagamento”, “trava da verdade”, “leitura da imagem”):\n" + ras if ras else ""),
+            max_tokens=1200)
     j = _json(r)
     j["status"] = j.get("status") if j.get("status") in ("concluido", "em_andamento", "pendente") else "em_andamento"
     j["problema"] = j.get("problema") if j.get("problema") in PROBLEMAS else "outro"
@@ -1136,6 +1142,7 @@ def estado():
             "fila": len(d["fila"]), "ultima_revisao": d["revisado"].get("ultima"),
             "revisando": _vivo["revisando"], "simulando": _vivo["simulando"],
             "pendentes": revisao("pendente"), "concluidos": revisao("concluido")[:40],
+            "prontas": prontas(), "prontas_propostas": d.get("prontas_propostas", []),
             "contagem": {s: sum(1 for v in rev.values() if v.get("status") == s) for s in ("concluido", "em_andamento", "pendente")},
             "simulacao": ultima_simulacao()}
 
@@ -1202,3 +1209,134 @@ def iniciar():
     _vivo["rev_t"] = time.time() - cfg()["revisar_min"] * 60 + 300  # primeira revisão 5 min depois de ligar
     _vivo["cons_t"] = time.time() - 6 * 3600 + 1800
     threading.Thread(target=_laco, daemon=True, name="cerebro").start()
+
+
+# ------------------------------------------------------------------ 🩺 diagnóstico: onde o erro nasce
+def buscar_conversas(q, n=15):
+    """Conversas (todos os números) pelo telefone ou nome."""
+    q = str(q or "").strip().lower()
+    dig = re.sub(r"\D", "", q)
+    out = []
+    for linha in linhas.lista():
+        at = _at(linha)
+        if linha != 1 and getattr(at, "LINHA", 1) != linha:
+            continue
+        e = at._ler_estado()
+        for chat, it in _indice(at).items():
+            if _ignorar_chat(at, chat, e):
+                continue
+            num = at._numero(e, chat)
+            nome = e.get("nomes", {}).get(chat, "") or it.get("nome", "")
+            if q and not ((len(dig) >= 4 and dig in re.sub(r"\D", "", num + chat)) or (not dig and q in nome.lower())):
+                continue
+            out.append({"chave": _chave(linha, chat), "linha": linha, "numero": num, "nome": nome, "t": it.get("t", 0),
+                        "ultima": str(it.get("x", ""))[:100]})
+    out.sort(key=lambda x: -x["t"])
+    return out[:n]
+
+
+def diagnostico(chave):
+    import rastro
+    linha, chat = chave.split("|", 1)
+    linha = int(linha)
+    at = _at(linha)
+    e = at._ler_estado()
+    nome = e.get("nomes", {}).get(chat, "")
+    return {"chave": chave, "nome": nome, "numero": at._numero(e, chat), "rastro": rastro.ler(linha, chat, 40),
+            "texto": rastro.texto(linha, chat, 40, nome), "revisao": _ler_rev().get(chave)}
+
+
+DIAGNOSTICAR = """Você é o CÉREBRO do atendimento. O dono diz que esta conversa teve erro e não sabe ONDE ele nasce.
+Abaixo: a conversa (como o cliente viu) e o RASTRO de cada resposta: o que a leitura de imagem/vídeo entendeu, o que a
+IA quis dizer, o que foi enviado e o que o SISTEMA mudou no caminho (mensagem pronta do pagamento, trava da verdade,
+correção de app/link, Paulo…). Ache o erro e diga a ORIGEM. Responda SÓ JSON:
+{"erros": [{"quando": "dd/mm hh:mm", "o_que": "o erro, curto", "origem": "leitura_midia|resposta_ia|trava_sistema|mensagem_pronta|fluxo_pagamento|base_desatualizada|paulo|outro",
+            "por_que": "a causa provável", "correcao": "o que mudar para não repetir"}],
+ "diretriz": "uma diretriz nova que evitaria (ou vazio)",
+ "mensagem_pronta": "se a origem é uma mensagem pronta: qual texto está errado (ou vazio)",
+ "resumo": "2 linhas para o dono, em português simples"}"""
+
+
+def diagnosticar(chave):
+    """🧠 O cérebro lê o rastro e diz onde o erro nasceu (leitura, IA, trava, mensagem pronta, base…)."""
+    import oficiais
+    d = diagnostico(chave)
+    linha, chat = chave.split("|", 1)
+    msgs = _ler_caixa(_at(int(linha)), chat, 40)
+    j = _json(_ia("Você acha a causa raiz de erros em atendimentos e responde só JSON.",
+                  DIAGNOSTICAR + "\n\n" + oficiais.bloco() + bloco()[:3000] + "\n\nCONVERSA:\n" + _texto_conversa(msgs, int(linha))
+                  + "\n\nRASTRO:\n" + d["texto"][-9000:], max_tokens=1600))
+    with _trava:
+        dd = _ler()
+        for er in (j.get("erros") or [])[:6]:
+            dd["erros"].append({"t": time.time(), "linha": int(linha), "tipo": er.get("origem") or "outro",
+                                "x": f"{er.get('o_que', '')} → {er.get('por_que', '')}"[:400], "agente": "diagnóstico", "cliente": ""})
+        _evento(dd, f"🩺 diagnostiquei {d['nome'] or chat.split('@')[0][-4:]}: {str(j.get('resumo') or '')[:150]}")
+        _salvar(dd)
+    return j
+
+
+# ------------------------------------------------------------------ 📨 mensagens prontas (o sistema manda sem passar pela IA)
+_PRONTA_TEMA = re.compile(r"app|aplicativo|baix|instal|login|link|pag|renov|ativ|tela|android|tv", re.I)
+
+
+def prontas():
+    import atend_config as C
+    msgs = C.carregar()["mensagens"]
+    out = []
+    for k, txt in msgs.items():
+        if k.startswith("pag_") or _PRONTA_TEMA.search(C.NOMES_MENSAGENS.get(k, "")):
+            out.append({"chave": k, "nome": C.NOMES_MENSAGENS.get(k, k), "texto": txt,
+                        "padrao": txt == C.MENSAGENS.get(k)})
+    return out
+
+
+PRONTAS = """Você é o CÉREBRO do atendimento. Estas são MENSAGENS PRONTAS que o sistema envia sozinho (sem passar pela
+Juliana). Compare cada uma com as INFORMAÇÕES OFICIAIS, os APLICATIVOS e as DIRETRIZES abaixo. Para cada mensagem que
+estiver ERRADA ou DESATUALIZADA (app antigo, aparelho errado, passo errado, link errado, contradiz uma diretriz),
+reescreva mantendo o MESMO objetivo, o tom, os emojis e TODAS as variáveis entre chaves exatamente como estão (ex.:
+{nome}, {login}, {vencimento}, {valor}, {app}). Para citar o app oficial use {app}. Versões separadas por || continuam
+separadas por ||. Não mexa nas que estão certas. Responda SÓ JSON:
+{"mudar": [{"chave": "...", "por_que": "1 linha", "texto": "texto novo"}]}"""
+
+
+def prontas_revisar():
+    import oficiais
+    ps = prontas()
+    j = _json(_ia("Você revisa mensagens de atendimento e responde só JSON.",
+                  PRONTAS + "\n\n" + oficiais.bloco() + bloco()[:4000] + "\n\nMENSAGENS PRONTAS:\n"
+                  + "\n".join(f"[{p['chave']}] ({p['nome']}): {p['texto']}" for p in ps), max_tokens=3000))
+    validas = {p["chave"]: p["texto"] for p in ps}
+    out = []
+    for m in j.get("mudar") or []:
+        k = str(m.get("chave") or "")
+        if k not in validas or not str(m.get("texto") or "").strip():
+            continue
+        faltam = set(re.findall(r"\{\w+\}", validas[k])) - set(re.findall(r"\{\w+\}", m["texto"]))
+        out.append({"chave": k, "por_que": str(m.get("por_que") or "")[:300], "texto": str(m["texto"])[:1500],
+                    "antes": validas[k], "faltam": sorted(faltam)})
+    with _trava:
+        d = _ler()
+        d["prontas_propostas"] = out
+        _evento(d, f"📨 revisei as mensagens prontas: {len(out)} para corrigir")
+        _salvar(d)
+    return out
+
+
+def pronta_aplicar(chave, texto):
+    import atend_config as C
+    texto = str(texto or "").strip()
+    if chave not in C.MENSAGENS or len(texto) < 10:
+        raise ValueError("mensagem inválida")
+    C.salvar({"mensagens": {chave: texto}})
+    with _trava:
+        d = _ler()
+        d["prontas_propostas"] = [p for p in d.get("prontas_propostas", []) if p["chave"] != chave]
+        _evento(d, f"📨 mensagem pronta “{C.NOMES_MENSAGENS.get(chave, chave)}” atualizada")
+        _salvar(d)
+    return True
+
+
+def aparelhos_oficial():
+    of = [a for a in apps().values() if a.get("status") == "oficial" and a.get("dispositivos")]
+    return of[-1]["dispositivos"] if of else ""

@@ -777,8 +777,8 @@ def _enviar_ao_cliente(c, texto, mats=(), dono_afirmou=False):
             falso = ""
         if falso:
             print(f"auditor: 🛑 mensagem barrada ({falso}): {texto[:160]!r}", flush=True)
-            texto = ("Ainda não consegui concluir a renovação no sistema. O responsável já foi avisado para finalizar agora e "
-                     "eu te confirmo assim que estiver ativo 🙏")
+            texto = "Deixa eu conferir aqui no sistema se a renovação já entrou e já te confirmo 🙏"
+            pagamentos.confirmar_depois(c["linha"], c["chat"])
             threading.Thread(target=_ao_dono, args=(f"🛑 barrei uma mensagem que dizia que o acesso foi renovado ({falso}).",
                                                     c["id"]), daemon=True).start()
     if c["linha"] != linhas.AUDITOR and texto:

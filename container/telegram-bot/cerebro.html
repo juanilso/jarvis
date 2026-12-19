@@ -25,7 +25,7 @@ pre{white-space:pre-wrap;word-wrap:break-word;font:inherit;margin:4px 0}
 #toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--p2);border:1px solid var(--c);padding:8px 14px;border-radius:10px;display:none;z-index:5;max-width:90vw}
 </style></head><body>
 <header><a href="/conversas">← Conversas</a><h1>🧠 Cérebro do atendimento</h1>
-<div class="abas" id="abas"><button class="on" data-s="visao">📊 Visão geral</button><button data-s="revisao">🔎 Revisão</button><button data-s="apps">📱 Aplicativos</button><button data-s="diretrizes">📏 Diretrizes</button><button data-s="modelos">🏆 Modelos</button><button data-s="sim">🧪 Simulações</button><button data-s="cfg">⚙️ Ajustes</button></div>
+<div class="abas" id="abas"><button class="on" data-s="visao">📊 Visão geral</button><button data-s="revisao">🔎 Revisão</button><button data-s="apps">📱 Aplicativos</button><button data-s="diretrizes">📏 Diretrizes</button><button data-s="modelos">🏆 Modelos</button><button data-s="sim">🧪 Simulações</button><button data-s="diag">🩺 Diagnóstico</button><button data-s="prontas">📨 Mensagens prontas</button><button data-s="cfg">⚙️ Ajustes</button></div>
 <span class="mt" id="st"></span></header>
 <main>
 <section id="s-visao" class="on">
@@ -59,6 +59,18 @@ pre{white-space:pre-wrap;word-wrap:break-word;font:inherit;margin:4px 0}
   <div class="row" style="margin-top:6px"><button class="btn pri" id="simOk">Simular</button><span class="mt" id="simSt"></span></div></div>
  <div id="simLista"></div>
 </section>
+<section id="s-diag">
+ <div class="card"><b>🩺 Onde está o erro?</b> <span class="mt">— cada resposta guarda o que o cliente mandou, o que a leitura de imagem/vídeo entendeu, o que a IA quis dizer, o que foi enviado e o que o sistema mudou no caminho.</span>
+  <div class="row" style="margin-top:6px"><input id="dgQ" placeholder="Telefone (4+ dígitos) ou nome" style="flex:1;min-width:180px"><button class="btn pri" id="dgOk">Procurar</button></div>
+  <div id="dgLista" style="margin-top:6px"></div></div>
+ <div id="dgVer"></div>
+</section>
+<section id="s-prontas">
+ <div class="card"><b>📨 Mensagens prontas</b> <span class="mt">— o sistema manda estas SOZINHO (pagamento, login, renovação), sem passar pela Juliana nem pelas diretrizes. Se uma estiver errada, o erro se repete em todo cliente. O cérebro compara com as informações oficiais, os apps e as diretrizes e propõe a correção; você aplica.</span>
+  <div class="row" style="margin-top:6px"><button class="btn pri" id="prOk">🧠 Revisar com o cérebro</button><span class="mt" id="prSt"></span></div></div>
+ <div id="prProp"></div>
+ <details class="card"><summary style="cursor:pointer"><b>Todas as mensagens prontas</b></summary><div id="prLista"></div></details>
+</section>
 <section id="s-cfg"><div class="card" id="cfgBox"></div></section>
 </main>
 <div id="toast"></div>
@@ -80,7 +92,8 @@ function desenhar(){
  const dz=(E.diretrizes||[]).filter(x=>x.estado==="ativa").length;const sim=E.simulacao||{};
  $("kpis").innerHTML=[["⚠️ Pendentes",c.pendente||0,"t-pend"],["✅ Concluídos",c.concluido||0],["⏳ Em andamento",c.em_andamento||0],["📏 Diretrizes ativas",dz],["📱 Aplicativos",(E.apps||[]).length],["🧪 Última simulação",sim.total?`${sim.acertos}/${sim.total}`:"—"]].map(k=>`<div class="kpi"><div class="mt">${k[0]}</div><div class="big">${k[1]}</div></div>`).join("");
  $("eventos").innerHTML=(E.eventos||[]).slice().reverse().slice(0,40).map(e=>`<div class="mt" style="padding:3px 0;border-bottom:1px solid var(--ln)">${dt(e.t)} · <span style="color:var(--t)">${esc(e.x)}</span></div>`).join("")||'<div class="vazio">Nada ainda.</div>';
- desenharRev();desenharApps();desenharDir();desenharMod();desenharSim();desenharCfg()}
+ desenharRev();desenharApps();desenharDir();desenharMod();desenharSim();desenharCfg();
+ if(!(document.activeElement&&document.activeElement.closest&&document.activeElement.closest("#s-prontas")))desenharProntas()}
 function desenharRev(){
  const f=$("revFiltro").value;const ls=f==="pendente"?(E.pendentes||[]):(E.concluidos||[]);
  $("revLista").innerHTML=ls.map(v=>`<div class="card"><div class="row"><b>${esc(v.nome||v.numero)}</b><span class="mt">${esc(v.numero)}</span>
@@ -134,6 +147,29 @@ function desenharCfg(){
   <div class="mt">🧠 IA do cérebro: Claude Fable com esforço alto (se o gateway não tiver, Opus). O Gemini usa as chaves do 🔑 Chaves. No Telegram: /mente.</div>
   <div class="row"><button class="btn pri" id="cfgOk">💾 Salvar</button></div></div>`;
  $("cfgOk").onclick=async()=>{const n={};document.querySelectorAll("[data-c]").forEach(i=>n[i.dataset.c]=i.type==="checkbox"?i.checked:i.value);const r=await post({acao:"cfg",cfg:n});if(r.ok){toast("💾 salvo");carregar()}}}
+function desenharProntas(){
+ const pp=E.prontas_propostas||[];
+ $("prProp").innerHTML=pp.map(p=>`<div class="card" data-pr="${esc(p.chave)}"><b>${esc((E.prontas||[]).find(x=>x.chave===p.chave)?.nome||p.chave)}</b><div class="mt">Por quê: ${esc(p.por_que)}</div>
+  <div class="mt" style="margin-top:6px">Hoje:</div><pre class="mt">${esc(p.antes)}</pre><div class="mt">Proposta (pode editar):</div><textarea style="min-height:90px">${esc(p.texto)}</textarea>
+  ${p.faltam&&p.faltam.length?`<div class="mt" style="color:var(--ou)">⚠ a proposta tirou ${esc(p.faltam.join(" "))}: confira antes de aplicar</div>`:""}
+  <div class="row" style="margin-top:6px"><button class="btn pri" data-apl>✅ Aplicar</button></div></div>`).join("");
+ document.querySelectorAll("[data-pr]").forEach(el=>el.querySelector("[data-apl]").onclick=async()=>{const r=await post({acao:"pronta_aplicar",chave:el.dataset.pr,texto:el.querySelector("textarea").value});if(r.ok){toast("📨 mensagem atualizada");carregar()}});
+ $("prLista").innerHTML=(E.prontas||[]).map(p=>`<div style="padding:6px 0;border-bottom:1px solid var(--ln)"><b>${esc(p.nome)}</b> ${p.padrao?'<span class="tag">padrão</span>':'<span class="tag t-ok">sua</span>'}<pre class="mt">${esc(p.texto)}</pre></div>`).join("")}
+$("prOk").onclick=async()=>{$("prSt").textContent="🧠 lendo as mensagens… (até 2 min)";const r=await post({acao:"prontas_revisar"});$("prSt").textContent=r.ok?(r.propostas.length?`${r.propostas.length} para corrigir 👇`:"✅ todas certas"):"";carregar()};
+const ORIG={leitura_midia:"🖼 leitura da imagem/vídeo",resposta_ia:"🤖 resposta da IA",trava_sistema:"🛑 trava do sistema",mensagem_pronta:"📨 mensagem pronta",fluxo_pagamento:"💰 fluxo de pagamento",base_desatualizada:"📚 base desatualizada",paulo:"🕵️ Paulo",outro:"outro"};
+$("dgOk").onclick=async()=>{const q=$("dgQ").value.trim();const r=await (await fetch("/api/cerebro/diagnostico?q="+encodeURIComponent(q))).json();
+ $("dgLista").innerHTML=(r.conversas||[]).map(c=>`<div class="row" style="padding:5px 0;border-bottom:1px solid var(--ln)"><b>${esc(c.nome||c.numero)}</b><span class="mt">${esc(c.numero)} · nº ${c.linha} · ${dt(c.t)}</span><span class="mt" style="flex:1">${esc(c.ultima)}</span><button class="btn" data-dg="${esc(c.chave)}">Ver</button></div>`).join("")||'<div class="vazio">Nada encontrado.</div>';
+ document.querySelectorAll("[data-dg]").forEach(b=>b.onclick=()=>verDiag(b.dataset.dg))};
+async function verDiag(k){const d=await (await fetch("/api/cerebro/diagnostico?chave="+encodeURIComponent(k))).json();
+ $("dgVer").innerHTML=`<div class="card"><div class="row"><b>${esc(d.nome||d.numero)}</b><button class="btn pri" id="dgAn">🧠 Onde está o erro?</button><button class="btn" id="dgBx">📤 Baixar diagnóstico</button></div><div id="dgRes"></div></div>`+
+ (d.rastro||[]).slice().reverse().map(r=>`<div class="card"><div class="mt">${dt(r.t)} · ${esc(r.modelo||"?")}${r.leitura?" · mídia lida por "+esc(r.leitura):""}${r.origem!=="ia"?' · <span class="tag t-pend">'+esc(r.origem)+'</span>':""}</div>
+  <div style="margin-top:4px"><b>Cliente:</b> ${esc(r.cliente)}</div>${r.bruto&&r.bruto!==r.final?`<div class="mt" style="margin-top:4px"><b>IA quis dizer:</b> ${esc(r.bruto)}</div>`:""}<div style="margin-top:4px"><b>Enviado:</b> ${esc(r.final)}</div>
+  ${(r.mudancas||[]).map(m=>`<div class="mt" style="color:var(--ou)">↳ ${esc(m)}</div>`).join("")}</div>`).join("")||'<div class="vazio">Sem rastro ainda: ele começa a ser gravado a partir desta versão.</div>';
+ $("dgBx").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([d.texto],{type:"text/plain"}));a.download="diagnostico-"+(d.numero||"").slice(-4)+".txt";a.click()};
+ $("dgAn").onclick=async()=>{$("dgRes").innerHTML='<div class="mt">🧠 analisando… (até 2 min)</div>';const r=await post({acao:"diagnosticar",chave:k});
+  $("dgRes").innerHTML=r.ok?`<div class="card" style="background:var(--p2);margin-top:8px"><pre>${esc(r.resumo)}</pre>${(r.erros||[]).map(x=>`<div style="margin-top:6px"><span class="tag t-ruim">${esc(ORIG[x.origem]||x.origem)}</span> <span class="mt">${esc(x.quando)}</span><div>${esc(x.o_que)}</div><div class="mt">Por quê: ${esc(x.por_que)}</div><div class="mt">Correção: ${esc(x.correcao)}</div></div>`).join("")}
+   ${r.diretriz?`<div class="row" style="margin-top:8px"><span class="mt" style="flex:1">Diretriz sugerida: ${esc(r.diretriz)}</span><button class="btn pri" id="dgDz">📏 Adotar</button></div>`:""}${r.mensagem_pronta?`<div class="mt" style="margin-top:6px">📨 Mensagem pronta envolvida: ${esc(r.mensagem_pronta)} (aba 📨)</div>`:""}</div>`:"";
+  const bz=$("dgDz");if(bz)bz.onclick=async()=>{await post({acao:"diretriz_add",texto:r.diretriz,para:"todos"});toast("📏 diretriz adotada");carregar()}}}
 $("revFiltro").onchange=desenharRev;
 $("revOk").onclick=async()=>{const r=await post({acao:"revisar"});if(r.ok){$("revSt").textContent=r.msg;setTimeout(carregar,3000)}};
 $("retTodos").onclick=async()=>{if(!confirm("Retomar todas as conversas pendentes? A Juliana escreve para cada cliente, com 1–2 min entre eles."))return;const r=await post({acao:"retomar_todos"});if(r.ok)toast(r.msg);carregar()};

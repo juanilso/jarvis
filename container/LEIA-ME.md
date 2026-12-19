@@ -111,6 +111,23 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.34.0 — 🩺 onde o erro nasce + o “ainda não renovei” depois de já ter renovado
+
+**O “ainda não foi concluída” era do sistema, não da IA.** A trava da verdade trocava a resposta quando não achava o registro da renovação — e errava: (1) contava palavras em negrito (*XCloud*, *renovado*) como se fossem logins; (2) não via renovações feitas pelo Paulo (outro número), por você direto no painel, ou de conversas @lid. Agora:
+- A trava confere também o **PAINEL**: guarda o vencimento do login na 1ª vez que ele aparece e, se subir 20+ dias, foi renovado — por qualquer caminho.
+- Casa a renovação pelo **login** que o cliente mandou (em qualquer número), não só pelo chat/telefone.
+- Só conta como login citado o que é login de verdade; “foi \*renovado\*” em negrito também é conferido.
+- Quando barra, a resposta é neutra (“estou conferindo”) e o sistema **confere de novo em 1½, 5 e 15 min: se renovou, confirma sozinho** ao cliente (“Conferi aqui ✅ O login X já está renovado, ativo até …”).
+- O dossiê diz à Juliana e ao Paulo: “JÁ FOI FEITO: confirme”.
+
+**A Juliana relia o próprio erro.** A resposta era guardada no histórico ANTES da correção do app/link: o cliente recebia XCloud, mas a memória dela ficava com UniTV — e ela repetia. Agora guarda o texto corrigido.
+
+**Mensagens prontas** (o sistema manda sozinho, sem passar pela IA nem pelas diretrizes): usam {app} (o oficial) e {aparelhos} (do app ⭐ no cérebro); o “só Android / Samsung e LG em manutenção” do UniTV saiu do padrão. A variação de texto não pode mais tirar o link nem o nome do app. Nova aba **📨 Mensagens prontas** no 🧠 Cérebro: ele compara com as informações oficiais, apps e diretrizes e propõe a correção; você aplica.
+
+**🩺 Diagnóstico** (aba no 🧠 Cérebro): cada resposta grava o que o cliente mandou (com o que a leitura de imagem/vídeo entendeu e por qual IA), o modelo, o que a IA QUIS dizer, o que FOI enviado e o que o sistema mudou no caminho (mensagem pronta do pagamento, trava, correção de app/link, pausa, Paulo, LIBERAR). **🧠 Onde está o erro?** aponta a origem (leitura, IA, trava, mensagem pronta, fluxo de pagamento, base desatualizada) e sugere a diretriz. **📤 Baixar** gera um .txt (telefones mascarados) para mandar para análise. A revisão do cérebro também usa o rastro.
+
+**Leitura de mídia**: vídeo agora é assistido inteiro pelo Gemini (até 18 MB; senão 8 quadros), com pedido próprio de vídeo; na imagem, o guia dos apps é só referência (“se não bater, app não identificado”) e o que o cérebro aprendeu dos prints entra resumido, para não induzir a leitura.
+
 ## Jarvis 2.33.0 — 🧠 Cérebro do atendimento (a mente pensante da Juliana e do Paulo)
 
 A Juliana continua atendendo e o Paulo continua supervisionando. O cérebro reúne tudo, orienta os dois e só fala com o cliente quando você manda retomar (ou liga o automático). Painel → 💬 Conversas → **🧠 Cérebro** (página `/cerebro`). Telegram: **/mente** (o /cerebro continua sendo o dos modelos do Jarvis).

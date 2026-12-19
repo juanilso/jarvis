@@ -1394,6 +1394,15 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/cerebro":  # 🧠 cérebro do atendimento (tudo para a página)
             import cerebro_atend
             return self._json(cerebro_atend.estado())
+        if url.path == "/api/cerebro/diagnostico":  # 🩺 rastro de uma conversa (ou a busca de conversas)
+            import cerebro_atend
+            q = urllib.parse.parse_qs(url.query)
+            if q.get("chave"):
+                try:
+                    return self._json(cerebro_atend.diagnostico(q["chave"][0]))
+                except (ValueError, KeyError) as e_d:
+                    return self._json({"erro": str(e_d)}, 400)
+            return self._json({"conversas": cerebro_atend.buscar_conversas(q.get("q", [""])[0])})
         if url.path == "/api/cerebro/print":  # 📱 print de um app
             import cerebro_atend
             q = urllib.parse.parse_qs(url.query)
@@ -2201,6 +2210,12 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"ok": cb.diretriz_mudar(str(dados.get("id") or ""), dados.get("estado"))})
                 if ac == "modelo_apagar":
                     return self._json({"ok": cb.modelo_apagar(str(dados.get("id") or ""))})
+                if ac == "diagnosticar":
+                    return self._json({"ok": True, **cb.diagnosticar(str(dados.get("chave") or ""))})
+                if ac == "prontas_revisar":
+                    return self._json({"ok": True, "propostas": cb.prontas_revisar()})
+                if ac == "pronta_aplicar":
+                    return self._json({"ok": cb.pronta_aplicar(str(dados.get("chave") or ""), dados.get("texto"))})
             except (ValueError, KeyError) as e_cb:
                 return self._json({"ok": False, "erro": str(e_cb)}, 400)
             except Exception as e_cb:  # noqa: BLE001
