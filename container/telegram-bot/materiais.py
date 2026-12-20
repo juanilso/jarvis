@@ -17,6 +17,7 @@ import threading
 import time
 import uuid
 
+import jarvis_core as core
 import linhas
 
 MAX_ENVIO_BYTES = 500 * 1024 * 1024
@@ -33,8 +34,13 @@ class Erro(ValueError):
 
 
 def _dir(linha=1):
-    try:  # o número da auditoria usa os materiais do número 1
-        linha = 1 if int(linha) == getattr(linhas, "AUDITOR", 3) else linha
+    try:  # a auditoria usa os materiais do número 1; os números 4 e 5 também, até ganharem materiais próprios
+        linha = int(linha)
+        if linha == getattr(linhas, "AUDITOR", 3):
+            linha = 1
+        elif linha in getattr(linhas, "HERDAM", ()) and not os.path.exists(
+                os.path.join(core.CONFIG_DIR, f"atendimento-{linha}", "materiais", "indice.json")):
+            linha = 1
     except (TypeError, ValueError):
         linha = 1
     return os.path.join(linhas.modulos(linha)[0].DIR, "materiais")

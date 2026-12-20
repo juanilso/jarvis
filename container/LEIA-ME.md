@@ -111,6 +111,15 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.35.0 — 📱 Números 4 e 5 de atendimento
+
+- **Mais dois números para a Juliana atender** (além do 1, do 2 e do 3 da auditoria): na VPS, `./whatsapp-numero-configurar.sh 4 "Atendimento 4"` e `./whatsapp-numero-configurar.sh 5 "Atendimento 5"`; depois, painel → 📱 → botão do número → Conectar → QR code. Desligar: `./whatsapp-numero-configurar.sh 4 desligar` (a sessão fica guardada).
+- Os números 4 e 5 **já começam prontos**: base de respostas, procedimentos (os do número 1 + os que você ensinar só nele), materiais e configurações (você como dono, mensagens, modo) do número 1. O 🧠 cérebro, o Paulo, o 🩺 diagnóstico e a 🔎 revisão já enxergam os novos números.
+- **Proteção de número novo**: começam com no máximo 10 mensagens por hora iniciadas pelo robô, 2 min entre elas e 8 respostas por minuto (ajuste em 📱 → 🛡 Proteção do número quando o número “esquentar”).
+- **Aviso de pagamento ao cliente** (🔌 Painel → “Mensagem sai pelo”): número 1, 2, 4, 5 ou alternando entre os números de atendimento ligados — use para tirar os avisos de um número bloqueado.
+- Telegram: `/atendimento 4`, `/whatsapp 4 testar`, `/assumir 4 <número>` (o /assumir sem número procura a conversa em todos).
+- Cada número novo é um WAHA a mais (até 1 GB de memória cada).
+
 ## Jarvis 2.34.0 — 🩺 onde o erro nasce + o “ainda não renovei” depois de já ter renovado
 
 **O “ainda não foi concluída” era do sistema, não da IA.** A trava da verdade trocava a resposta quando não achava o registro da renovação — e errava: (1) contava palavras em negrito (*XCloud*, *renovado*) como se fossem logins; (2) não via renovações feitas pelo Paulo (outro número), por você direto no painel, ou de conversas @lid. Agora:

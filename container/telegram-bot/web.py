@@ -46,7 +46,7 @@ instagram.iniciar()
 import reginaldo as _reginaldo  # noqa: E402
 _reginaldo.iniciar_vigia()  # missões do Reginaldo: acompanha as produções e chama ele quando algo muda  # servidor público mínimo (só mídia com link que vence) + renovação do token do Instagram
 import linhas  # noqa: E402
-for _n_l in (2, 3):  # 2º WhatsApp e 🕵️ auditoria: vigia próprio (grava o webhook direto no WAHA e confere a conexão)
+for _n_l in linhas.EXTRAS:  # 2º, 4º, 5º WhatsApp e 🕵️ auditoria: vigia próprio (grava o webhook direto no WAHA e confere a conexão)
     if linhas.ativa(_n_l):
         linhas.modulos(_n_l)[1].iniciar()
 import jogos_alertas  # noqa: E402
@@ -829,9 +829,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urllib.parse.urlparse(self.path)
         atendimento, vigia_whatsapp, atend_config = linhas.modulos(self._linha(url))  # número do WhatsApp (?linha=2)
-        if self._linha(url) in ("2", "3") and not linhas.ativa(self._linha(url)) and url.path.startswith(("/api/whatsapp", "/api/atendimento")):
+        if self._linha(url) in [str(x) for x in linhas.EXTRAS] and not linhas.ativa(self._linha(url)) and url.path.startswith(("/api/whatsapp", "/api/atendimento")):
             return self._json({"erro": f"O número {self._linha(url)} não está ligado neste serviço. Na VPS: "
-                                       + ("./whatsapp2-configurar.sh" if self._linha(url) == "2" else "./auditor-configurar.sh")
+                                       + linhas.script(self._linha(url))
                                        + " e reinicie o painel."}, 409)
         if url.path == "/":
             return self._html(HTML if self._logado() else LOGIN)
@@ -1536,9 +1536,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         url = urllib.parse.urlparse(self.path)
         atendimento, vigia_whatsapp, atend_config = linhas.modulos(self._linha(url))  # número do WhatsApp (?linha=2)
-        if self._linha(url) in ("2", "3") and not linhas.ativa(self._linha(url)) and url.path.startswith(("/api/whatsapp", "/api/atendimento")):
+        if self._linha(url) in [str(x) for x in linhas.EXTRAS] and not linhas.ativa(self._linha(url)) and url.path.startswith(("/api/whatsapp", "/api/atendimento")):
             return self._json({"erro": f"O número {self._linha(url)} não está ligado neste serviço. Na VPS: "
-                                       + ("./whatsapp2-configurar.sh" if self._linha(url) == "2" else "./auditor-configurar.sh")
+                                       + linhas.script(self._linha(url))
                                        + " e reinicie o painel."}, 409)
         if url.path == "/login":
             senha = urllib.parse.parse_qs(self._corpo().decode()).get("senha", [""])[0]
@@ -1738,7 +1738,7 @@ class Handler(BaseHTTPRequestHandler):
             if a == "atend_salvar":
                 return self._json({"ok": True, "config": atend_config.salvar(d.get("config") or {})})
             if a == "dono_testar":  # o agente deste número manda um "oi" no seu WhatsApp
-                rotulo = linhas.nome(atendimento.LINHA) if linhas.ativa(2) else "o atendimento"
+                rotulo = linhas.nome(atendimento.LINHA) if len(linhas.lista()) > 1 else "o atendimento"
                 if atendimento._agente_do_dono() == "reginaldo":
                     texto_oi = (f"Oi! Aqui é o Reginaldo, seu assistente pessoal, falando pelo {rotulo}. 👋 Pode me chamar "
                                 "por aqui, por texto ou áudio: lista de compras, agenda, e-mail e o que mais precisar.")

@@ -1650,7 +1650,7 @@ def _avisar_dono(texto, whatsapp=None):
     """Avisa você no Telegram e, se configurado, a Juliana manda também no seu WhatsApp (whatsapp= texto próprio)."""
     import linhas
     import rotinas
-    rotulo = NOME or (linhas.nome(1) if linhas.ativa(2) else "")
+    rotulo = NOME or (linhas.nome(1) if len(linhas.lista()) > 1 else "")
     rotinas.avisar_telegram(f"【{rotulo}】 {texto}" if rotulo else texto)
     if whatsapp is not False and _agente_do_dono() == "juliana":
         threading.Thread(target=lambda: mandar_ao_dono(whatsapp or _sem_comandos(texto), aviso=True), daemon=True).start()

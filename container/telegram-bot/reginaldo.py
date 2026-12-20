@@ -150,9 +150,9 @@ def gerar_ogg(texto):
 def linha_pessoal():
     """Qual número do WhatsApp está no modo assistente pessoal (ou None)."""
     import linhas
-    for n in (2, 1):
+    for n in [x for x in reversed(linhas.lista()) if x != linhas.AUDITOR]:
         try:
-            c = linhas.modulos(n)[2].carregar() if (n == 1 or linhas.ativa(2)) else {}
+            c = linhas.modulos(n)[2].carregar()
             if c and (c.get("modo") == "pessoal" or c["dono"].get("agente") == "reginaldo") and c["dono"].get("numero"):
                 return n
         except Exception:  # noqa: BLE001

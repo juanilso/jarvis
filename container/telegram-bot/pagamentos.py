@@ -74,16 +74,18 @@ _alterna = {"n": 0}
 
 
 def _modulo_aviso():
-    """De qual número sai o aviso ao cliente: 1, 2 ou alternando (configurado no painel)."""
+    """De qual número sai o aviso ao cliente: um número fixo (1, 2, 4, 5) ou alternando entre os de atendimento ligados
+    (configurado no painel). Número escolhido desligado → o 1."""
     import linhas
     import painel_api
     escolha = str(painel_api.config().get("linha_aviso", "1"))
     n = 1
-    if escolha == "2" and linhas.ativa(2):
-        n = 2
-    elif escolha == "alternar" and linhas.ativa(2):
+    if escolha.isdigit() and int(escolha) != linhas.AUDITOR and linhas.ativa(int(escolha)):
+        n = int(escolha)
+    elif escolha == "alternar":
+        ls = linhas.atendimento_lista()
         _alterna["n"] += 1
-        n = 1 + _alterna["n"] % 2
+        n = ls[_alterna["n"] % len(ls)] if ls else 1
     return linhas.modulos(n)[0], n
 
 
