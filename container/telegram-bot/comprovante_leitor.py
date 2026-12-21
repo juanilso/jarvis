@@ -120,8 +120,6 @@ def analisar(at, imgs, texto_arquivo=""):
         a = _leitura_claude(at, imgs, "paulo", texto_arquivo)
     except Exception as x:  # noqa: BLE001
         print("comprovante: 1ª leitura:", type(x).__name__, str(x)[:100], flush=True)
-    if not a or a.get("tipo") != "comprovante_bancario":
-        return {"tipo": (a or {}).get("tipo") or "ilegivel", "por_que": (a or {}).get("por_que") or ""} if a else None
     b = None
     try:
         b = _leitura_gemini(at, imgs, texto_arquivo)
@@ -130,11 +128,27 @@ def analisar(at, imgs, texto_arquivo=""):
             b = _leitura_claude(at, imgs, "juliana", texto_arquivo)
         except Exception as x:  # noqa: BLE001
             print("comprovante: 2ª leitura:", type(x).__name__, str(x)[:100], flush=True)
+    if (not a or a.get("tipo") != "comprovante_bancario") and b and b.get("tipo") == "comprovante_bancario":
+        a, b = b, a  # a 1ª leitura falhou ou não viu comprovante, mas a 2ª viu: a 3ª (abaixo) desempata
+    if not a or a.get("tipo") != "comprovante_bancario":
+        return {"tipo": (a or {}).get("tipo") or "ilegivel", "por_que": (a or {}).get("por_que") or ""} if a else None
     v_a, d_a = _num(a.get("valor")), _dia(a.get("data"))
+    if not (b and b.get("tipo") == "comprovante_bancario" and _num(b.get("valor")) == v_a and _dia(b.get("data")) == d_a):
+        try:  # 🔁 as duas não bateram: a IA mais forte lê uma 3ª vez e desempata (2 de 3)
+            t3 = _leitura_claude(at, imgs, "cerebro", texto_arquivo)
+            if t3 and t3.get("tipo") == "comprovante_bancario":
+                if _num(t3.get("valor")) == v_a and _dia(t3.get("data")) == d_a:
+                    b = t3
+                elif b and b.get("tipo") == "comprovante_bancario" and _num(t3.get("valor")) == _num(b.get("valor")) \
+                        and _dia(t3.get("data")) == _dia(b.get("data")):
+                    a = t3  # a 1ª leu errado: vale o que as outras duas leram
+                    v_a, d_a = _num(a.get("valor")), _dia(a.get("data"))
+        except Exception as x:  # noqa: BLE001
+            print("comprovante: 3ª leitura:", type(x).__name__, str(x)[:100], flush=True)
     ids = " ".join(str(x.get("id_transacao") or "") for x in (a, b or {})) + " " + (texto_arquivo or "")
     prova_id = e2e_confere(ids, d_a)
     concordam = bool(b) and b.get("tipo") == "comprovante_bancario" and _num(b.get("valor")) == v_a and _dia(b.get("data")) == d_a
-    motivo = ("duas leituras independentes bateram (valor e data)" if concordam else
+    motivo = ("leituras independentes bateram (valor e data)" if concordam else
               "ID PIX válido com a data do comprovante" if prova_id else
               ("a 2ª leitura não confirmou: " + (f"leu {b.get('tipo')} / {b.get('valor')} / {b.get('data')}" if b else "indisponível")))
     m_id = E2E.search(ids.replace(" ", ""))

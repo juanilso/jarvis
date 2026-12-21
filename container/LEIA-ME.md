@@ -111,6 +111,18 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.38.0 — 🔧 2º retorno do 🧪 laboratório (leitura do comprovante, LIBERAR, travas que atrapalhavam)
+
+- **A trava do comprovante (2.37) atrapalhava respostas certas** — corrigido: agora só age quando a resposta PEDE o comprovante (“me manda o comprovante”), nunca em “o comprovante que você mandou foi conferido”; só quando o comprovante da conversa é ÚTIL (dos últimos 3 dias e não usado — o de 2024 não conta, então a resposta com o link oficial segue intacta); frase com link nunca é apagada; não fala mais em “conferir no banco”; e na pausa não inventa nada.
+- **LIBERAR “sem pagamento sem uso”**: o LIBERAR agora acha o comprovante mandado em outra mensagem/outro número da conversa (antes só olhava o guardado).
+- **Comprovante lido errado / recusado**: se as duas leituras não batem, a IA mais forte (Fable) lê uma 3ª vez e desempata (2 de 3); se a 1ª leitura falha ou acha que é “tela de app”, a 2ª e a 3ª decidem.
+- **Login inventado (ex.: 21406166)**: a “segunda olhada” do login também recebia o guia com os logins dos seus prints — agora recebe o guia limpo; comprovante nunca gera login (números de conta/ID PIX não viram login); “nenhum/ilegível” não vira login. A leitura só diz o nome do app se estiver escrito na tela (“app não identificado” em vez de chutar Roku).
+- **Links**: link do seu domínio (ex.: estorno https://bc.valor123.lat) nunca é trocado pelo de pagamento; novo campo “Outros links seus que nunca devem ser trocados” nas 📌 Informações oficiais. A reescrita anti-repetição do WhatsApp também não mexe mais em links.
+- **Duas respostas seguidas para a mesma fala**: a mesma mensagem (ou quase igual) para o mesmo cliente em 2 min, sem ele ter escrito nada no meio, sai uma vez só; e o Paulo não manda a apresentação em cima de uma resposta que a Juliana acabou de dar (entra na próxima mensagem).
+- **“🕵️ Paulo · Auditoria”** não aparece mais nas mensagens ao cliente (o Paulo se apresenta no texto).
+- **Renovação já confirmada não é repetida** quando o cliente só agradece/volta da pausa.
+- 🧪 **📤 Baixar relatório completo**: conversas, conferências, avaliação e o RASTRO de cada resposta (o que a leitura entendeu, o que a IA quis dizer, o que o sistema mudou) — mande para o Claude analisar.
+
 ## Jarvis 2.37.0 — 🔧 Correções que o 🧪 laboratório apontou (comprovante em loop, troca de app, leitura de login)
 
 - **Comprovante pedido em loop (a causa dos clientes parados)**: quando o comprovante não passava na leitura automática, ficava “em conferência”; o cliente mandava o login e o sistema mandava “me envie o comprovante” DE NOVO. Agora: comprovante em conferência nunca é pedido de novo — o sistema confirma que recebeu, anota o login, avisa o Paulo/você com o login e a Juliana diz que está com o responsável. O comprovante mandado em outra mensagem (até 24 h) também vale. O “me envie o comprovante” não se repete.

@@ -1397,6 +1397,18 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/laboratorio":  # 🧪 laboratório do atendimento
             import laboratorio
             return self._json(laboratorio.estado())
+        if url.path == "/api/laboratorio/relatorio":  # 📤 relatório completo (texto) de uma rodada
+            import laboratorio
+            try:
+                txt_r = laboratorio.relatorio(urllib.parse.parse_qs(url.query).get("id", [""])[0]).encode("utf-8")
+            except ValueError as e_r:
+                return self._json({"erro": str(e_r)}, 404)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Disposition", "attachment; filename=laboratorio.txt")
+            self.send_header("Content-Length", str(len(txt_r)))
+            self.end_headers()
+            return self.wfile.write(txt_r)
         if url.path == "/api/laboratorio/rodada":
             import laboratorio
             r_l = laboratorio.rodada(urllib.parse.parse_qs(url.query).get("id", [""])[0])

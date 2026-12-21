@@ -37,7 +37,8 @@ PADRAO = {"nome": "Paulo", "voz_eleven": "", "numero_publico": "", "passar_numer
           "entrar": {"med": True, "estorno": True, "golpe": True, "corte_cedo": True, "nao_resolvido": True, "humano": True},
           "med_bonus_dias": 7, "bonus_auto": True, "bonus_max": 7, "versao": 4,
           "avisos": "resumo", "resumo_min": 30,
-          "resumo_horas": "12:00,19:00", "devolver_h": 24, "lote_min": 10}
+          "resumo_horas": "12:00,19:00", "devolver_h": 24, "lote_min": 10,
+          "cabecalho": False}  # “🕵️ Paulo · Auditoria” no topo das mensagens ao cliente (o dono pediu para tirar)
 
 TIPOS = {"travou_renovacao": "🛑 Renovação não concluída", "conferir_plano": "💰 Pagou valor fora da tabela", "med": "🧾 MED: contestação do PIX no banco", "estorno": "💸 Pediu estorno/cancelamento", "golpe": "🚨 Falou em golpe/reclamação",
          "corte_cedo": "⏱️ Possível corte antes do tempo", "nao_resolvido": "🧩 Juliana não resolveu",
@@ -140,7 +141,13 @@ def gerador_voz():
 
 
 def assinatura():
-    return f"🕵️ *{cfg()['nome']} · Auditoria*"
+    return f"🕵️ *{cfg()['nome']} · Auditoria*" if cfg().get("cabecalho") else ""
+
+
+def _com_assinatura(t):
+    a = assinatura()
+    t = _sem_assinatura(t)
+    return f"{a}\n{t}" if a and t else t
 
 
 _CAB = re.compile(r"^\s*🕵️?\s*\*?[^\n*]{0,40}·\s*Auditoria\*?\s*\n?", re.M)
@@ -704,7 +711,7 @@ def depois_de_responder(at, e, chat, c, resposta):
                 print("auditor: encerrar:", x, flush=True)
         threading.Thread(target=_fim, daemon=True).start()
     if linha != linhas.AUDITOR and resposta:
-        resposta = f"{assinatura()}\n{_sem_assinatura(resposta)}"
+        resposta = _com_assinatura(resposta)
     return resposta
 
 
@@ -799,7 +806,7 @@ def _enviar_ao_cliente(c, texto, mats=(), dono_afirmou=False):
         print("auditor: trava do comprovante:", x, flush=True)
     texto = _sem_assinatura(texto)
     if c["linha"] != linhas.AUDITOR and texto:
-        texto = f"{assinatura()}\n{texto}"
+        texto = _com_assinatura(texto)
     if texto:
         at.enviar(c["chat"], texto)
         at._guardar(c["chat"], "bot", texto, caixa_papel="auditor")
@@ -868,6 +875,15 @@ def instruir(cid, instrucao, arquivos=(), mats=()):
 def _apresentar(cid):
     try:
         c = caso(cid)
+        at_c = linhas.modulos(c["linha"])[0] if c else None
+        ult = (at_c._historico(c["chat"])[-1:] or [{}])[0] if c else {}
+        if c and ult.get("p") == "bot" and time.time() - ult.get("t", 0) < 120 and "paulo" not in str(ult.get("x", "")).lower():
+            # a Juliana ACABOU de responder (e não chamou o Paulo): ele não manda outra resposta em cima — entra na próxima
+            with _trava:
+                d = _ler()
+                _ev(d["casos"][cid], "🕵️ assumiu em silêncio (a Juliana tinha acabado de responder)")
+                _salvar(d)
+            return
         if c and c["status"] == "com_auditor" and (c["linha"] == linhas.AUDITOR or
                                                    primeira_vez(linhas.modulos(c["linha"])[0], c["chat"], c)):
             _enviar_ao_cliente(c, _escrever(c, "apresente-se e diga que já está cuidando do caso pessoalmente; diga o "

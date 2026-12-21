@@ -925,6 +925,15 @@ NAO_PAGOU = re.compile(r"n[aã]o (paguei|fiz o pag|fiz pag|transferi)|ainda n[a�
 JA_PAGOU = re.compile(r"(?<!n[aã]o )\b(j[aá] pag\w*|paguei|transferi|depositei|fiz o pix|segue o comprovante|mandei o comprovante)", re.I)
 
 
+def _comprovante_util(c):
+    """Comprovante que ainda pode virar renovação: data dos últimos 3 dias e nunca usado."""
+    if not c or not c.get("ts") or c["ts"] < time.time() - 3 * 86400:
+        return False
+    with _lock:
+        usados = _ler().get("comprovantes", {})
+    return _impressao(c) not in usados
+
+
 def _comprovante_da_conversa(chat, horas=24):
     """O último comprovante que o SISTEMA leu nesta conversa (qualquer número), nas últimas horas."""
     import comprovante_leitor
@@ -940,7 +949,7 @@ def _comprovante_da_conversa(chat, horas=24):
     for m in reversed(msgs):
         if m.get("p") == "cliente" and comprovante_leitor.MARCA.search(str(m.get("x", ""))):
             c = _ler_comprovante(str(m.get("x", "")))
-            if c:
+            if _comprovante_util(c):
                 return c
     return None
 
@@ -1026,8 +1035,12 @@ def _login_explicito(texto, login):
     return login.lower() in [x.lower() for x in _candidatos_login(_sem_midia(texto))]
 
 
-PEDE_COMP_SAIDA = re.compile(r"(mand|envi|pass|preciso|cad[eê]|falt|aguard|reenvi|encaminh)\w*[^.!?\n]{0,50}comprovante|"
-                             r"comprovante[^.!?\n]{0,40}(por favor|pf|pfv|\?)", re.I)
+PEDE_COMP_SAIDA = re.compile(  # só PEDIDO (“me manda o comprovante”), nunca “o comprovante que você mandou”
+    r"\b(mand[ae]|envi[ae]|encaminh[ae]|reenvi[ae]|pass[ae]|anex[ae])\b(?:\s+(?:aqui|pra mim|para mim|novamente|de novo|"
+    r"por favor|o|a|um|uma|me|só|apenas|seu|sua))*\s+(?:o\s+|um\s+|seu\s+)?(?:print\s+do\s+)?comprovante|"
+    r"preciso\s+(?:d[oa]|que\s+(?:voc[eê]\s+)?(?:me\s+)?mande\s+o)\s+comprovante|cad[eê]\s+o\s+comprovante|"
+    r"(?:aguardo|fico no aguardo d)o\s+(?:seu\s+)?comprovante|(?:pode|poderia|consegue)\s+(?:me\s+)?"
+    r"(?:mandar|enviar|reenviar|passar)\s+(?:o\s+|um\s+)?(?:print\s+do\s+)?comprovante", re.I)
 JA_MANDEI = re.compile(r"j[aá] (te )?(mandei|enviei|passei|mandou|enviou|mandamos)|(mandei|enviei) (o comprovante|ele|j[aá])|"
                        r"de novo\?|outra vez|quantas vezes", re.I)
 ESTORNO_RE = re.compile(r"estorn|devolu[cç]|reembols|cancel|dinheiro de volta|procon|golpe|n[aã]o quero mais", re.I)
@@ -1040,8 +1053,10 @@ def guarda_comprovante(chat, texto_cliente, resposta):
         return None
     with _lock:
         ag = dict(_ler().get("aguardando", {}).get(chat) or {})
-    tem = ag.get("comprovante") or _comprovante_da_conversa(chat)
-    resto = " ".join(s for s in re.split(r"(?<=[.!?\n])\s+", resposta or "") if not PEDE_COMP_SAIDA.search(s)).strip()
+    tem = ag.get("comprovante") if _comprovante_util(ag.get("comprovante")) else _comprovante_da_conversa(chat)
+    # tira SÓ as frases que pedem o comprovante; frase com link fica inteira (link oficial/estorno nunca some)
+    frases = re.split(r"(?<=[.!?\n])\s+", resposta or "")
+    resto = " ".join(s for s in frases if not PEDE_COMP_SAIDA.search(s) or re.search(r"https?://", s)).strip()
     resto = resto if len(re.sub(r"\W", "", resto)) > 25 else ""
     if tem:
         login = ag.get("login") or next(iter(_logins_da_conversa(chat)), "")
@@ -1058,15 +1073,15 @@ def guarda_comprovante(chat, texto_cliente, resposta):
             pass
         return ("Entendo, e sinto muito pela demora 🙏 Já passei o seu caso para o responsável resolver agora, com "
                 "prioridade. Você não precisa mandar nada de novo.")
-    if JA_MANDEI.search(texto_cliente or "") or _ja_pediu_comprovante(chat, 8):
+    if JA_MANDEI.search(texto_cliente or ""):  # ele diz que já mandou e o sistema não tem: não pede pela 3ª vez
         try:
             import auditor
             auditor.sinal(1, chat, "cliente diz que já mandou o comprovante e o sistema não achou", "travou_renovacao")
         except Exception:  # noqa: BLE001
             pass
         return ((resto + "\n\n") if resto else "") + (
-            "Não achei o comprovante aqui 😕 mas já chamei o responsável para conferir direto no banco — você não "
-            "precisa mandar de novo agora. Já te dou o retorno.")
+            "Não encontrei o seu comprovante por aqui 😕 Já chamei o responsável para verificar com você — "
+            "não precisa reenviar agora.")
     return None
 
 
@@ -1205,7 +1220,8 @@ def liberar_pendente(chat, login=None):
     with _lock:
         d = _ler()
     ag = d.get("aguardando", {}).get(chat) or {}
-    c = ag.get("comprovante")
+    c = ag.get("comprovante") if _comprovante_util(ag.get("comprovante")) else None
+    c = c or _comprovante_da_conversa(chat)  # mandou em outra mensagem / outro número: vale igual
     if c:
         ok, motivo = _validar_comprovante(c)
         if ok:
@@ -1502,10 +1518,12 @@ def confirmar_depois(linha, chat, esperas=(90, 300, 900)):
                 continue
             import linhas
             at = linhas.modulos(linha)[0]
-            hist = at._historico(chat)[-4:]
-            if any(m.get("p") == "bot" and "Conferi aqui" in str(m.get("x", "")) for m in hist):
-                return
+            hist = at._historico(chat)[-6:]
             lg, _t, venc = reais[-1]
+            if any(m.get("p") == "bot" and ("Conferi aqui" in str(m.get("x", "")) or (
+                    str(lg).lower() in str(m.get("x", "")).lower() and re.search(r"renovad|ativ[oa]|liberad", str(m.get("x", "")), re.I)))
+                   for m in hist):
+                return  # já confirmou (pelo sistema ou pela Juliana): não repete
             txt = f"Conferi aqui ✅ O login *{lg}* já está renovado" + (f", ativo até *{venc}*" if venc else "") + \
                   ". Se ainda não aparecer no aplicativo, feche e abra de novo. Qualquer coisa, me chama! 😉"
             try:
@@ -1598,7 +1616,8 @@ def dossie(chat):
     feitas = renovacoes_reais(chat, 24, painel=True)
     partes.append("RENOVAÇÕES FEITAS NAS ÚLTIMAS 24 H (sistema, Paulo, dono ou painel): " +
                   ("; ".join(f"{lg} às {hm(t)}" + (f" (ativo até {v})" if v else "") for lg, t, v in feitas)
-                   + " — JÁ FOI FEITO: se o cliente perguntar, CONFIRME que está renovado (não diga que ainda vai fazer)"
+                   + " — JÁ FOI FEITO: se o cliente PERGUNTAR, confirme que está renovado (não diga que ainda vai fazer); "
+                     "se ele só agradecer ou voltar a conversar, NÃO repita a confirmação"
                    if feitas else "NENHUMA — então NUNCA diga que renovou, ativou ou liberou"))
     return "📂 DOSSIÊ DO SISTEMA (fatos; confie nisto e não no que você acha): " + " | ".join(partes)
 

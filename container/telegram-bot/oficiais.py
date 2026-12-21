@@ -23,7 +23,7 @@ import jarvis_core as core
 ARQ = os.path.join(core.CONFIG_DIR, "atendimento", "oficiais.json")
 _trava = threading.Lock()
 PADRAO = {"app": "XCloud", "desenvolvedor": "Iron Play", "app_extra": "", "app_antigo": "UniTV Brasil, UniTV",
-          "link_pagamento": "https://pg1.valor123.lat", "links_antigos": "", "outras": ""}  # dono, 18/12/2026
+          "link_pagamento": "https://pg1.valor123.lat", "links_antigos": "", "links_permitidos": "", "outras": ""}  # dono, 18/12/2026
 
 
 def ler():
@@ -80,7 +80,7 @@ _NEGA_APP = re.compile(r"n[aã]o (est[aá]|funciona|tem|é|e|serve|use|baixe|ins
                       r"deix\w* de usar|suspens|fora do ar|manuten|sem suporte|n[aã]o suportad", re.I)
 _URL = re.compile(r"https?://[^\s)>\]*_\"']+", re.I)
 _PAG = re.compile(r"pag|pix|assin|plano|renov|link de pag|valor|cobran|checkout|compra", re.I)
-_HOST_PAG = re.compile(r"^pg\d*\.|pay|pag|checkout|valor\d*\.|cobran|fatura", re.I)
+_HOST_PAG = re.compile(r"^pg\d*\.|pay|pag|checkout|cobran|fatura", re.I)
 _NUNCA = re.compile(r"youtu|wa\.me|whatsapp|play\.google|apps\.apple|drive\.google|instagram|facebook|t\.me/", re.I)
 
 
@@ -110,11 +110,17 @@ def corrigir(texto):
         oficial = d["link_pagamento"].rstrip("/")
         antigos = [x.strip().rstrip("/") for x in re.split(r"[,\s]+", d["links_antigos"]) if x.strip()]
 
+        dom_of = ".".join((oficial.split("//", 1)[-1].split("/")[0]).split(".")[-2:]).lower()
+        permitidos = [x.strip().rstrip("/") for x in re.split(r"[,\s]+", d.get("links_permitidos") or "") if x.strip()]
+
         def _troca(m):
             u = m.group(0)
             base = u.rstrip("/.,;")
             if base.rstrip("/") == oficial or base.startswith(oficial):
                 return u
+            host_u = base.split("//", 1)[-1].split("/")[0].lower()
+            if host_u == dom_of or host_u.endswith("." + dom_of) or any(base.startswith(p) for p in permitidos):
+                return u  # outro link SEU no mesmo domínio (ex.: estorno bc.valor123.lat) ou permitido: nunca troca
             if any(base.startswith(a) for a in antigos):
                 return d["link_pagamento"]
             if _NUNCA.search(base):
@@ -122,6 +128,8 @@ def corrigir(texto):
             ini = max([0, m.start() - 45, t.rfind("\n", 0, m.start()) + 1] +
                       [x.end() for x in _URL.finditer(t, 0, m.start())])  # só o trecho logo antes, depois do link anterior
             antes = t[ini:m.start()]
+            if re.search(r"estorn|reembols|devolu|cancel|suporte|contesta", antes, re.I):
+                return u
             host = base.split("//", 1)[-1].split("/")[0]
             return d["link_pagamento"] if _PAG.search(antes) or _HOST_PAG.search(host) else u
         t = _URL.sub(_troca, t)

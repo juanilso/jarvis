@@ -1154,12 +1154,30 @@ def _marcar_id_robo(r):
             _salvar_estado(e)
 
 
+def _quase_igual(a, b):
+    import difflib
+    return a == b or (len(a) > 20 and difflib.SequenceMatcher(None, a, b).ratio() >= 0.9)
+
+
 def enviar(chat, texto, proteger=True):
+    if not str(chat).endswith("@g.us"):  # 🔁 a MESMA mensagem para o mesmo cliente em 2 min (dois caminhos responderam): 1 só
+        norm = re.sub(r"\W+", " ", str(texto or "").lower()).strip()[:400]
+        try:  # só conta repetida se o cliente NÃO escreveu nada entre uma e outra (aí são dois caminhos respondendo igual)
+            t_cli = max([m.get("t", 0) for m in _historico(chat)[-8:] if m.get("p") == "cliente"] or [0])
+        except Exception:  # noqa: BLE001
+            t_cli = 0
+        with _lock:
+            rec = [h for h in (_ler_estado().get("enviadas", {}).get(chat) or [])
+                   if len(h) > 2 and h[1] > max(time.time() - 120, t_cli)]
+        if norm and any(_quase_igual(h[2], norm) for h in rec):
+            print(f"enviar: repetida para {chat} em 2 min, não mando de novo: {texto[:80]!r}", flush=True)
+            return {"id": None, "repetida": True}
     if proteger and not str(chat).endswith("@g.us"):
         try:  # ✍️ o mesmo texto de novo (para qualquer cliente, em 24 h) é reescrito: o WhatsApp suspende número repetitivo
             import variar
             if variar.repetida(LINHA, texto):
-                fatos = re.findall(r"\*[^*\n]{1,60}\*", texto) + re.findall(r"\S*\d\S*", texto)
+                fatos = re.findall(r"\*[^*\n]{1,60}\*", texto) + re.findall(r"\S*\d\S*", texto) + \
+                    re.findall(r"https?://\S+", texto)  # links nunca mudam na reescrita
                 novo = variar.personalizar(texto, fatos)
                 if novo and novo != texto:
                     texto = novo
@@ -1171,7 +1189,8 @@ def enviar(chat, texto, proteger=True):
     with _lock:
         e = _ler_estado()
         e.setdefault("enviadas", {}).setdefault(chat, [])
-        e["enviadas"][chat] = [h for h in e["enviadas"][chat] if h[1] > time.time() - 600][-10:] + [[_hash(texto), time.time()]]
+        e["enviadas"][chat] = [h for h in e["enviadas"][chat] if h[1] > time.time() - 600][-10:] + [
+            [_hash(texto), time.time(), re.sub(r"\W+", " ", str(texto or "").lower()).strip()[:400]]]
         _salvar_estado(e)
     r = waha("/api/sendText", {"session": SESSAO, "chatId": chat, "text": texto})
     _marcar_id_robo(r)
@@ -1268,7 +1287,8 @@ def enviar_voz(chat, texto, gerador=None):
     with _lock:
         e = _ler_estado()
         e.setdefault("enviadas", {}).setdefault(chat, [])
-        e["enviadas"][chat] = [h for h in e["enviadas"][chat] if h[1] > time.time() - 600][-10:] + [[_hash(texto), time.time()]]
+        e["enviadas"][chat] = [h for h in e["enviadas"][chat] if h[1] > time.time() - 600][-10:] + [
+            [_hash(texto), time.time(), re.sub(r"\W+", " ", str(texto or "").lower()).strip()[:400]]]
         _salvar_estado(e)
     r = waha("/api/sendVoice", {"session": SESSAO, "chatId": chat, "convert": False,
                                 "file": {"mimetype": "audio/ogg; codecs=opus", "filename": "voz.ogg",
@@ -2584,6 +2604,8 @@ PEDIDO_IMAGEM = ("Você é os olhos de um atendente de WhatsApp. A PRIMEIRA linh
                  "erro), “TIPO: TELA DE PAGAR” (QR code, copia e cola, boleto em aberto) ou “TIPO: OUTRO”. Depois, em "
                  "português e em até 6 linhas, descreva objetivamente o que aparece: TODO texto importante (erros, nomes "
                  "de app, códigos) e o que a imagem indica sobre o problema. Não invente: se algo estiver ilegível, diga. "
+                 "O NOME DO APP só pode ser o que está ESCRITO na tela (logo/título); se não estiver escrito, diga “app não "
+                 "identificado” — nunca chute (Roku, Xcloud…). Valor, data e ID de transação de banco = COMPROVANTE. "
                  "Datas e valores de TELA DE APLICATIVO (vencimento, “expira em”, preço de plano) NÃO são pagamento nem "
                  "vencimento confirmado: escreva-os como “(na tela do app)”. Não use saudação. Se for tela de aplicativo/IPTV (perfil, conta, login, configurações) mostrando o "
                  "usuário do cliente (campos como Usuário, Username, Login, ID, Código), escreva também uma linha "
@@ -2683,7 +2705,7 @@ def _segunda_olhada_login(imagens):
     r = ""
     try:
         import conhecimento
-        r = _gemini_midia(PEDIDO_LOGIN + conhecimento.para_imagem(), [{"inline_data": {"mime_type": "image/jpeg", "data": b}} for b in imagens])
+        r = _gemini_midia(PEDIDO_LOGIN + conhecimento_para_imagem(), [{"inline_data": {"mime_type": "image/jpeg", "data": b}} for b in imagens])
     except Exception:  # noqa: BLE001
         try:
             conteudo = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": b}} for b in imagens]
@@ -2694,7 +2716,9 @@ def _segunda_olhada_login(imagens):
             print("atendimento: segunda olhada do login:", type(x).__name__, flush=True)
             return ""
     m = re.search(r"LOGIN_NA_TELA:\s*([^\s|]{3,40})", r or "")
-    return f"\nLOGIN_NA_TELA: {m.group(1).strip('.,;')}" if m else ""
+    if not m or re.fullmatch(r"(nenhum|sem_login|ileg[ií]vel|n/?a|\?+|•+)", m.group(1).strip(".,;"), re.I):
+        return ""
+    return f"\nLOGIN_NA_TELA: {m.group(1).strip('.,;')}"
 
 
 def _ver(imagens, pedido):
@@ -2969,7 +2993,10 @@ def ler_midia(dados, chat, guardar=None, para_coach=False):
                 raise
             if not figurinha:  # 🧾 comprovante: leitura própria, estrita e conferida duas vezes (nunca a descrição)
                 desc = _marcar_comprovante(chat, imgs, desc)
-            if not figurinha and "LOGIN_NA_TELA" not in desc and re.search(r"usu[aá]rio|username|\buser\b|login|perfil|conta|"
+            e_comprovante = bool(re.search(r"TIPO:\s*COMPROVANTE|COMPROVANTE_LIDO", desc or "", re.I))
+            if e_comprovante:  # comprovante não tem login de app: números dele (conta, ID PIX) nunca viram login
+                desc = re.sub(r"(?im)^.*LOGIN_NA_TELA:.*$", "", desc).strip()
+            if not figurinha and not e_comprovante and "LOGIN_NA_TELA" not in desc and re.search(r"usu[aá]rio|username|\buser\b|login|perfil|conta|"
                                                                           r"c[oó]digo|aplicativo|\bapp\b|iptv|tela", desc, re.I):
                 desc += _segunda_olhada_login(imgs)  # 👀 tela de app sem login achado: outra IA procura só o usuário
             return f"[{'FIGURINHA' if figurinha else 'IMAGEM'} DO CLIENTE: {desc.strip()}]"

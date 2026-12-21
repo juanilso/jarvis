@@ -363,6 +363,45 @@ def aplicar_pacote(rid, itens=None):
     return feitos
 
 
+def relatorio(rid):
+    """📤 Tudo da rodada em texto (conversas, conferências, avaliação e o RASTRO de cada resposta) para mandar ao Claude."""
+    e = rodada(rid)
+    if not e:
+        raise ValueError("rodada não encontrada")
+    hm = lambda t: time.strftime("%d/%m %H:%M:%S", time.localtime(t or 0))  # noqa: E731
+    out = [f"🧪 LABORATÓRIO · rodada {rid} · {e.get('tipo')} · {e.get('status')} · {hm(e.get('inicio'))}",
+           f"Placar: {e.get('placar')}", "Fases: " + " | ".join(
+               f"{f['fase']}: {f.get('aprovados')} aprovados" + (f", média {f.get('media_antes', 0):.1f}→{f.get('media_depois', 0):.1f}"
+                                                                 + ("" if f.get("mantido", True) else " (desfeito)") if "media_depois" in f else "")
+               for f in e.get("fases", []))]
+    pac = e.get("pacote") or {}
+    if pac.get("ajustes"):
+        out.append("\nPACOTE DE AJUSTES:\n" + "\n".join(f"- [{a['tipo']}] {a.get('chave') or a.get('para') or ''}: {a['texto']}" for a in pac["ajustes"]))
+    if pac.get("precisa_programa"):
+        out.append("\nPRECISA MUDAR O PROGRAMA:\n" + "\n".join("- " + x for x in pac["precisa_programa"]))
+    for r in sorted(e.get("resultados", []), key=lambda x: x.get("nota", 0)):
+        j = r.get("juiz") or {}
+        out.append("\n" + "=" * 60 + f"\n{r['cenario'].get('titulo')} · nota {r.get('nota')} · {'APROVADO' if r.get('aprovado') else 'REPROVADO'} · {r.get('fase')}")
+        out.append(f"Logins: {r.get('logins')} · Renovações no painel de mentira: {r.get('renovacoes')}")
+        out.append("Conferências: " + " · ".join(f"{'✓' if c['ok'] else '✗'} {c['x']}{(' (' + c['detalhe'] + ')') if c.get('detalhe') else ''}"
+                                                 for c in r.get("checks", [])))
+        out.append(f"Avaliador: {j.get('resumo', '')}")
+        for er in j.get("erros", []):
+            out.append(f"  ✗ [{er.get('origem')}] {er.get('o_que')} → {er.get('correcao', '')}")
+        if r.get("avaliacao_dono"):
+            out.append(f"Sua avaliação: {'👍' if r['avaliacao_dono'].get('ok') else '👎'} {r['avaliacao_dono'].get('comentario', '')}")
+        out.append("CONVERSA:")
+        for m in r.get("conversa", []):
+            out.append(f"  [{hm(m.get('t'))}] {m['quem']}: {m['texto']}" + (f"  📎{m['anexo']}" if m.get("anexo") not in (None, "", "nenhum") else "")
+                       + (f"  (cliente pensou: {m['pensamento']})" if m.get("pensamento") else ""))
+        if r.get("erro"):
+            out.append("ERRO DO LABORATÓRIO:\n" + r["erro"])
+        out.append("RASTRO (o que a leitura de imagem entendeu, o que a IA quis dizer, o que o sistema mudou):\n" + str(r.get("rastro") or "")[-7000:])
+    if e.get("avisos_dono"):
+        out.append("\nAVISOS QUE IRIAM PARA VOCÊ:\n" + "\n".join(f"- {a['texto'][:300]}" for a in e["avisos_dono"]))
+    return "\n".join(out)
+
+
 def limpar_antigas(manter=15):
     if not os.path.isdir(RODADAS):
         return
