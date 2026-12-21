@@ -568,13 +568,18 @@ def _tel_completo(chat):
 
 
 def _candidatos_login(texto):
+    # as marcas do sistema (COMPROVANTE_LIDO #id, valores, datas) não são login do cliente
+    texto = re.sub(r"COMPROVANTE_LIDO #\w+\s*\([^)]*\)", " ", texto or "")
+    texto = re.sub(r"\b\d{1,2}/\d{1,2}/\d{2,4}\b|\d{1,2}:\d{2}(:\d{2})?|R\$\s*[\d.,]+", " ", texto)
     apos = re.findall(r"(?:login|usu[aá]rio|user|acesso)\s*(?:[eé]|:|=|-)?\s*([A-Za-z0-9._@-]{3,40})", texto or "", re.I)
     out = [t for t in apos if t.lower() not in ("meu", "minha", "o", "é", "e", "do", "de")]
     out += [t for t in re.findall(r"[A-Za-z0-9._@-]{3,40}", texto or "")
             if (any(c.isdigit() for c in t) and not re.fullmatch(r"\d{10,13}", t)) or len((texto or "").split()) == 1]
+    # “o login: 8108473.” — o ponto final NÃO faz parte do login (antes procurava “8108473.” e não achava)
+    out = [t.strip(".-_@") for t in out]
     vistos, uniq = set(), []
     for t in out:
-        if t.lower() not in vistos and LOGIN_RE.match(t):
+        if len(t) >= 3 and t.lower() not in vistos and LOGIN_RE.match(t):
             vistos.add(t.lower())
             uniq.append(t)
     return uniq[:4]

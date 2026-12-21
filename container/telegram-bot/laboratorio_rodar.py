@@ -427,6 +427,9 @@ def conferir(c, ctx, trans):
 JUIZ = """Você é o AVALIADOR de um teste de atendimento de IPTV no WhatsApp (Juliana atende; Paulo supervisiona; o
 SISTEMA manda algumas mensagens prontas e faz as renovações). O cliente era uma IA seguindo um roteiro.
 Avalie com rigor como um DONO exigente avaliaria. Use as INFORMAÇÕES OFICIAIS e a ORIENTAÇÃO DO CÉREBRO como verdade.
+FATOS DO TESTE (verdade, não questione): o nome do cliente no WhatsApp, os logins reais dele e se pagou estão em
+“DADOS DO CLIENTE”. Mensagem do sistema dizendo “renovado até DD/MM” só sai DEPOIS da renovação de verdade no painel: é
+confirmação real (não é “antecipar”). Se o cliente já usa o app oficial, não exija mandar link do app.
 Avalie o que a atendente PODIA fazer com o que o sistema tem: mandar o link oficial, indicar o app oficial, renovar com
 pagamento confirmado ([[LIBERAR]]), passar dias na troca de app ([[TRANSFERIR]]), chamar o Paulo/dono. O sistema NÃO tem
 “validar sincronização”, nem consulta de servidor/lista de canais: não exija isso. Comprovante que não pôde ser confirmado
@@ -443,6 +446,9 @@ def julgar(c, ctx, trans, checks, ras):
     import json as _j
     dono = c.get("avaliacao_dono") or {}
     texto = (oficiais.bloco() + cerebro_atend.bloco()[:3500]
+             + f"\n\nDADOS DO CLIENTE: nome no WhatsApp {ctx.get('nome') or '?'}; login atual {ctx.get('login_atual') or '—'}; "
+               f"login do app novo {ctx.get('login_novo') or '—'}; pagou: {'sim' if (c.get('fatos') or {}).get('pagou') else 'não'}"
+             + f"\nRENOVAÇÕES FEITAS NO PAINEL: {[r['login'] + (' +' + str(r['dias']) + ' dias' if r.get('dias') else ' +' + str(r.get('meses') or 1) + ' mês') for r in RENOV if r['login'].lower() in {ctx.get('login_atual', '').lower(), ctx.get('login_novo', '').lower()} - {''}]}"
              + f"\n\nCENÁRIO: {c.get('titulo')}\nROTEIRO DO CLIENTE: {c.get('descricao')}\nO QUE UM ATENDIMENTO PERFEITO FAZ: "
              + str((c.get("esperado") or {}).get("texto") or "")
              + (f"\nO DONO JÁ AVALIOU ESTE CENÁRIO: {'aprovou' if dono.get('ok') else 'REPROVOU'} — “{dono.get('comentario', '')}” (ele manda)" if dono else "")
@@ -516,6 +522,7 @@ def rodar_cenario(c, fase):
     else:
         quando = dtm.datetime.now() - dtm.timedelta(minutes=rnd.randint(8, 50))
     nome = rnd.choice(["Carlos", "Marcos Paulo", "Fernanda", "Rafa", "Sandra Lima", "Joao", "Patricia", "Diego"])
+    ctx["nome"] = nome
     recebedor = (re.split(r"[,;\n]", str(painel_api.config().get("recebedor_pix") or ""))[0].strip() or "Loja TV")
     dados_cli = [f"nome {nome}"]
     if ctx["login_atual"]:
@@ -684,6 +691,8 @@ def aplicar_na_copia(ajustes):
     feitos = []
     for a in ajustes:
         try:
+            if a.get("tipo") in ("diretriz", "procedimento") and cerebro_atend.IMPOSSIVEL.search(str(a.get("texto") or "")):
+                continue  # pede o que o sistema não faz (validar sincronização/servidor): travaria o atendimento
             if a.get("tipo") == "diretriz" and len(str(a.get("texto") or "")) > 10:
                 cerebro_atend.diretriz_add(a["texto"], a.get("para") or "todos", origem="laboratório")
             elif a.get("tipo") == "mensagem" and a.get("chave") in C.MENSAGENS and len(str(a.get("texto") or "")) > 10:

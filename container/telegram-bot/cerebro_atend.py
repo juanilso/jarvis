@@ -416,7 +416,8 @@ def bloco(papel="atendimento", texto_cliente=""):
     if ls:
         partes.append("APLICATIVOS:\n" + "\n".join(ls))
     para = "paulo" if papel == "auditor" else "juliana"
-    dz = [x for x in d["diretrizes"] if x.get("estado") == "ativa" and x.get("para", "todos") in ("todos", para)]
+    dz = [x for x in d["diretrizes"] if x.get("estado") == "ativa" and x.get("para", "todos") in ("todos", para)
+          and not (x.get("origem") != "dono" and IMPOSSIVEL.search(x.get("x", "")))]
     if dz:
         partes.append("DIRETRIZES (siga sempre):\n" + "\n".join(f"- {x['x']}" for x in dz[-15:]))
     if papel == "auditor":
@@ -869,7 +870,7 @@ def consolidar(forcar=False):
              + ("\n".join(f"[{x['id']}] ({x.get('para', 'todos')}) {x['x']}" for x in atuais) or "(nenhuma)")
              + "\n\nERROS RECENTES:\n" + "\n".join(f"- ({x.get('agente')}, {x.get('tipo')}) {x['x']}" for x in erros[-40:]))
     j = _json(_ia("Você melhora as regras de um time de atendimento e responde só JSON.", texto, max_tokens=1200))
-    novas = [n for n in (j.get("novas") or [])[:3] if len(str(n.get("x") or "")) > 15]
+    novas = [n for n in (j.get("novas") or [])[:3] if len(str(n.get("x") or "")) > 15 and not IMPOSSIVEL.search(str(n.get("x")))]
     if novas:
         try:  # 🔍 segunda opinião (Gemini)
             g = _json(_gemini("Você revisa regras de atendimento de IPTV. Informações oficiais:\n" + oficiais.bloco()
@@ -913,10 +914,17 @@ def consolidar(forcar=False):
     return f"{len(criadas)} diretriz(es) nova(s)"
 
 
+IMPOSSIVEL = re.compile(r"sincroniz|valid\w* (no |a |o )?(servidor|playlist|lista de canais|dns)|"
+                        r"(checar|verificar|consultar) (o )?(servidor|playlist|dns)|valida[cç][aã]o t[eé]cnica", re.I)
+
+
 def diretriz_add(texto, para="todos", origem="dono"):
     texto = re.sub(r"\s+", " ", str(texto or "")).strip()[:400]
     if len(texto) < 8:
         raise ValueError("escreva a diretriz")
+    if origem != "dono" and IMPOSSIVEL.search(texto):
+        # “validar sincronização/servidor” o sistema não tem: a Juliana prometeria e travaria o atendimento
+        raise ValueError("diretriz pede algo que o sistema não faz (validar sincronização/servidor)")
     with _trava:
         d = _ler()
         item = {"id": uuid.uuid4().hex[:6], "x": texto, "para": para if para in ("juliana", "paulo") else "todos",

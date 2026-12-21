@@ -51,6 +51,15 @@ def _fatos_ok(novo, fatos):
     return all(str(f) in novo for f in fatos if f)
 
 
+_IDENTIDADE = re.compile(r"\b(jarvis|claude|chatgpt|gpt|gemini|deepseek|assistente virtual|intelig[eê]ncia artificial|"
+                        r"\bia\b|rob[oô]|aqui [ée] (o|a)\b|meu nome [ée]|sou (o|a) )", re.I)
+
+
+def _inventou(original, novo):
+    """A reescrita se apresentou (“Aqui é o Jarvis”) ou falou de IA/robô que o original não tinha?"""
+    return bool(_IDENTIDADE.search(novo)) and not _IDENTIDADE.search(original)
+
+
 def personalizar(texto, fatos=(), nome="", usar_ia=True):
     """Devolve uma versão nova do texto com os mesmos fatos. Nunca falha (no pior caso, a variação local)."""
     fatos = [str(f) for f in fatos if f]
@@ -61,11 +70,14 @@ def personalizar(texto, fatos=(), nome="", usar_ia=True):
                       "Brasil, como uma pessoa escreveria (pode mudar a ordem, as palavras, a saudação e o emoji; 1 a 3 "
                       "frases curtas). Mantenha EXATAMENTE, sem mudar nenhum caractere, estes dados: "
                       + "; ".join(fatos) + (f". Pode chamar o cliente de {nome}." if nome else ".")
-                      + " Não invente informação nova, promessa, link ou preço. Responda SÓ com a mensagem.\n\nMensagem: "
+                      + " Não invente informação nova, promessa, link ou preço. NÃO se apresente nem diga quem está "
+                        "escrevendo (nada de “aqui é o…”, nome de atendente, robô ou IA) e não use outro nome de cliente. "
+                        "Responda SÓ com a mensagem.\n\nMensagem: "
                       + texto)
             r = ajudantes.perguntar(pedido, ia="auto", maximo=500)
             novo = (r.get("texto") or "").strip().strip('"').strip()
-            if r.get("ok") and novo and len(novo) < 700 and _fatos_ok(novo, fatos) and _norm(novo) != _norm(texto):
+            if r.get("ok") and novo and len(novo) < 700 and _fatos_ok(novo, fatos) and _norm(novo) != _norm(texto) \
+                    and not _inventou(texto, novo):
                 return novo
         except Exception as x:  # noqa: BLE001
             print("variar: IA indisponível:", str(x)[:120], flush=True)

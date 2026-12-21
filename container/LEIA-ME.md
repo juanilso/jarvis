@@ -111,6 +111,16 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.43.0 — 🔢 “login: 8108473.” (com ponto) agora é encontrado + mensagem pronta sem “Aqui é o Jarvis”
+
+Do 5º relatório do 🧪 laboratório (o Fable agora ENXERGA as imagens e os comprovantes saem “conferido”; vários cenários renovaram certo e as conferências exatas passaram todas):
+
+- **Login com ponto final não era encontrado** (bug que também pega cliente de verdade): em “segue o comprovante e o login: 8108473.”, o sistema procurava “8108473.” (com o ponto) no painel, não achava e mandava “me manda o login”. Agora a pontuação no fim é ignorada; e as marcas do sistema (número do COMPROVANTE_LIDO, datas, horas, valores) não viram mais “login candidato”.
+- **“Oi, Joao! Aqui é o Jarvis.”** — a reescrita anti-repetição das mensagens prontas (IA auxiliar) se apresentava como Jarvis. Agora ela não pode se apresentar nem falar de robô/IA; se fizer, vale a variação simples.
+- **Diretrizes impossíveis**: “validar sincronização / checar o servidor / playlist” o sistema não faz — a Juliana prometia e travava. O cérebro e o laboratório não criam mais esse tipo de diretriz, as que eles criaram são ignoradas, e as suas aparecem com um aviso em 📏 Diretrizes.
+- 🧪 Avaliador: recebe o nome do cliente, os logins reais e as renovações feitas no painel do teste; sabe que “renovado até DD/MM” do sistema é confirmação real; não exige link do app de quem já usa o app oficial.
+- ⚠ Seus textos: a mensagem pronta de “me manda o login” ainda diz “no Android tá em *Perfil*”, e a Juliana sugeriu “Perfil → Editar” no Xcloud — confira se isso existe no Xcloud (📨 Mensagens prontas e a base).
+
 ## Jarvis 2.42.0 — 🧾 Comprovante confirmado mesmo sem IA que enxergue (OCR + ID PIX) e troca de app passa os dias sozinha
 
 Do 4º relatório do 🧪 laboratório (2 de 11 aprovados; o resumo de todos os cenários chegou inteiro):
