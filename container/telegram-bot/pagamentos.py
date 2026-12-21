@@ -792,7 +792,7 @@ def _sem_pagamento(chat, texto):
         ag = dict(_ler().get("aguardando", {}).get(chat) or {})
     if not c and NAO_PAGOU.search(_sem_midia(texto)) and not JA_PAGOU.search(_sem_midia(texto)):
         return None  # ainda não pagou / quer o link: é com a Juliana (link oficial), nunca “mande o comprovante”
-    sinal_novo = bool(PAGOU.search(texto) or ATIVAR.search(_sem_midia(texto)) or c or _candidatos_login(texto)
+    sinal_novo = bool(PAGOU.search(_sem_midia(texto)) or ATIVAR.search(_sem_midia(texto)) or c or _candidatos_login(_sem_midia(texto))
                       or (TROCA.search(_sem_midia(texto)) and _renovacao_recente(chat)) or _login_novo_explicito(chat, texto))
     if not sinal_novo:
         # só “ok / tô aguardando / e aí?”: nada de pagamento NESTA mensagem → a Juliana responde (com o dossiê), sem
@@ -1051,7 +1051,7 @@ def _migrando_app(chat, n=16, texto=""):
         import oficiais
         of = oficiais.ler()
         import atendimento
-        hist = atendimento._historico(chat)[-n:] + ([{"p": "cliente", "x": _sem_midia(texto)}] if texto else [])
+        hist = atendimento._historico(chat)[-n:] + ([{"p": "cliente", "x": texto}] if texto else [])
     except Exception:  # noqa: BLE001
         return False
     if not of["app"]:
@@ -1245,6 +1245,20 @@ def _corrigir_login(chat, login, info, texto, c=None):
     explicito = login.lower() in [x.lower() for x in _candidatos_login(_sem_midia(texto))] and not _ativo(info)
     if not (TROCA.search(_sem_midia(texto)) or mesmo_comp or explicito):
         return None
+    if _migrando_app(chat, texto=texto):
+        # 📲 renovou o login do app ANTIGO e agora ele manda o do app NOVO: os dias PASSAM para o novo (antes renovava
+        # o novo de novo com o mesmo pagamento: dois meses por um)
+        msg_t, motivo_t = transferir_dias(chat, rec["login"], login)
+        if msg_t:
+            with _lock:
+                d = _ler()
+                alvo = d.get("comprovantes" if rec["fonte"] == "comprovante" else "recebidos", {}).get(rec["chave"])
+                if alvo is not None:
+                    alvo["corrigido"] = {"para": login, "ts": time.time(), "como": "transferência"}
+                d.get("aguardando", {}).pop(chat, None)
+                _salvar(d)
+            return msg_t
+        print(f"pagamentos: troca de app depois de renovar {rec['login']} → {login}: transferência não feita ({motivo_t})", flush=True)
     pag = {"id": f"corr-{str(rec['chave'])[:12]}", "telefone": re.sub(r"\D", "", _tel_do_chat(chat)) or "",
            "valor": rec.get("valor"), "pagador": rec.get("pagador") or ""}
     msg, resumo, ok = liberar(login, pag, info, chat=chat)
@@ -1735,6 +1749,8 @@ EM_DIA = re.compile(r"em dia|(est[aá]|t[aá]|tudo) pag[oa]|pago at[eé]|n[aã]o
 TECNICO = re.compile(r"n[aã]o (carrega|abre|funciona|entra|conecta|aparece|passa|roda|pega)|tela preta|trav|congel|"
                      r"carregando|\blista\b|canais? (n[aã]o|sumi|fora|parad)|sem sinal|\berro\b|buffer|lent|"
                      r"caiu o sinal|parou|fora do ar|desconect|instabil", re.I)
+APP_NOVO = re.compile(r"app (novo|oficial)|aplicativo novo|\bbaix|instal|outro app|trocar (de )?app|"
+                      r"n[aã]o (consigo|to conseguindo|t[oô] conseguindo|estou conseguindo) (entrar|usar|assistir|abrir)", re.I)
 PEDE_RENOVAR = re.compile(r"renov|mais (um|1|uns|outro) m[eê]s|pr[oó]ximo m[eê]s|adiant|antecip|mais telas?|"
                           r"\bliber|\bativ[ae]r?\b|n[aã]o (liberou|ativou|renovou|caiu)", re.I)
 
@@ -1947,9 +1963,9 @@ def atender_cliente(chat, texto):
     if not p:
         return _sem_pagamento(chat, texto)
     # sem a palavra “paguei”: só entra se há pagamento SEM LOGIN deste telefone e a mensagem traz um login (ou é TV)
-    if not PAGOU.search(texto) and not ATIVAR.search(_sem_midia(texto)) and not _ler_comprovante(texto) and not TROCA.search(
+    if not PAGOU.search(_sem_midia(texto)) and not ATIVAR.search(_sem_midia(texto)) and not _ler_comprovante(texto) and not TROCA.search(
             _sem_midia(texto)) and not _login_novo_explicito(chat, texto) and not (
-            p["situacao"] == "sem_login" and (_candidatos_login(texto) or TV.search(texto))) and not (
+            p["situacao"] == "sem_login" and (_candidatos_login(_sem_midia(texto)) or TV.search(_sem_midia(texto)))) and not (
             p["situacao"] == "renovado" and not p.get("avisado") and p.get("login") and p["login"].lower() in texto.lower()):
         return None
     with _lock:
@@ -1973,6 +1989,23 @@ def atender_cliente(chat, texto):
             pass
         import atendimento
         atendimento.lembrar_login(chat, p["login"], p.get("telefone"))
+        sm = _sem_midia(texto)
+        ja_disse = any(m.get("p") == "bot" and p["login"].lower() in str(m.get("x", "")).lower()
+                       and re.search(r"renovad|v[aá]lid|vale at[eé]|ativo at[eé]", str(m.get("x", "")), re.I)
+                       for m in atendimento._historico(chat)[-8:])
+        status_q = re.search(r"\b(foi|caiu|renov|liber|ativ|confirm|deu certo|compens|entrou)", sm, re.I)
+        if TECNICO.search(sm) or APP_NOVO.search(sm) or (ja_disse and not status_q):
+            # “o app parou, posso baixar o novo?” depois da renovação: a mensagem pronta repetia “já foi renovado”
+            # duas vezes e ignorava a pergunta. A IA responde, sabendo o que já foi feito.
+            import oficiais
+            of = oficiais.ler()
+            _fato(chat, f"JÁ FEITO: o pagamento de {valor} renovou o login {p['login']} até {venc} (o cliente já foi "
+                        "avisado; não repita a confirmação). Responda a pergunta dele agora."
+                        + (f" Se o app que ele usa parou ou ele quer o app novo: oriente instalar o {of['app']}"
+                           + (f" (desenvolvedor {of['desenvolvedor']})" if of.get("desenvolvedor") else "")
+                           + " e mandar o login que aparece nele; o sistema passa os dias para o login novo, sem cobrar."
+                           if of.get("app") else ""))
+            return None
         telas = p.get("telas")
         with _lock:
             d = _ler()

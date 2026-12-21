@@ -995,7 +995,8 @@ ERRO_GATEWAY = re.compile(r"^\W*(o modelo [^.]{0,40}est[aá] com alta demanda|se
                           re.I)
 
 
-def _chamar_modelo(sistema, msgs, max_tokens=450, temperatura=None, forte=None, tempo=60, perfil=None, modelos=None):
+def _chamar_modelo(sistema, msgs, max_tokens=450, temperatura=None, forte=None, tempo=60, perfil=None, modelos=None,
+                   _volta=0):
     """Chamada ao modelo do gateway (Anthropic Messages), com a lista de modelos de reserva.
     perfil: "juliana" | "paulo" | "paulo_forte" | "rapido" (sem perfil: o do turno, ou o padrão antigo por `forte`).
     modelos: lista exata de modelos (ex.: só os que ENXERGAM imagem), no lugar da lista do perfil."""
@@ -1013,6 +1014,7 @@ def _chamar_modelo(sistema, msgs, max_tokens=450, temperatura=None, forte=None, 
     cab = {"content-type": "application/json", "anthropic-version": "2023-06-01", "x-api-key": chave,
            "authorization": f"Bearer {chave}", "user-agent": UA, "accept": "application/json"}
     erros = []
+    t0_cm = time.time()
     esforco = PERFIS[perfil]["esforco"] if perfil else None
     lista_m = list(modelos or (_lista_perfil(perfil) if perfil else _modelos(forte)))
     pular = set(getattr(_TURNO, "pular", None) or ())
@@ -1075,6 +1077,12 @@ def _chamar_modelo(sistema, msgs, max_tokens=450, temperatura=None, forte=None, 
         except Exception as e:  # noqa: BLE001
             erros.append(f"{modelo}: {type(e).__name__}")
     print("atendimento: modelo falhou:", " | ".join(erros), flush=True)
+    if not _volta and erros and time.time() - t0_cm < 45 and not any(re.search(r"HTTP (400|401|403|404)", x) for x in erros):
+        # falha passageira em TODOS (o gateway devolveu página que não é JSON, ocupado, 5xx): mais uma volta em 6 s
+        # antes de mandar “tive uma instabilidade” ao cliente
+        time.sleep(6)
+        return _chamar_modelo(sistema, msgs, max_tokens=max_tokens, temperatura=temperatura, forte=forte, tempo=tempo,
+                              perfil=perfil, modelos=modelos, _volta=1)
     raise ErroModelo(" | ".join(erros)[:400])
 
 
@@ -1264,6 +1272,10 @@ def pede_link(texto):
     if pagamentos.JA_PAGOU.search(t) and not re.search(r"\blink\b", t, re.I):
         return False
     return bool(_PEDE_LINK.search(t))
+
+
+INSTAVEL = re.compile(r"instabilidade|lentid[aã]o|j[aá] (avisei|chamei|passei)( pro| o| ao)? atendente|atendente j[aá] foi avisado",
+                      re.I)
 
 
 def _repetiu_ia(chat, resposta, n=6):
@@ -2995,10 +3007,19 @@ def imagens_para(modelo, imagens):
     return _em_partes(imagens) if _VISAO.get("modo", {}).get(modelo) == "partes" else imagens
 
 
-def _ver(imagens, pedido):
-    """Quem ENXERGA a imagem de verdade (teste do código) vê; se nenhum, o Gemini (contas do 🔑 Chaves) vê no lugar."""
+def _ver(imagens, pedido, ocr=None):
+    """Quem ENXERGA a imagem de verdade (teste do código) vê; se nenhum, o Gemini (contas do 🔑 Chaves) vê no lugar.
+    ocr: palavras que o OCR leu com confiança — leitura que não tem NADA delas é descartada (a IA inventou)."""
     conteudo = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": b}} for b in imagens]
     conteudo.append({"type": "text", "text": pedido})
+    inventadas = []
+
+    def _bate(r_, quem):
+        if not ocr or confere_com_ocr(r_, ocr) is not False:
+            return True
+        inventadas.append(quem)
+        print(f"atendimento: 👁 {quem} descreveu outra coisa (não bate com o texto da imagem): {str(r_)[:100]!r}", flush=True)
+        return False
     try:
         vis = modelos_visao()
         if not vis:
@@ -3009,9 +3030,11 @@ def _ver(imagens, pedido):
                       for b in imagens_para(m_v, imagens)] + [conteudo[-1]]
             r = _chamar_modelo(_pedido_imagem(), [{"role": "user", "content": cont_m}], max_tokens=600, tempo=90,
                                modelos=[m_v])
-            if not CEGO.search(r or ""):
+            if not CEGO.search(r or "") and _bate(r, m_v):
                 break
-            print(f"atendimento: {m_v} não viu a imagem: {r[:80]!r}", flush=True)
+            if CEGO.search(r or ""):
+                print(f"atendimento: {m_v} não viu a imagem: {r[:80]!r}", flush=True)
+            r = "não consigo ver a imagem"  # (inventou: conta como não ver e tenta o próximo)
         if CEGO.search(r or ""):  # “Sou o Claude… / não consigo ver / corrompida”: nenhum viu
             with _VISAO_TRAVA:
                 _VISAO["t"] = 0  # refaz o teste na próxima
@@ -3023,20 +3046,28 @@ def _ver(imagens, pedido):
         try:
             partes = [{"inline_data": {"mime_type": "image/jpeg", "data": b}} for b in imagens]
             r = _gemini_midia(_pedido_imagem() + "\n\n" + pedido, partes)
-            _CAMINHO["imagem"] = f"Gemini (reserva: o gateway falhou: {str(x)[:120]})"
-            return r
+            if _bate(r, "Gemini"):
+                _CAMINHO["imagem"] = f"Gemini (reserva: o gateway falhou: {str(x)[:120]})"
+                return r
+            erros.append("Gemini: descreveu outra coisa")
         except Exception as g:  # noqa: BLE001
             erros.append(f"Gemini: {str(g)[:150]}")
         try:  # ChatGPT (gateway OpenAI do painel) vendo a imagem
             import chatgpt
             r = chatgpt.ver_imagem(_pedido_imagem() + "\n\n" + pedido, imagens)
-            _CAMINHO["imagem"] = "ChatGPT (reserva: " + " | ".join(erros)[:160] + ")"
-            return r
+            if _bate(r, "ChatGPT"):
+                _CAMINHO["imagem"] = "ChatGPT (reserva: " + " | ".join(erros)[:160] + ")"
+                return r
+            erros.append("ChatGPT: descreveu outra coisa")
         except Exception as g:  # noqa: BLE001
             erros.append(f"ChatGPT: {str(g)[:150]}")
         r = _ocr(imagens)  # último recurso: lê o TEXTO do print na própria VPS (tesseract)
         if r:
             _CAMINHO["imagem"] = "OCR local (só o texto; " + " | ".join(erros)[:160] + ")"
+            if inventadas:
+                return ("TIPO: TELA DE APLICATIVO\n" if re.search(r"usu[aá]rio|login|user|conta|vers[aã]o|canais|erro", r, re.I)
+                        else "") + "Texto que aparece na imagem (lido por OCR; a leitura por IA NÃO bateu com a imagem e " \
+                    "foi descartada — não tire conclusões além deste texto): " + r
             return "Texto que aparece na imagem (lido por OCR; não descreve fotos): " + r
         raise RuntimeError(" | ".join(erros)) from None
 
@@ -3070,25 +3101,80 @@ def _transcrever(caminho):
                 raise RuntimeError(f"whisper: {str(x)[:150]} | Gemini: {str(g)[:150]} | ChatGPT: {str(c2)[:120]}") from None
 
 
-def _ocr(imagens):
-    """Texto do print pela própria VPS (tesseract, português + inglês). "" se não houver texto ou tesseract."""
+_OCR_CACHE = {}
+
+
+def _ocr_dados(imagens):
+    """OCR da própria VPS (tesseract, português + inglês): o texto todo e as palavras lidas com CONFIANÇA alta
+    (as que valem para conferir se a IA leu a imagem de verdade). Guarda por alguns minutos (a mesma imagem passa
+    pela descrição, pelo login e pelo comprovante)."""
     import base64
+    import hashlib
     import shutil
     import subprocess
     import tempfile
     if not shutil.which("tesseract"):
-        return ""
-    textos = []
+        return {"texto": "", "confiaveis": []}
+    chave = hashlib.sha1("".join(imagens[:2]).encode()).hexdigest()
+    agora = time.time()
+    for k in [k for k, v in _OCR_CACHE.items() if v[0] < agora - 600]:
+        _OCR_CACHE.pop(k, None)
+    if chave in _OCR_CACHE:
+        return _OCR_CACHE[chave][1]
+    textos, conf = [], []
     for b in imagens[:2]:
         with tempfile.NamedTemporaryFile(suffix=".jpg") as f:
             f.write(base64.b64decode(b))
             f.flush()
-            r = subprocess.run(["tesseract", f.name, "-", "-l", "por+eng", "--psm", "3"], capture_output=True, text=True,
-                               timeout=60)
-            t = " ".join(r.stdout.split())
-            if len(t) >= 3:
-                textos.append(t)
-    return " / ".join(textos)[:1500]
+            r = subprocess.run(["tesseract", f.name, "-", "-l", "por+eng", "--psm", "3", "tsv"], capture_output=True,
+                               text=True, timeout=60)
+        palavras = []
+        for ln in r.stdout.splitlines()[1:]:
+            c = ln.split("\t")
+            if len(c) == 12 and c[11].strip():
+                palavras.append(c[11].strip())
+                try:
+                    if float(c[10]) >= 80:
+                        conf.append(c[11].strip())
+                except ValueError:
+                    pass
+        t = " ".join(palavras)
+        if len(t) >= 3:
+            textos.append(t)
+    res = {"texto": " / ".join(textos)[:1500], "confiaveis": conf}
+    _OCR_CACHE[chave] = (agora, res)
+    return res
+
+
+def _ocr(imagens):
+    """Texto do print pela própria VPS (tesseract, português + inglês). "" se não houver texto ou tesseract."""
+    return _ocr_dados(imagens)["texto"]
+
+
+_OCR_COMUNS = {"para", "como", "mais", "esta", "este", "essa", "esse", "pelo", "pela", "voce", "nao", "sim", "com", "uma",
+               "seu", "sua", "dos", "das", "que", "the", "and", "for", "you", "your", "tela", "imagem", "aplicativo"}
+
+
+def _palavras(t):
+    import unicodedata
+    t = unicodedata.normalize("NFKD", str(t or "").lower()).encode("ascii", "ignore").decode()
+    return {w for w in re.findall(r"[a-z0-9]{3,}", t) if w not in _OCR_COMUNS}
+
+
+def confere_com_ocr(desc, ocr):
+    """A descrição da IA tem a ver com o TEXTO que o OCR leu na imagem? None = não dá para conferir (pouco texto
+    confiável, foto); True = bate; False = a IA descreveu OUTRA coisa (no laboratório, para um print do UniTV com
+    “Usuário: 307229” a IA descreveu “Tivimate com 5 playlists”; para “Erro ao carregar canais (código 503)”, um
+    “boleto Bradesco de R$ 27,90”)."""
+    po = _palavras(" ".join(ocr) if isinstance(ocr, (list, tuple, set)) else ocr)
+    if len(po) < 5:
+        return None
+    pd = _palavras(desc)
+    comum = po & pd
+    nums = {w for w in po if re.fullmatch(r"\d{3,}", w)}
+    if nums and not (nums & pd) and len(comum) < max(3, len(po) * 0.3):
+        return False  # números da tela (login, código de erro, valor) e quase nada do texto: inventou
+    return len(comum) >= max(2, round(len(po) * 0.12))
 
 
 _GEMINI_MODELO = {"nome": "", "t": 0}
@@ -3292,8 +3378,15 @@ def ler_midia(dados, chat, guardar=None, para_coach=False):
                 with open(destino, "wb") as g:
                     g.write(conteudo)
                 return f"[IMAGEM ENVIADA: {destino} (abra o arquivo para ver)]"
+            ocr_c = []
+            if not figurinha:
+                try:  # 🔤 o texto da imagem pela VPS: a leitura da IA que não tem NADA dele é descartada (inventou)
+                    ocr_c = _ocr_dados(imgs)["confiaveis"]
+                except Exception as x_o:  # noqa: BLE001
+                    print("atendimento: OCR:", type(x_o).__name__, flush=True)
             try:
-                desc = _ver(imgs, "É uma figurinha: diga em uma linha a emoção/ideia dela." if figurinha else "Descreva a imagem.")
+                desc = _ver(imgs, "É uma figurinha: diga em uma linha a emoção/ideia dela." if figurinha else "Descreva a imagem.",
+                            ocr=ocr_c or None)
             except Exception as x:  # noqa: BLE001
                 _falha_midia("ver a imagem (modelo)", x)
                 raise
@@ -3302,8 +3395,7 @@ def ler_midia(dados, chat, guardar=None, para_coach=False):
             e_comprovante = bool(re.search(r"TIPO:\s*COMPROVANTE|COMPROVANTE_LIDO", desc or "", re.I))
             if e_comprovante:  # comprovante não tem login de app: números dele (conta, ID PIX) nunca viram login
                 desc = re.sub(r"(?im)^.*LOGIN_NA_TELA:.*$", "", desc).strip()
-            if not figurinha and not e_comprovante and re.search(r"TELA DE APLICATIVO|usu[aá]rio|username|login|perfil|conta",
-                                                                  desc or "", re.I):
+            if not figurinha and not e_comprovante:
                 desc = _com_login_ocr(desc, imgs)  # 🔤 o OCR lê “Usuário: 538563” letra por letra (a IA às vezes não põe)
             if not figurinha and not e_comprovante and "LOGIN_NA_TELA" not in desc and re.search(r"usu[aá]rio|username|\buser\b|login|perfil|conta|"
                                                                           r"c[oó]digo|aplicativo|\bapp\b|iptv|tela", desc, re.I):
@@ -3727,6 +3819,12 @@ def _responder(chat, nome, minha):
             e["fichas"] = fichas
         if erro is not None:
             detalhe = str(erro)[:160]
+            ult_b = next((m for m in reversed(_historico(chat)[-6:]) if m.get("p") == "bot"), None)
+            if ult_b and time.time() - ult_b.get("t", 0) < 900 and INSTAVEL.search(str(ult_b.get("x", ""))):
+                # já disse “tive uma instabilidade, o atendente foi avisado” há pouco: não repete a cada mensagem
+                _evento(e, chat, f"⚠️ robô falhou de novo (cliente já avisado): {detalhe}", texto)
+                _salvar_estado(e)
+                return {"responder": False, "motivo": f"instabilidade: o cliente já foi avisado ({detalhe[:80]})"}
             resposta = random.choice([
                 "Recebi sua mensagem! 🙏 Tive uma instabilidade aqui, mas já avisei o atendente e ele te responde em breve.",
                 "Oi! Sua mensagem chegou 👍 Estou com uma lentidão agora, mas já chamei o atendente pra te responder.",

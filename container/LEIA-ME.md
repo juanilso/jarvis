@@ -111,6 +111,19 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.45.0 — 👁 leitura de imagem INVENTADA é descartada (conferida com o OCR) + troca de app passa os dias (sem renovar 2 vezes)
+
+Do 7º relatório do 🧪 laboratório. Nesta rodada o gateway de IA teve problema: em vez de ler as imagens, a IA **inventou** o que estava nelas — para o print do UniTV com “Usuário: 307229” descreveu “Tivimate com 5 playlists”; para a tela “Erro ao carregar canais (código 503)”, um “boleto Bradesco de R$ 27,90 pago”. E caiu de vez por alguns minutos (respostas que não eram JSON).
+
+- **👁 Leitura conferida com o texto da imagem**: o OCR da VPS lê o texto do print; se a descrição da IA não tem NADA desse texto (nem os números da tela), ela é descartada e o próximo modelo lê (Gemini/ChatGPT de reserva); se todos inventarem, fica só o texto do OCR, avisando que a leitura por IA não bateu. Foto sem texto (TV, aparelho) não é conferida (não dá).
+- **Palavras da DESCRIÇÃO da imagem não disparam mais o fluxo de pagamento** (o “boleto pago” inventado fez o sistema responder “já foi renovado”). Comprovante de verdade continua entrando pela leitura estrita.
+- **“Já foi renovado” repetido**: depois da renovação, se o cliente pergunta do app novo / diz que não consegue entrar, a IA responde a pergunta (sabendo que já renovou), em vez da mesma mensagem pronta duas vezes.
+- **📲 Troca de app depois de renovar o login antigo**: antes renovava o login novo DE NOVO com o mesmo pagamento (dois meses por um). Agora passa os dias do antigo para o novo.
+- O app antigo no PRINT da mensagem já conta como troca de app (antes só o texto).
+- **Gateway fora**: o sistema tenta mais uma vez (6 s) antes de dizer “tive uma instabilidade”; e diz isso **uma vez só** (não a cada mensagem do cliente).
+- Exemplos de bons atendimentos (cérebro) vão para a Juliana sem o nome e o login do outro cliente (ela chamou o “Carlos” de “Rafael”).
+- 🧪 Laboratório: cenário em que o gateway caiu fica **⚠ inconclusivo** (não conta no placar nem vira ajuste) e é repetido 1 vez depois de 60 s; avaliação “vazia” do gateway não vira mais nota 0.
+
 ## Jarvis 2.44.0 — 🛑 raciocínio da IA nunca vai para o cliente + login do print lido pelo OCR + “pagamento em dia” não vira cobrança
 
 Do 6º relatório do 🧪 laboratório (6 de 11 aprovados antes dos ajustes):

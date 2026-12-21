@@ -503,15 +503,17 @@ def julgar(c, ctx, trans, checks, ras):
         return _ler_json_ia(r)
     except Exception as x:  # noqa: BLE001
         erro = x
-    if r:  # respondeu, mas não em JSON: uma IA rápida passa a avaliação para o formato
+    if r and re.search(r"\bnota\b|\berro|resolvid", str(r), re.I):  # respondeu, mas não em JSON: uma IA rápida converte
         try:
             r2 = at1._chamar_modelo("Converta a avaliação abaixo no JSON pedido. Responda SÓ o JSON.",
                                     [{"role": "user", "content": 'Formato: {"nota": 0-10, "resolvido": true|false, "erros": '
                                       '[{"quando": "", "o_que": "", "origem": "", "correcao": ""}], "acertos": [], "resumo": ""}'
                                       "\n\nAVALIAÇÃO:\n" + r[:6000]}], max_tokens=2500, tempo=120, perfil="rapido")
             j = _ler_json_ia(r2)
-            j["_convertido"] = True
-            return j
+            if str(j.get("resumo") or "").strip() or j.get("erros"):  # conversão vazia (de lixo do gateway) = sem avaliação
+                j["_convertido"] = True
+                return j
+            erro = ValueError("a conversão veio vazia")
         except Exception as x2:  # noqa: BLE001
             erro = x2
     # sem avaliação da IA: a nota sai das conferências exatas (assim um atendimento certo não vira 0)
@@ -641,6 +643,18 @@ def rodar_cenario(c, fase):
             if e["chat"] == chat and (e["t"], e["texto"]) not in vistos and e["t"] > (trans[0]["t"] if trans else 0):
                 trans.append({"quem": "paulo" if e["linha"] == linhas.AUDITOR else "juliana", "texto": e["texto"], "t": e["t"]})
     trans.sort(key=lambda m: m["t"])
+    n_cli = sum(1 for m in trans if m["quem"] == "cliente")
+    cli_falhou = any(m["quem"] == "erro" and "cliente simulado falhou" in m["texto"] for m in trans)
+    instavel = [m for m in trans if m["quem"] in ("juliana", "paulo") and at1.INSTAVEL.search(m["texto"])]
+    if (cli_falhou and n_cli < 3) or instavel:
+        # ⚠ o gateway de IA caiu no meio (o cliente simulado não falou, ou a Juliana só pôde dizer “tive uma
+        # instabilidade”): o teste não diz nada sobre o atendimento — não conta no placar nem vira ajuste
+        motivo = ("o cliente simulado não conseguiu falar (gateway de IA fora)" if cli_falhou and n_cli < 3 else
+                  "a IA do atendimento ficou fora (gateway) e só deu para mandar a mensagem de instabilidade")
+        return {"cenario": {k: c.get(k) for k in ("id", "titulo", "origem", "descricao", "esperado", "fatos")}, "fase": fase,
+                "nota": 0, "aprovado": False, "inconclusivo": motivo, "checks": [], "conversa": trans, "logins": ctx,
+                "juiz": {"resumo": f"⚠ INCONCLUSIVO: {motivo}. Não conta no placar.", "erros": []},
+                "renovacoes": [], "rastro": ""}
     checks = conferir(c, ctx, trans)
     ras = rastro.texto(1, chat, 40) + ("\n" + rastro.texto(linhas.AUDITOR, chat, 20) if linhas.AUDITOR in linhas.lista() else "")
     juiz = julgar(c, ctx, trans, checks, ras)
@@ -660,11 +674,22 @@ def rodar_lote(cs, fase):
     def um(c):
         if parar_pedido():
             return
-        try:
-            r = rodar_cenario(c, fase)
-        except Exception as x:  # noqa: BLE001
-            r = {"cenario": c, "fase": fase, "nota": 0, "aprovado": False, "checks": [], "conversa": [],
-                 "juiz": {"resumo": f"erro no laboratório: {x}", "erros": []}, "erro": traceback.format_exc()[-1500:]}
+        r = None
+        for tent in range(2):  # inconclusivo (gateway fora): espera e tenta de novo uma vez
+            if tent:
+                mudar_est(progresso=f"{fase}: {c.get('titulo')} ficou inconclusivo (gateway de IA fora): tento de novo em 60 s…")
+                time.sleep(60)
+                if parar_pedido():
+                    break
+            try:
+                r = rodar_cenario(c, fase)
+            except Exception as x:  # noqa: BLE001
+                r = {"cenario": c, "fase": fase, "nota": 0, "aprovado": False, "checks": [], "conversa": [],
+                     "juiz": {"resumo": f"erro no laboratório: {x}", "erros": []}, "erro": traceback.format_exc()[-1500:]}
+            if not r.get("inconclusivo"):
+                break
+        if r is None:
+            return
         res[c["id"]] = r
         feitos[0] += 1
         mudar_est(progresso=f"{fase}: {feitos[0]}/{total} cenários · último: {c.get('titulo')} → nota {r['nota']}")
@@ -755,7 +780,7 @@ def aplicar_na_copia(ajustes):
 
 
 def _media(rs, ids):
-    ns = [rs[i]["nota"] for i in ids if i in rs]
+    ns = [rs[i]["nota"] for i in ids if i in rs and not rs[i].get("inconclusivo")]
     return sum(ns) / len(ns) if ns else 0
 
 
@@ -774,7 +799,7 @@ def main():
         for k in range(int(e.get("cfg", {}).get("rodadas_treino", 2))):
             if parar_pedido():
                 break
-            falhas = [v for v in atual.values() if not v["aprovado"]]
+            falhas = [v for v in atual.values() if not v["aprovado"] and not v.get("inconclusivo")]
             if not falhas:
                 break
             mudar_est(progresso=f"ajuste {k + 1}: o cérebro está corrigindo o script com base em {len(falhas)} falha(s)…")
@@ -805,8 +830,11 @@ def main():
                           "aprovados": sum(1 for v in novos.values() if v["aprovado"]), "media_antes": antes_m,
                           "media_depois": depois_m, "mantido": not (depois_m < antes_m or piorou)})
             mudar_est(resultados=list(atual.values()), fases=fases, pacote=pacote)
-    placar = {"aprovados": sum(1 for v in atual.values() if v["aprovado"]), "total": len(atual),
+    placar = {"aprovados": sum(1 for v in atual.values() if v["aprovado"]),
+              "total": sum(1 for v in atual.values() if not v.get("inconclusivo")),
               "media": round(_media(atual, list(atual)), 1)}
+    if any(v.get("inconclusivo") for v in atual.values()):
+        placar["inconclusivos"] = sum(1 for v in atual.values() if v.get("inconclusivo"))
     for e_d in ENVIOS:  # o que a Juliana/Paulo mandaram para VOCÊ no WhatsApp durante os testes
         if re.sub(r"\D", "", str(e_d.get("chat", "")).split("@")[0]) in DONO_CHATS:
             AVISOS_DONO.append({"t": e_d["t"], "texto": "WhatsApp: " + e_d["texto"]})

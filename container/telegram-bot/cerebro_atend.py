@@ -429,12 +429,25 @@ def bloco(papel="atendimento", texto_cliente=""):
             cand.append((len(pal & _palavras(m.get("gatilho", "") + " " + sit.replace("_", " "))), m.get("nota", 0), sit, m))
     cand.sort(key=lambda x: (x[0], x[1]), reverse=True)
     if cand and cand[0][0] > 0:
-        partes.append("COMO FORAM OS MELHORES ATENDIMENTOS PARECIDOS (siga o jeito, com as palavras certas para este cliente):\n"
-                      + "\n".join(f"[{c[2]}] {c[3]['x'][:500]}" for c in cand[:2]))
+        partes.append("COMO FORAM OS MELHORES ATENDIMENTOS PARECIDOS (siga o jeito, com as palavras certas para este cliente; "
+                      "são de OUTROS clientes: {nome} = o nome DESTE cliente, •••• = o login DESTE cliente — nunca copie "
+                      "nome, login, valor ou data de exemplo):\n"
+                      + "\n".join(f"[{c[2]}] {_anonimo(c[3]['x'][:500])}" for c in cand[:2]))
     if not partes:
         return ""
     return ("\n\n🧠 ORIENTAÇÃO DO CÉREBRO DO ATENDIMENTO (vale mais que a base, os procedimentos, as lições e o auditor; "
             "só as informações oficiais do dono valem mais):\n" + "\n\n".join(partes) + "\n")
+
+
+_SAUDA_NOME = re.compile(r"\b(Oi|Olá|Ola|Opa|Bom dia|Boa tarde|Boa noite|Obrigad[oa]|Valeu|Perfeito|Certo|Pronto|Beleza|Tudo certo)"
+                         r"([,!]?\s+)([A-ZÁÉÍÓÚÂÊÔÃÕ][a-záéíóúâêôãõç]{2,})\b")
+
+
+def _anonimo(t):
+    """Modelo de atendimento de outro cliente sem o nome e o login dele (a Juliana chamou o “Carlos” de “Rafael”
+    no laboratório: copiou o nome do exemplo)."""
+    t = _SAUDA_NOME.sub(lambda m: m.group(1) + m.group(2) + "{nome}", str(t or ""))
+    return re.sub(r"(?<![\w/])\d{4,}(?![\w/])", "••••", t)
 
 
 def nota(linha, chat):

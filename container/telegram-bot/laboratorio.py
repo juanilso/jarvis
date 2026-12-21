@@ -379,6 +379,9 @@ def relatorio(rid):
     for r in res:  # o resumo vem antes: se o arquivo for cortado no envio, nada se perde
         j = r.get("juiz") or {}
         falhas = [c["x"] + (f" ({c['detalhe']})" if c.get("detalhe") else "") for c in r.get("checks", []) if not c["ok"]]
+        if r.get("inconclusivo"):
+            out.append(f"• {r['cenario'].get('titulo')} — ⚠ INCONCLUSIVO, não conta: {r['inconclusivo']}")
+            continue
         out.append(f"• {r['cenario'].get('titulo')} — nota {r.get('nota')} {'✅' if r.get('aprovado') else '❌'}"
                    + (f" | falhou: {'; '.join(falhas)}" if falhas else "")
                    + (f" | {str(j.get('resumo') or '')[:220]}" if j.get("resumo") else "")
@@ -391,7 +394,9 @@ def relatorio(rid):
     out.append("\nDETALHES (dos piores para os melhores):")
     for r in res:
         j = r.get("juiz") or {}
-        out.append("\n" + "=" * 60 + f"\n{r['cenario'].get('titulo')} · nota {r.get('nota')} · {'APROVADO' if r.get('aprovado') else 'REPROVADO'} · {r.get('fase')}")
+        out.append("\n" + "=" * 60 + f"\n{r['cenario'].get('titulo')} · "
+                   + ("⚠ INCONCLUSIVO (não conta)" if r.get("inconclusivo") else
+                      f"nota {r.get('nota')} · {'APROVADO' if r.get('aprovado') else 'REPROVADO'}") + f" · {r.get('fase')}")
         out.append(f"Logins: {r.get('logins')} · Renovações no painel de mentira: {r.get('renovacoes')}")
         out.append("Conferências: " + " · ".join(f"{'✓' if c['ok'] else '✗'} {c['x']}{(' (' + c['detalhe'] + ')') if c.get('detalhe') else ''}"
                                                  for c in r.get("checks", [])))
