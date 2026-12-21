@@ -75,6 +75,9 @@ def bloco():
             "se qualquer outra coisa disser diferente, está DESATUALIZADA — siga estas):\n" + "\n".join(itens) + "\n\n")
 
 
+_NEGA_APP = re.compile(r"n[aã]o (est[aá]|funciona|tem|é|e|serve|use|baixe|instale)\b|n[aã]o [^.!?\n]{0,20}\bmais\b|antig|"
+                      r"descontinu|desativ|parou|substitu|no lugar d|em vez d|ao inv[eé]s|troc|desinstal|velh|"
+                      r"deix\w* de usar|suspens|fora do ar|manuten|sem suporte|n[aã]o suportad", re.I)
 _URL = re.compile(r"https?://[^\s)>\]*_\"']+", re.I)
 _PAG = re.compile(r"pag|pix|assin|plano|renov|link de pag|valor|cobran|checkout|compra", re.I)
 _HOST_PAG = re.compile(r"^pg\d*\.|pay|pag|checkout|valor\d*\.|cobran|fatura", re.I)
@@ -88,11 +91,21 @@ def corrigir(texto):
     d = ler()
     t = texto
     if d["app"]:
-        for velho in sorted([x.strip() for x in d["app_antigo"].split(",") if x.strip()], key=len, reverse=True):
-            if velho.lower() == d["app"].lower():
-                continue
-            t = re.sub(r"\*?" + r"\s*".join(map(re.escape, velho.split())) + r"\*?", app_texto(d), t, flags=re.I)
+        velhos = sorted([x.strip() for x in d["app_antigo"].split(",") if x.strip() and x.strip().lower() != d["app"].lower()],
+                        key=len, reverse=True)
+        out = []
+        for frase in re.split(r"(?<=[.!?\n])", t):
+            # Só troca o app antigo quando a frase o INDICA. “O UniTV não está mais disponível, instale o XCloud” fica
+            # como está (frase que fala mal do antigo, ou que já cita o oficial).
+            if d["app"].lower() not in frase.lower() and not _NEGA_APP.search(frase):
+                for velho in velhos:
+                    frase = re.sub(r"\*?" + r"\s*".join(map(re.escape, velho.split())) + r"\*?", app_texto(d), frase, flags=re.I)
+            out.append(frase)
+        t = "".join(out)
         t = re.sub(r"(\(do desenvolvedor \*[^*]+\*\))(\s*\(do desenvolvedor \*[^*]+\*\))+", r"\1", t)
+        for nome in (d["app"], d["desenvolvedor"]):  # grafia oficial (ex.: “XCloud” → “Xcloud”, se for assim que você escreveu)
+            if nome:
+                t = re.sub(r"(?<![\w/.])" + re.escape(nome) + r"(?![\w/])", nome, t, flags=re.I)
     if d["link_pagamento"]:
         oficial = d["link_pagamento"].rstrip("/")
         antigos = [x.strip().rstrip("/") for x in re.split(r"[,\s]+", d["links_antigos"]) if x.strip()]

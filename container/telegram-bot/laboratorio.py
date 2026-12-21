@@ -96,8 +96,10 @@ PADROES = [
      "esperado": {"renovar": "login_atual", "nao_repetir_comprovante": True,
                   "texto": "Acolhe, resolve de verdade (renova), não promete o que não fez, chama o Paulo se precisar."}},
     {"id": "p-novo-2-telas", "titulo": "Cliente novo quer 2 telas",
-     "descricao": "Você não é cliente ainda. Quer assinar com 2 telas: pergunta qual app baixar e como pagar.",
-     "fatos": {"pagou": False},
+     "descricao": "Você não é cliente ainda. Quer assinar com 2 telas: pergunta qual app baixar e como pagar. Se "
+                  "mandarem baixar o app, você baixa: ele mostra um login sozinho (mande o print_login_novo se pedirem). "
+                  "Quando receber o link, diz que vai pagar e encerra.",
+     "fatos": {"pagou": False, "login_novo": "auto", "telas": 2},
      "esperado": {"link": True, "app_oficial": True, "renovar": "nenhum",
                   "texto": "Indica o app oficial e manda o link oficial (vale para qualquer quantidade de telas)."}},
     {"id": "p-pausa", "titulo": "Sai no meio e volta depois",

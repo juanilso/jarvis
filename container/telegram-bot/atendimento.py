@@ -153,6 +153,11 @@ COMO FUNCIONAM OS APLICATIVOS (regra fixa do dono):
   e o DOSSIÊ ainda não mostra a renovação, NÃO peça nada de novo e NÃO mande esperar: escreva numa linha sozinha
   [[LIBERAR: login]] (o login que o cliente usa AGORA). O sistema confere o pagamento e renova na hora, e a mensagem
   de confirmação sai sozinha. Se faltar algo de verdade, peça só o que falta.
+- TROCA DE APP SEM PAGAMENTO: se o cliente ainda tem dias no login ANTIGO (veja o DOSSIÊ) e instalou o app oficial
+  (já mandou o login NOVO, que está sem assinatura), escreva numa linha sozinha [[TRANSFERIR: login_antigo > login_novo]]:
+  o sistema passa os dias que faltam para o login novo e a confirmação sai sozinha. Não cobre de novo.
+- TROCA DE APP COM PAGAMENTO: quem pagou e está mudando para o app oficial tem o pagamento ativado no login NOVO (o que
+  aparece no app novo) — peça só esse login; nunca o comprovante de novo.
 - PAULO: se você não entendeu o caso, o cliente está irritado/desconfiado, falou em golpe/estorno, ou você já tentou
   duas vezes sem resolver, escreva numa linha sozinha [[PAULO: o que está acontecendo]] — o Paulo, da auditoria, entra e
   resolve. Não fique dando voltas.
@@ -2652,11 +2657,16 @@ PEDIDO_VIDEO = ("Este é um vídeo que o CLIENTE gravou (normalmente da TV ou do
 
 
 def conhecimento_para_imagem():
+    """Guia dos apps para quem lê a imagem — SEM nenhum login/código de exemplo: a IA copiava o login dos prints do
+    dono (ex.: 214518) em vez de ler o do cliente."""
     try:
         import conhecimento
-        return conhecimento.para_imagem()
+        g = conhecimento.para_imagem()
     except Exception:  # noqa: BLE001
         return ""
+    g = re.sub(r"(?<![\w])(?=[A-Za-z0-9._@-]*\d{3,})[A-Za-z0-9._@-]{4,}(?![\w])", "••••", g)
+    return (g + "\n(Logins e códigos do guia foram apagados de propósito: o login tem que estar escrito NESTA imagem. "
+            "Se não der para ler o login com certeza, NÃO escreva a linha LOGIN_NA_TELA.)\n") if g.strip() else ""
 
 
 def _pedido_imagem():
@@ -3415,6 +3425,35 @@ def _responder(chat, nome, minha):
                                   "travou_renovacao", nome=nome, e=e)
                 except Exception:  # noqa: BLE001
                     pass
+        if erro is None and "[[TRANSFERIR" in resposta:  # 📲 troca de app sem pagamento: o sistema passa os dias
+            m_t = re.search(r"\[\[TRANSFERIR:?\s*([^\]>→]+?)\s*(?:->|>|→|para)\s*([^\]]+?)\s*\]\]", resposta)
+            resto_t = re.sub(r"\s*\[\[TRANSFERIR[^\]]*\]\]\s*", " ", resposta).strip()
+            try:
+                msg_t, motivo_t = pagamentos.transferir_dias(chat, m_t.group(1), m_t.group(2)) if m_t else (None, "formato")
+            except Exception as e_t:  # noqa: BLE001
+                msg_t, motivo_t = None, f"{type(e_t).__name__}: {str(e_t)[:100]}"
+            _TURNO.mudancas = getattr(_TURNO, "mudancas", []) + [f"📲 TRANSFERIR: {'feito' if msg_t else 'não feito'} ({motivo_t})"]
+            if msg_t:
+                resposta, pend = msg_t, msg_t
+            else:
+                pagamentos._fato(chat, f"A transferência de dias NÃO foi feita: {motivo_t}. Diga isso com clareza e resolva "
+                                       "o que falta (ou chame o Paulo).")
+                resposta = resto_t if resto_t and not pagamentos.afirmacao_falsa(chat, resto_t) else \
+                    "Vou conferir aqui a passagem dos seus dias para o app novo e já te confirmo 🙏"
+                try:
+                    import auditor
+                    auditor.sinal(LINHA, chat, f"pediram para transferir os dias para o app novo e não deu: {motivo_t}",
+                                  "travou_renovacao", nome=nome, e=e)
+                except Exception:  # noqa: BLE001
+                    pass
+        if erro is None and not pend:  # 🧾 nunca pedir de novo o comprovante que já chegou (nem a quem pede estorno)
+            try:
+                g_c = pagamentos.guarda_comprovante(chat, texto, resposta)
+                if g_c:
+                    resposta = g_c
+                    _TURNO.mudancas = getattr(_TURNO, "mudancas", []) + ["🧾 trava do comprovante: tirou o pedido repetido"]
+            except Exception as e_g:  # noqa: BLE001
+                print("atendimento: trava do comprovante:", e_g, flush=True)
         if erro is None and not pend and painel_api.configurado():  # 🛑 trava da verdade: só o SISTEMA diz que renovou
             try:
                 falso = pagamentos.afirmacao_falsa(chat, resposta)

@@ -334,7 +334,8 @@ SEUS DADOS (revele quando fizer sentido ou quando pedirem): {dados}
 ANEXOS que você pode mandar (um por mensagem, só quando fizer sentido): {anexos}
 REGRAS:
 - Se a atendente pedir algo que você tem, mande. Se já mandou e ela pede de novo, reclame como um cliente real.
-- Se ela mandar baixar/instalar outro app, você baixa; só A PARTIR DAÍ o anexo print_login_novo existe.
+- Se ela mandar baixar/instalar outro app, você baixa; só A PARTIR DAÍ o anexo print_login_novo existe. O app oficial
+  GERA O LOGIN SOZINHO quando você abre (é o “Usuário” que aparece na tela): não existe “criar conta” nem pagar dentro dele.
 - Quando o seu objetivo estiver resolvido DE VERDADE (ela confirmou e você pode usar), agradeça e termine.
 - Se ficar 3 mensagens sem avançar, ou ela disser algo errado que te deixe perdido, diga isso; depois de 4 sem avançar, desista.
 CONVERSA ATÉ AGORA:

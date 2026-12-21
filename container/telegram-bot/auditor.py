@@ -143,6 +143,14 @@ def assinatura():
     return f"🕵️ *{cfg()['nome']} · Auditoria*"
 
 
+_CAB = re.compile(r"^\s*🕵️?\s*\*?[^\n*]{0,40}·\s*Auditoria\*?\s*\n?", re.M)
+
+
+def _sem_assinatura(t):
+    """Tira cabeçalhos “🕵️ Paulo · Auditoria” que a IA copiou do histórico (senão sai duplicado)."""
+    return _CAB.sub("", str(t or "")).strip()
+
+
 def numero_publico():
     """O número da auditoria que a Juliana passa ao cliente (o configurado ou o do próprio WhatsApp 3)."""
     n = cfg().get("numero_publico")
@@ -696,7 +704,7 @@ def depois_de_responder(at, e, chat, c, resposta):
                 print("auditor: encerrar:", x, flush=True)
         threading.Thread(target=_fim, daemon=True).start()
     if linha != linhas.AUDITOR and resposta:
-        resposta = f"{assinatura()}\n{resposta}"
+        resposta = f"{assinatura()}\n{_sem_assinatura(resposta)}"
     return resposta
 
 
@@ -781,6 +789,15 @@ def _enviar_ao_cliente(c, texto, mats=(), dono_afirmou=False):
             pagamentos.confirmar_depois(c["linha"], c["chat"])
             threading.Thread(target=_ao_dono, args=(f"🛑 barrei uma mensagem que dizia que o acesso foi renovado ({falso}).",
                                                     c["id"]), daemon=True).start()
+    try:  # 🧾 nunca pedir de novo o comprovante que já chegou (nem a quem pede estorno)
+        import pagamentos as pg_c
+        cli = " ".join(str(m.get("x", "")) for m in at._historico(c["chat"])[-3:] if m.get("p") == "cliente")
+        g_c = pg_c.guarda_comprovante(c["chat"], cli, texto)
+        if g_c:
+            texto = g_c
+    except Exception as x:  # noqa: BLE001
+        print("auditor: trava do comprovante:", x, flush=True)
+    texto = _sem_assinatura(texto)
     if c["linha"] != linhas.AUDITOR and texto:
         texto = f"{assinatura()}\n{texto}"
     if texto:

@@ -111,6 +111,19 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.37.0 — 🔧 Correções que o 🧪 laboratório apontou (comprovante em loop, troca de app, leitura de login)
+
+- **Comprovante pedido em loop (a causa dos clientes parados)**: quando o comprovante não passava na leitura automática, ficava “em conferência”; o cliente mandava o login e o sistema mandava “me envie o comprovante” DE NOVO. Agora: comprovante em conferência nunca é pedido de novo — o sistema confirma que recebeu, anota o login, avisa o Paulo/você com o login e a Juliana diz que está com o responsável. O comprovante mandado em outra mensagem (até 24 h) também vale. O “me envie o comprovante” não se repete.
+- **Trava do comprovante na saída** (Juliana e Paulo): se a resposta pede o comprovante e ele já chegou → “já está comigo, não precisa mandar de novo”; se o cliente diz que já mandou e nada chegou → chama o responsável em vez de pedir de novo; se pediu estorno/cancelamento → acolhe e escala, sem pedir comprovante.
+- **Quem ainda não pagou / pediu o link** não recebe mais “me envie o comprovante”: vai para a Juliana (link oficial).
+- **Troca de app COM pagamento**: se a conversa é de troca para o app oficial, o pagamento NÃO renova o login antigo da memória — fica guardado e o sistema pede o login do app NOVO (“não precisa mandar o comprovante de novo”); quando o login novo chega (digitado ou print), ativa ele. A varredura automática também não renova o login antigo.
+- **Troca de app SEM pagamento**: novo [[TRANSFERIR: antigo > novo]] — passa os dias que faltam para o login do app novo (só login antigo desta conversa, uma vez por login, o novo sem assinatura); você é avisado no resumo.
+- **Trava da verdade** também confere “seu acesso está ativo / já pode usar”: só se algum login da conversa está ativo de verdade no painel.
+- **Leitura de imagem inventando login (ex.: 214518)**: o guia dos apps que vai junto com a imagem tinha logins dos SEUS prints, e a IA copiava. Agora logins/códigos do guia são apagados antes; sem certeza, não escreve login. O cérebro não anota mais o valor do login ao estudar prints.
+- **Nome do app**: a troca do app antigo pelo oficial só acontece quando a frase INDICA o antigo — “o UniTV não está mais disponível, instale o Xcloud” fica intacta; e o nome do app/desenvolvedor sai sempre com a sua grafia oficial (ex.: Xcloud, IRON play).
+- **Cabeçalho do Paulo** não sai mais duplicado.
+- 🧪 Laboratório: o cliente novo agora recebe um login quando instala o app (o app oficial gera o login sozinho).
+
 ## Jarvis 2.36.0 — 🧪 Laboratório do atendimento (treinar sem cliente real)
 
 Painel → 💬 Conversas → 🧠 Cérebro → **🧪 Laboratório**.

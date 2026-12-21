@@ -38,6 +38,9 @@ MENSAGENS = {
                               "não pagou, me avisa que eu te passo como fazer."),
     "pag_comprovante_pedir_login": ("Recebi o seu comprovante. ✅ Agora me manda o seu *login (usuário)* do aplicativo "
                                     "(no app Android fica em *Perfil*) que eu já renovo."),
+    "pag_comprovante_app_novo": ("Recebi o seu pagamento ✅ Agora instale o aplicativo {app}{aparelhos}, abra e me "
+                                 "mande o *login* que aparece nele (pode ser um print da tela). Assim que você mandar, "
+                                 "eu ativo com esse pagamento — não precisa mandar o comprovante de novo. 😉"),
     "pag_comprovante_conferir": ("Recebi o seu comprovante. 🙏 Preciso só conferir um detalhe dele e já te confirmo por "
                                  "aqui, em instantes."),
     "pag_unitv": ("Entendi! 👍 Então faz assim: baixe o aplicativo {app}{aparelhos}, abra e me mande aqui o *login* "
@@ -70,6 +73,7 @@ NOMES_MENSAGENS = {
     "pag_pedir_comprovante": "Cliente mandou o login, pagamento não apareceu: pedir o comprovante",
     "pag_comprovante_pedir_login": "Comprovante válido, falta o login: pedir o login",
     "pag_comprovante_conferir": "Comprovante não passou nas regras: dizer que vai conferir",
+    "pag_comprovante_app_novo": "Pagamento ok, cliente trocando de app: pedir o login do app novo",
     "pag_unitv": "App do cliente não tem login/senha: baixar o app oficial e mandar o login de lá",
     "pag_acesso_novo": "Cliente não sabe o login: acesso novo criado e já ativado (usuário e senha)",
     "pag_tv_aguardar": "Cliente usa o app da TV (sem login visível): pedir para aguardar você",

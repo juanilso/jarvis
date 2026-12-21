@@ -323,7 +323,8 @@ def app_link(aid, url):
 PEDIDO_PRINT = """Estes são prints do aplicativo de IPTV "{nome}" (desenvolvedor informado: {dev}), mandados pelo dono para a
 equipe de atendimento aprender. Descreva em português, objetivo (até 12 linhas):
 - COMO RECONHECER este app num print de cliente (logo, cores, textos fixos, layout);
-- ONDE FICA o login/usuário/código na tela (posição exata e o rótulo ao lado);
+- ONDE FICA o login/usuário/código na tela (posição exata e o rótulo ao lado) — NÃO escreva o valor do login/senha
+  que aparece no print (só a posição: o valor muda para cada cliente);
 - quais telas aparecem (início, login, configurações, erro) e o que cada uma mostra;
 - botões úteis para suporte (atualizar lista/reload, configurações, sair) se aparecerem;
 - se algum print parece ser de OUTRO app, diga.
