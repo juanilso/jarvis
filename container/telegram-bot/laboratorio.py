@@ -385,7 +385,9 @@ def relatorio(rid):
         out.append(f"Logins: {r.get('logins')} · Renovações no painel de mentira: {r.get('renovacoes')}")
         out.append("Conferências: " + " · ".join(f"{'✓' if c['ok'] else '✗'} {c['x']}{(' (' + c['detalhe'] + ')') if c.get('detalhe') else ''}"
                                                  for c in r.get("checks", [])))
-        out.append(f"Avaliador: {j.get('resumo', '')}")
+        out.append(f"Avaliador: {j.get('resumo', '')}" + (" (nota pelas conferências: a IA avaliadora falhou)" if j.get("sem_ia") else ""))
+        if j.get("bruto"):
+            out.append("  resposta crua do avaliador: " + j["bruto"][:600].replace("\n", " "))
         for er in j.get("erros", []):
             out.append(f"  ✗ [{er.get('origem')}] {er.get('o_que')} → {er.get('correcao', '')}")
         if r.get("avaliacao_dono"):

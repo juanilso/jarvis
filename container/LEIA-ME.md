@@ -111,6 +111,18 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.40.0 — 🔗 O link de pagamento tinha virado o da Play Store (+ leitura incerta não vira “fato”)
+
+Do 2º relatório do 🧪 laboratório (os cenários “troca de app”, “comprovante + login” e “já foi feito?” já saíram CERTOS — a nota 0 era do avaliador quebrado):
+
+- **🔗 Link de pagamento = link da Play Store.** Quando você mandava “o link do app é https://play.google…”, o aprendizado das informações oficiais pegava QUALQUER link de uma frase com “link” como link de PAGAMENTO. Resultado: a Juliana mandava a Play Store como link de pagamento, e a correção de saída trocava até o link de estorno (bc.valor123.lat) pela Play Store. Agora: link de loja de app, APK, vídeo, WhatsApp, drive nunca vira link de pagamento (nem pelo painel, que recusa com aviso); o link só é aprendido de frase que fala em pagamento/pagar/pix; e **se o seu link de pagamento estiver errado, volta sozinho para o último link de pagamento válido** (o pg1.valor123.lat).
+- **Leitura de comprovante INCERTA não vira fato.** Quando as leituras não batem, os valores podem ser inventados (“R$ 500 · 15/10/2024 · João Silva → Maria Oliveira”) — e a Juliana dizia ao cliente que o PIX de hoje era de outubro. Agora a IA só vê “leitura incerta: diga que recebeu e que o responsável confere” (os valores ficam para você), e o “comprovante antigo” só é dito com data CONFIRMADA.
+- **Imagem “ilegível/corrompida”** = o modelo não recebeu a imagem: tenta o próximo modelo que enxerga, depois o Gemini.
+- **LIBERAR que não conseguiu** não deixa mais “ativa em breve / já está tudo certo” na resposta: tira a promessa, diz que ainda não localizou o pagamento e que o responsável foi chamado (e chama).
+- **Paulo não manda mensagem por cima** de uma resposta que acabou de sair (apresentação e primeiro contato): entra na próxima.
+- 🧪 **Avaliador**: se responder fora do formato, uma IA rápida converte; se falhar de vez, a nota sai das conferências exatas (atendimento certo não vira 0) e a resposta crua aparece no relatório.
+- ⚠ Sua mensagem pronta “App do cliente não tem login” ainda fala em “Samsung, LG ou Roku em manutenção, só Android” — se não vale para o Xcloud, corrija em 🧠 Cérebro → 📨 Mensagens prontas. E a base ainda pede “login (só números)”.
+
 ## Jarvis 2.39.0 — 👁 A causa dos erros de imagem: o modelo não RECEBIA a imagem (e o cérebro respondia vazio)
 
 O relatório do 🧪 laboratório mostrou duas causas-raiz:

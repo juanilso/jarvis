@@ -2761,7 +2761,9 @@ def _segunda_olhada_login(imagens):
 _VISAO = {"t": 0, "ok": [], "nao": [], "detalhe": {}}
 _VISAO_TRAVA = threading.Lock()
 CEGO = re.compile(r"^\W*(sou (o )?claude|como (um )?modelo de linguagem|n[aã]o (consigo|posso) ver|n[aã]o (recebi|h[aá]) "
-                  r"(nenhuma )?imagem|n[aã]o foi (enviada|anexada)|i (cannot|can't|don't) see)", re.I)
+                  r"(nenhuma )?imagem|n[aã]o foi (enviada|anexada)|i (cannot|can't|don't) see)|"
+                  r"n[aã]o (é|e|foi) poss[ií]vel (processar|abrir|ler|visualizar) (esta |a )?imagem|"
+                  r"(ileg[ií]vel|imagem) (ou )?corrompid|imagem (est[aá] )?(em branco|vazia|corrompida)", re.I)
 
 
 def modelos_visao(forcar=False):
@@ -2815,9 +2817,14 @@ def _ver(imagens, pedido):
         vis = modelos_visao()
         if not vis:
             raise RuntimeError("nenhum modelo do gateway enxerga imagem (teste do código)")
-        r = _chamar_modelo(_pedido_imagem(), [{"role": "user", "content": conteudo}], max_tokens=600, tempo=90,
-                           modelos=vis)
-        if CEGO.search(r or ""):  # “Sou o Claude… / não consigo ver”: não recebeu a imagem
+        r = ""
+        for m_v in vis:  # cada um que enxerga, até um ver de verdade
+            r = _chamar_modelo(_pedido_imagem(), [{"role": "user", "content": conteudo}], max_tokens=600, tempo=90,
+                               modelos=[m_v])
+            if not CEGO.search(r or ""):
+                break
+            print(f"atendimento: {m_v} não viu a imagem: {r[:80]!r}", flush=True)
+        if CEGO.search(r or ""):  # “Sou o Claude… / não consigo ver / corrompida”: nenhum viu
             with _VISAO_TRAVA:
                 _VISAO["t"] = 0  # refaz o teste na próxima
             raise RuntimeError(f"o modelo não recebeu a imagem: {r[:80]}")
@@ -3543,8 +3550,19 @@ def _responder(chat, nome, minha):
                     except Exception:  # noqa: BLE001
                         pass
             else:
-                resposta = resto if resto and not pagamentos.afirmacao_falsa(chat, resto) else random.choice([
-                    "Estou finalizando a liberação aqui com a equipe e te confirmo em seguida 🙏"])
+                promessa = re.compile(r"tudo certo|em breve|j[aá] (vai|vou) liberar|libera(do|r)? (logo|j[aá]|em)|"
+                                      r"ativa(do|r)? (logo|j[aá]|em)|pode aguardar|em instantes|j[aá] j[aá]", re.I)
+                frases = [f for f in re.split(r"(?<=[.!?\n])\s+", resto or "") if f.strip() and not promessa.search(f)]
+                resto = " ".join(frases).strip()
+                pagamentos._fato(chat, f"A LIBERAÇÃO NÃO FOI FEITA: {motivo_l}. Não diga que está tudo certo nem que "
+                                       "libera em breve: diga o que falta, ou que o responsável já foi chamado.")
+                honesto = ("Ainda não localizei o pagamento por aqui para liberar 😕 Já chamei o responsável para "
+                           "conferir com prioridade e te aviso assim que ele confirmar."
+                           if re.search(r"n[aã]o h[aá] pagamento|sem uso|comprovante", motivo_l or "", re.I) else
+                           "Ainda não consegui concluir a liberação por aqui 😕 Já chamei o responsável para resolver "
+                           "com prioridade e te aviso assim que estiver ativo.")
+                resposta = ((resto + "\n\n") if resto and len(resto) > 20 and not pagamentos.afirmacao_falsa(chat, resto)
+                            else "") + honesto
                 try:
                     import auditor
                     auditor.sinal(LINHA, chat, f"pediram para liberar, mas o sistema não conseguiu: {motivo_l}",

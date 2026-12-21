@@ -2277,7 +2277,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": False, "erro": "ação desconhecida"}, 400)
         if url.path == "/api/oficiais":  # 📌 salvar as informações oficiais
             import oficiais
-            return self._json({"ok": True, "oficiais": oficiais.salvar(dados.get("oficiais") or {})})
+            try:
+                return self._json({"ok": True, "oficiais": oficiais.salvar(dados.get("oficiais") or {})})
+            except ValueError as e_of:
+                return self._json({"ok": False, "erro": str(e_of)}, 400)
         if url.path == "/api/conhecimento":  # 📚 salvar o guia · apagar uma lição
             import conhecimento
             if dados.get("acao") == "guia":

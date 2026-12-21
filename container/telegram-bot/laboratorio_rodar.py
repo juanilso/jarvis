@@ -443,12 +443,31 @@ def julgar(c, ctx, trans, checks, ras):
              + "\n\nCONFERÊNCIAS EXATAS DO SISTEMA:\n" + "\n".join(f"{'✅' if x['ok'] else '❌'} {x['x']} {x.get('detalhe', '')}" for x in checks)
              + "\n\nCONVERSA:\n" + "\n".join(f"[{m['quem']}] {m['texto']}" + (f" [anexo: {m['anexo']}]" if m.get("anexo") not in (None, "", "nenhum") else "") for m in trans)
              + "\n\nRASTRO:\n" + ras[-6000:])
+    r = ""
     try:
-        r = at1._chamar_modelo("Você avalia atendimentos com rigor e responde só JSON.",
-                               [{"role": "user", "content": JUIZ + "\n\n" + texto}], max_tokens=4000, tempo=240, perfil="cerebro")
+        r = at1._chamar_modelo("Você avalia atendimentos com rigor. Responda SOMENTE com o objeto JSON, sem texto antes "
+                               "ou depois, sem ```.", [{"role": "user", "content": JUIZ + "\n\n" + texto}],
+                               max_tokens=4000, tempo=240, perfil="cerebro")
         return _ler_json_ia(r)
     except Exception as x:  # noqa: BLE001
-        return {"nota": 0, "resolvido": False, "erros": [{"o_que": f"o avaliador falhou: {x}", "origem": "outro"}], "resumo": "sem avaliação"}
+        erro = x
+    if r:  # respondeu, mas não em JSON: uma IA rápida passa a avaliação para o formato
+        try:
+            r2 = at1._chamar_modelo("Converta a avaliação abaixo no JSON pedido. Responda SÓ o JSON.",
+                                    [{"role": "user", "content": 'Formato: {"nota": 0-10, "resolvido": true|false, "erros": '
+                                      '[{"quando": "", "o_que": "", "origem": "", "correcao": ""}], "acertos": [], "resumo": ""}'
+                                      "\n\nAVALIAÇÃO:\n" + r[:6000]}], max_tokens=2500, tempo=120, perfil="rapido")
+            j = _ler_json_ia(r2)
+            j["_convertido"] = True
+            return j
+        except Exception as x2:  # noqa: BLE001
+            erro = x2
+    # sem avaliação da IA: a nota sai das conferências exatas (assim um atendimento certo não vira 0)
+    falhas = [x["x"] for x in checks if not x["ok"]]
+    return {"nota": 8 if not falhas else max(2, 8 - 2 * len(falhas)), "resolvido": not falhas, "sem_ia": True,
+            "erros": [{"o_que": f, "origem": "outro"} for f in falhas],
+            "resumo": f"(o avaliador não respondeu: {str(erro)[:120]}; nota pelas conferências exatas)",
+            "bruto": str(r)[:800]}
 
 
 def _esperar(chat, n0, minimo=2.0, quieto=5.0, maximo=150.0):

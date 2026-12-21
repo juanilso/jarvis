@@ -750,8 +750,18 @@ def _escrever(c, instrucao, interno=False):
     return texto
 
 
-def _enviar_ao_cliente(c, texto, mats=(), dono_afirmou=False):
+def _acabou_de_falar(at, chat, seg=90):
+    """A última mensagem da conversa é NOSSA e tem menos de `seg` segundos (o cliente ainda não respondeu)."""
+    ult = (at._historico(chat)[-1:] or [{}])[0]
+    return ult.get("p") in ("bot", "auditor") and time.time() - ult.get("t", 0) < seg
+
+
+def _enviar_ao_cliente(c, texto, mats=(), dono_afirmou=False, proativo=False):
     at = linhas.modulos(c["linha"])[0]
+    if proativo and _acabou_de_falar(at, c["chat"]):
+        # duas mensagens seguidas para a mesma fala (Juliana + Paulo) confundem: o Paulo entra na próxima
+        print(f"auditor: {c['chat']}: mensagem do Paulo segurada (a conversa acabou de receber resposta)", flush=True)
+        return ""
     try:
         import oficiais
         texto = oficiais.corrigir(texto)  # 📌 app/link oficiais
@@ -886,7 +896,7 @@ def _apresentar(cid):
             return
         if c and c["status"] == "com_auditor" and (c["linha"] == linhas.AUDITOR or
                                                    primeira_vez(linhas.modulos(c["linha"])[0], c["chat"], c)):
-            _enviar_ao_cliente(c, _escrever(c, "apresente-se e diga que já está cuidando do caso pessoalmente; diga o "
+            _enviar_ao_cliente(c, proativo=True, texto=_escrever(c, "apresente-se e diga que já está cuidando do caso pessoalmente; diga o "
                                                "que entendeu do problema e o primeiro passo para resolver", interno=True))
             with _trava:
                 d = _ler()
@@ -976,7 +986,7 @@ def _primeiro_contato_med(cid):
               "funcionou, aparelho, aplicativo diferente do esperado…). Não fale em MED, contestação, golpe nem dinheiro "
               "nesta primeira mensagem" + (f"; diga que, resolvendo, ele ganha {bonus} dias a mais como cortesia" if bonus else "")
               + ".")
-    enviado = _enviar_ao_cliente(c, _escrever(c, pedido, interno=True))
+    enviado = _enviar_ao_cliente(c, _escrever(c, pedido, interno=True), proativo=True)
     with _trava:
         d = _ler()
         _ev(d["casos"][cid], f"🕵️ {enviado.split(chr(10), 1)[-1][:300]}")

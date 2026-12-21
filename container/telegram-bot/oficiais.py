@@ -21,9 +21,19 @@ import threading
 import jarvis_core as core
 
 ARQ = os.path.join(core.CONFIG_DIR, "atendimento", "oficiais.json")
-_trava = threading.Lock()
+_trava = threading.RLock()
 PADRAO = {"app": "XCloud", "desenvolvedor": "Iron Play", "app_extra": "", "app_antigo": "UniTV Brasil, UniTV",
           "link_pagamento": "https://pg1.valor123.lat", "links_antigos": "", "links_permitidos": "", "outras": ""}  # dono, 18/12/2026
+
+
+NAO_E_PAGAMENTO = re.compile(r"play\.google|apps\.apple|youtu|wa\.me|whatsapp|drive\.google|instagram|facebook|t\.me/|"
+                             r"\.apk(\b|$)|mediafire|aptoide|uptodown|apkpure|downloader|tiktok", re.I)
+
+
+def link_valido(u):
+    """Link de PAGAMENTO de verdade (não loja de app, vídeo, WhatsApp, download de APK…)."""
+    u = str(u or "").strip()
+    return bool(re.match(r"https?://[^\s/]+\.[^\s/]+", u)) and not NAO_E_PAGAMENTO.search(u)
 
 
 def ler():
@@ -31,7 +41,22 @@ def ler():
         d = json.load(open(ARQ, encoding="utf-8"))
     except (OSError, ValueError):
         d = {}
-    return {k: str(d.get(k, v) or "") for k, v in PADRAO.items()}
+    r = {k: str(d.get(k, v) or "") for k, v in PADRAO.items()}
+    if r["link_pagamento"] and not link_valido(r["link_pagamento"]):
+        # 🩹 o link de pagamento virou o da Play Store (a instrução “o link do app é…” era lida como link de
+        # pagamento): volta para o último link de pagamento válido
+        bom = next((x for x in reversed(re.split(r"[,\s]+", r["links_antigos"])) if link_valido(x)), "") or PADRAO["link_pagamento"]
+        print(f"oficiais: link de pagamento inválido ({r['link_pagamento'][:60]}) → {bom}", flush=True)
+        r["link_pagamento"] = bom
+        try:
+            with _trava:
+                d["link_pagamento"] = bom
+                tmp = ARQ + ".tmp"
+                json.dump(d, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+                os.replace(tmp, ARQ)
+        except OSError:
+            pass
+    return r
 
 
 def salvar(novo):
@@ -42,6 +67,9 @@ def salvar(novo):
                 d[k] = re.sub(r"[ \t]+", " ", str(novo[k])).strip()[:2000]
         if d["link_pagamento"] and not d["link_pagamento"].startswith("http"):
             d["link_pagamento"] = "https://" + d["link_pagamento"]
+        if d["link_pagamento"] and not link_valido(d["link_pagamento"]):
+            raise ValueError("esse link não é de pagamento (loja de app, vídeo, WhatsApp ou download): não troquei o "
+                             "link de pagamento")
         os.makedirs(os.path.dirname(ARQ), exist_ok=True)
         tmp = ARQ + ".tmp"
         json.dump(d, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
@@ -157,9 +185,11 @@ def aprender(texto, chamar_modelo):
     except Exception as x:  # noqa: BLE001
         print("oficiais: aprender:", type(x).__name__, str(x)[:100], flush=True)
         j = {}
-    m = re.search(r"https?://\S+", texto)
-    if m and not j.get("link_pagamento") and re.search(r"pag|link", texto, re.I):
-        j["link_pagamento"] = m.group(0).rstrip(".,;)")
+    m = next((u for u in re.findall(r"https?://\S+", texto) if link_valido(u.rstrip(".,;)"))), None)
+    if m and not j.get("link_pagamento") and re.search(r"\b(pagamento|pagar|pague|pix|cobran)", texto, re.I):
+        j["link_pagamento"] = m.rstrip(".,;)")
+    if j.get("link_pagamento") and not link_valido(j["link_pagamento"]):
+        j["link_pagamento"] = ""  # link da Play Store / APK / vídeo NUNCA vira link de pagamento
     atual = ler()
     novo, mudou = {}, []
     for k in ("app", "desenvolvedor", "link_pagamento"):

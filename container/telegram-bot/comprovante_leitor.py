@@ -181,10 +181,13 @@ def guardar(chat, leitura):
         d = _ler_estado()
         d[lid] = dict(leitura, chat=chat, t=time.time())
         _salvar(d)
+    if not leitura.get("conferido"):
+        # leituras que NÃO bateram: os valores podem ser inventados (“R$ 500 · 15/10/2024 · João Silva”) — a IA não os vê
+        return (f"COMPROVANTE_LIDO #{lid} (leitura INCERTA: as IAs leram valores diferentes. NÃO afirme valor, data, "
+                "nomes nem que é antigo; diga que recebeu e que o responsável vai conferir — não peça de novo)")
     v = f"R$ {leitura['valor']:.2f}".replace(".", ",") if leitura.get("valor") else "valor ilegível"
     return (f"COMPROVANTE_LIDO #{lid} ({v} · {leitura.get('data') or 'data ilegível'} · pagador {leitura.get('pagador') or '?'}"
-            f" · recebedor {leitura.get('recebedor') or '?'} · " +
-            ("conferido" if leitura.get("conferido") else "NÃO conferido — não renova sozinho") + ")")
+            f" · recebedor {leitura.get('recebedor') or '?'} · conferido)")
 
 
 def obter(lid):

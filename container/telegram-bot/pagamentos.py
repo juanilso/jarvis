@@ -816,7 +816,8 @@ def _sem_pagamento(chat, texto):
         import atendimento
         atendimento.lembrar_login(chat, login)
         return None
-    if c and c.get("ts") and c["ts"] < time.time() - 3 * 86400:  # 🧾 comprovante antigo (outro mês/ano)
+    if c and c.get("conferido") and c.get("ts") and c["ts"] < time.time() - 3 * 86400:  # 🧾 comprovante antigo
+        # (só com a data CONFIRMADA: leitura incerta inventava “15/10/2024” e o cliente ouvia que o PIX de hoje era velho)
         antigo = _comprovante_antigo(chat, login, info, c)
         if antigo is not None:
             return antigo or None
