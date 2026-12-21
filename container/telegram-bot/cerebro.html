@@ -25,7 +25,7 @@ pre{white-space:pre-wrap;word-wrap:break-word;font:inherit;margin:4px 0}
 #toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--p2);border:1px solid var(--c);padding:8px 14px;border-radius:10px;display:none;z-index:5;max-width:90vw}
 </style></head><body>
 <header><a href="/conversas">← Conversas</a><h1>🧠 Cérebro do atendimento</h1>
-<div class="abas" id="abas"><button class="on" data-s="visao">📊 Visão geral</button><button data-s="revisao">🔎 Revisão</button><button data-s="apps">📱 Aplicativos</button><button data-s="diretrizes">📏 Diretrizes</button><button data-s="modelos">🏆 Modelos</button><button data-s="sim">🧪 Simulações</button><button data-s="diag">🩺 Diagnóstico</button><button data-s="prontas">📨 Mensagens prontas</button><button data-s="cfg">⚙️ Ajustes</button></div>
+<div class="abas" id="abas"><button class="on" data-s="visao">📊 Visão geral</button><button data-s="lab">🧪 Laboratório</button><button data-s="revisao">🔎 Revisão</button><button data-s="apps">📱 Aplicativos</button><button data-s="diretrizes">📏 Diretrizes</button><button data-s="modelos">🏆 Modelos</button><button data-s="sim">🧪 Simulações</button><button data-s="diag">🩺 Diagnóstico</button><button data-s="prontas">📨 Mensagens prontas</button><button data-s="cfg">⚙️ Ajustes</button></div>
 <span class="mt" id="st"></span></header>
 <main>
 <section id="s-visao" class="on">
@@ -58,6 +58,18 @@ pre{white-space:pre-wrap;word-wrap:break-word;font:inherit;margin:4px 0}
   <textarea id="simMsgs" placeholder="Uma mensagem de cliente por linha (opcional)"></textarea>
   <div class="row" style="margin-top:6px"><button class="btn pri" id="simOk">Simular</button><span class="mt" id="simSt"></span></div></div>
  <div id="simLista"></div>
+</section>
+<section id="s-lab">
+ <div class="card"><b>🧪 Laboratório do atendimento</b> <span class="mt">— clientes simulados (uma IA com roteiro, login, comprovante e prints gerados) conversam com a Juliana e o Paulo de VERDADE, passando pelo sistema inteiro, numa cópia isolada: nada sai no WhatsApp, nada vai para o Telegram, o painel IPTV é de mentira. Um avaliador (Claude Fable) dá nota e diz a origem de cada erro. No 🔁 Treinar, o cérebro corrige o script NA CÓPIA e testa de novo; o que piorar é desfeito. Só vale no atendimento real quando você aplicar.</span>
+  <div class="row" style="margin-top:8px"><button class="btn pri" id="labTreinar">🔁 Treinar (testa → corrige → testa de novo)</button><button class="btn" id="labRodar">▶ Só testar</button><button class="btn vm" id="labParar" style="display:none">⏹ Parar</button></div>
+  <div class="mt" id="labProg" style="margin-top:6px"></div>
+  <details style="margin-top:6px"><summary class="mt" style="cursor:pointer">⚙️ Ajustes do laboratório</summary><div class="row" style="margin-top:6px" id="labCfg"></div></details></div>
+ <div class="card"><b>📋 Cenários</b>
+  <div class="row" style="margin-top:6px"><button class="btn" id="labReais">📥 Criar das conversas reais que deram errado</button><input id="labReaisN" type="number" value="10" style="width:64px"><span class="mt" id="labReaisSt"></span></div>
+  <textarea id="labTxt" style="margin-top:8px" placeholder="✍️ Descreva um caso real: “cliente pagou, estava no app antigo, baixou o novo, mandou o login novo e ficou 4 dias sem ser liberado”"></textarea>
+  <div class="row" style="margin-top:6px"><button class="btn" id="labTxtOk">➕ Criar cenário</button><span class="mt" id="labTxtSt"></span></div>
+  <div id="labCen" style="margin-top:8px"></div></div>
+ <div id="labRes"></div>
 </section>
 <section id="s-diag">
  <div class="card"><b>🩺 Onde está o erro?</b> <span class="mt">— cada resposta guarda o que o cliente mandou, o que a leitura de imagem/vídeo entendeu, o que a IA quis dizer, o que foi enviado e o que o sistema mudou no caminho.</span>
@@ -170,6 +182,46 @@ async function verDiag(k){const d=await (await fetch("/api/cerebro/diagnostico?c
   $("dgRes").innerHTML=r.ok?`<div class="card" style="background:var(--p2);margin-top:8px"><pre>${esc(r.resumo)}</pre>${(r.erros||[]).map(x=>`<div style="margin-top:6px"><span class="tag t-ruim">${esc(ORIG[x.origem]||x.origem)}</span> <span class="mt">${esc(x.quando)}</span><div>${esc(x.o_que)}</div><div class="mt">Por quê: ${esc(x.por_que)}</div><div class="mt">Correção: ${esc(x.correcao)}</div></div>`).join("")}
    ${r.diretriz?`<div class="row" style="margin-top:8px"><span class="mt" style="flex:1">Diretriz sugerida: ${esc(r.diretriz)}</span><button class="btn pri" id="dgDz">📏 Adotar</button></div>`:""}${r.mensagem_pronta?`<div class="mt" style="margin-top:6px">📨 Mensagem pronta envolvida: ${esc(r.mensagem_pronta)} (aba 📨)</div>`:""}</div>`:"";
   const bz=$("dgDz");if(bz)bz.onclick=async()=>{await post({acao:"diretriz_add",texto:r.diretriz,para:"todos"});toast("📏 diretriz adotada");carregar()}}}
+let LAB={},LABR=null;
+const ORIGEM_LAB={"padrão":"padrão","real":"📥 conversa real","dono":"✍️ seu"};
+async function labPost(d){const r=await fetch("/api/laboratorio",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(d)});const j=await r.json().catch(()=>({erro:"falhou"}));if(!j.ok&&j.erro)toast("⚠ "+j.erro);return j}
+async function carregarLab(){try{LAB=await (await fetch("/api/laboratorio")).json()}catch(e){return}desenharLab()}
+function desenharLab(){
+ const ro=LAB.rodando,u=LAB.ultima||{};$("labParar").style.display=ro?"":"none";$("labTreinar").disabled=$("labRodar").disabled=!!ro;
+ $("labProg").textContent=ro?("⏳ "+(u.progresso||"rodando…")):(u.id?`Última rodada: ${dt(u.inicio)} · ${u.status==="concluida"?"concluída":u.status}${u.placar?` · ${u.placar.aprovados}/${u.placar.total} aprovados · nota média ${u.placar.media}`:""}`:"Nenhuma rodada ainda.");
+ if(!(document.activeElement&&document.activeElement.closest&&document.activeElement.closest("#labCfg"))){const c=LAB.cfg||{};
+  $("labCfg").innerHTML=`<label class="mt">Ao mesmo tempo <input type="number" data-lc="paralelo" value="${c.paralelo}" style="width:55px"></label><label class="mt">Máx. cenários <input type="number" data-lc="max_cenarios" value="${c.max_cenarios}" style="width:60px"></label><label class="mt">Rodadas de ajuste <input type="number" data-lc="rodadas_treino" value="${c.rodadas_treino}" style="width:55px"></label><label class="mt">Nota mínima <input type="number" data-lc="nota_minima" value="${c.nota_minima}" style="width:55px"></label><button class="btn" id="labCfgOk">💾</button><span class="mt">Cada cenário usa ~15–30 chamadas de IA (Opus/Fable).</span>`;
+  $("labCfgOk").onclick=async()=>{const n={};document.querySelectorAll("[data-lc]").forEach(i=>n[i.dataset.lc]=i.value);const r=await labPost({acao:"cfg",cfg:n});if(r.ok)toast("💾 salvo")}}
+ $("labCen").innerHTML=(LAB.cenarios||[]).map(c=>`<div class="row" style="padding:5px 0;border-bottom:1px solid var(--ln)"><input type="checkbox" data-cat="${esc(c.id)}"${c.ativo!==false?" checked":""}><b style="flex:1">${esc(c.titulo)}</b><span class="tag">${esc(ORIGEM_LAB[c.origem]||c.origem)}</span>${c.avaliacao_dono?`<span class="tag ${c.avaliacao_dono.ok?"t-ok":"t-ruim"}">${c.avaliacao_dono.ok?"👍":"👎"} seu</span>`:""}${c.origem!=="padrão"?`<button class="btn" data-cdel="${esc(c.id)}">🗑</button>`:""}</div>`).join("");
+ document.querySelectorAll("[data-cat]").forEach(i=>i.onchange=async()=>{await labPost({acao:"cenario_salvar",cenario:{id:i.dataset.cat,ativo:i.checked}})});
+ document.querySelectorAll("[data-cdel]").forEach(b=>b.onclick=async()=>{if(confirm("Apagar este cenário?")){await labPost({acao:"cenario_apagar",id:b.dataset.cdel});carregarLab()}});
+ if(u.id&&(!LABR||LABR.id!==u.id||ro||LABR.status!==u.status))verRodada(u.id)}
+async function verRodada(id){let r;try{r=await (await fetch("/api/laboratorio/rodada?id="+encodeURIComponent(id))).json()}catch(e){return}LABR=r;
+ const fs=(r.fases||[]).map(f=>`<span class="tag ${f.mantido===false?"t-ruim":""}">${esc(f.fase)}: ${f.aprovados} aprovado(s)${f.media_depois!=null?` · média ${(+f.media_antes).toFixed(1)} → ${(+f.media_depois).toFixed(1)}${f.mantido===false?" (desfeito)":""}`:""}</span>`).join(" ");
+ const pac=r.pacote||{};const aj=pac.ajustes||[];
+ let h=`<div class="card"><div class="row"><b>Resultado</b>${r.placar?`<span class="tag ${r.placar.aprovados===r.placar.total?"t-ok":"t-pend"}">${r.placar.aprovados}/${r.placar.total} aprovados · nota média ${r.placar.media}</span>`:""}</div><div class="row" style="margin-top:6px">${fs}</div></div>`;
+ if(aj.length||(pac.precisa_programa||[]).length){h+=`<div class="card"><b>📦 Pacote de ajustes</b> <span class="mt">— melhoraram os testes na cópia. Marque e aplique no atendimento real.</span>${r.aplicado?`<div class="tag t-ok" style="margin-top:6px">✅ aplicado em ${dt(r.aplicado.t)}</div>`:""}
+  ${aj.map((a,i)=>`<label style="display:block;margin-top:8px;border-top:1px solid var(--ln);padding-top:6px"><input type="checkbox" data-aj="${i}" checked> <span class="tag">${a.tipo==="diretriz"?"📏 diretriz ("+esc(a.para||"todos")+")":a.tipo==="mensagem"?"📨 mensagem pronta "+esc(a.chave):"📘 procedimento"}</span><pre>${esc(a.texto)}</pre><span class="mt">Por quê: ${esc(a.por_que||"")}</span></label>`).join("")}
+  ${aj.length&&!r.aplicado?`<div class="row" style="margin-top:8px"><button class="btn pri" id="labApl">✅ Aplicar no atendimento real</button></div>`:""}
+  ${(pac.desfeitos||[]).length?`<details style="margin-top:8px"><summary class="mt">↩️ ${pac.desfeitos.length} ajuste(s) desfeito(s) porque pioraram</summary>${pac.desfeitos.map(d=>`<div class="mt">${esc(d.motivo)}: ${d.itens.map(x=>esc(x.texto.slice(0,120))).join(" · ")}</div>`).join("")}</details>`:""}
+  ${(pac.precisa_programa||[]).length?`<div style="margin-top:8px"><b class="mt" style="color:var(--ou)">🔧 Precisa mudar o PROGRAMA (texto não resolve) — mande para o Claude:</b><pre class="mt" id="labProg2">${esc(pac.precisa_programa.join("\n"))}</pre><button class="btn" id="labCopiar">📋 Copiar</button></div>`:""}</div>`}
+ h+=(r.resultados||[]).slice().sort((a,b)=>a.nota-b.nota).map(x=>{const j=x.juiz||{};const cid=x.cenario.id;const av=x.avaliacao_dono;
+  return `<div class="card"><div class="row"><span class="tag ${x.aprovado?"t-ok":"t-ruim"}">${x.aprovado?"✅":"❌"} nota ${x.nota}</span><b>${esc(x.cenario.titulo)}</b><span class="mt">${esc(x.fase)}</span>${(x.renovacoes||[]).length?`<span class="tag">🔄 renovou ${x.renovacoes.map(r=>esc(r.login)).join(", ")}</span>`:""}</div>
+   <div style="margin-top:6px">${esc(j.resumo||"")}</div>
+   <div class="row" style="margin-top:6px">${(x.checks||[]).map(c=>`<span class="tag ${c.ok?"t-ok":"t-ruim"}">${c.ok?"✓":"✗"} ${esc(c.x)}${c.detalhe?" ("+esc(c.detalhe)+")":""}</span>`).join("")}</div>
+   ${(j.erros||[]).map(e=>`<div class="mt" style="margin-top:4px"><span class="tag t-ruim">${esc(ORIG[e.origem]||e.origem)}</span> ${esc(e.o_que)} → <i>${esc(e.correcao||"")}</i></div>`).join("")}
+   <details style="margin-top:6px"><summary class="mt" style="cursor:pointer">💬 Ver a conversa (${(x.conversa||[]).length})</summary>${(x.conversa||[]).map(m=>`<div style="margin:5px 0;${m.quem==="cliente"?"":"margin-left:22px;"}padding:6px 9px;border-radius:9px;background:${m.quem==="cliente"?"var(--p2)":m.quem==="erro"?"#3b0d12":"#0f2a2a"}"><b class="mt">${m.quem==="cliente"?"Cliente":m.quem==="paulo"?"Paulo":m.quem==="erro"?"⚠ erro":"Juliana"}</b> ${esc(m.texto)}${m.anexo&&m.anexo!=="nenhum"?` <span class="tag">📎 ${esc(m.anexo)}</span>`:""}</div>`).join("")}</details>
+   <div class="row" style="margin-top:6px">${av?`<span class="tag ${av.ok?"t-ok":"t-ruim"}">sua avaliação: ${av.ok?"👍":"👎"} ${esc(av.comentario||"")}</span>`:""}<input data-avc="${esc(cid)}" placeholder="Seu comentário (o que estava certo/errado)" style="flex:1;min-width:160px"><button class="btn" data-av="${esc(cid)}" data-ok="1">👍</button><button class="btn" data-av="${esc(cid)}" data-ok="0">👎</button></div></div>`}).join("");
+ $("labRes").innerHTML=h;
+ const ap=$("labApl");if(ap)ap.onclick=async()=>{const its=[...document.querySelectorAll("[data-aj]")].filter(i=>i.checked).map(i=>+i.dataset.aj);if(!its.length)return;if(!confirm(`Aplicar ${its.length} ajuste(s) no atendimento REAL?`))return;const q=await labPost({acao:"aplicar",rodada:r.id,itens:its});if(q.ok){toast("✅ aplicado: "+q.feitos.length+" ajuste(s)");verRodada(r.id)}};
+ const cp=$("labCopiar");if(cp)cp.onclick=()=>{navigator.clipboard.writeText($("labProg2").textContent);toast("📋 copiado")};
+ document.querySelectorAll("[data-av]").forEach(b=>b.onclick=async()=>{const cm=[...document.querySelectorAll("[data-avc]")].find(i=>i.dataset.avc===b.dataset.av);const q=await labPost({acao:"avaliar",rodada:r.id,cenario:b.dataset.av,ok:b.dataset.ok==="1",comentario:cm?cm.value:""});if(q.ok){toast("Anotado: vale no próximo treino");verRodada(r.id)}})}
+$("labTreinar").onclick=async()=>{const r=await labPost({acao:"iniciar",tipo:"treinar"});if(r.ok){toast("🔁 treino começou");carregarLab()}};
+$("labRodar").onclick=async()=>{const r=await labPost({acao:"iniciar",tipo:"rodar"});if(r.ok){toast("▶ teste começou");carregarLab()}};
+$("labParar").onclick=async()=>{if(LAB.rodando){await labPost({acao:"parar",id:LAB.rodando});carregarLab()}};
+$("labReais").onclick=async()=>{const r=await labPost({acao:"cenarios_reais",n:$("labReaisN").value});if(r.ok){$("labReaisSt").textContent=r.msg;setTimeout(carregarLab,60000)}};
+$("labTxtOk").onclick=async()=>{const t=$("labTxt").value.trim();if(!t)return;$("labTxtSt").textContent="🧠 montando o cenário…";const r=await labPost({acao:"cenario_texto",texto:t});$("labTxtSt").textContent="";if(r.ok){$("labTxt").value="";toast("➕ cenário criado");carregarLab()}};
+carregarLab();setInterval(()=>{if(!document.hidden&&document.getElementById("s-lab").classList.contains("on"))carregarLab()},8000);
 $("revFiltro").onchange=desenharRev;
 $("revOk").onclick=async()=>{const r=await post({acao:"revisar"});if(r.ok){$("revSt").textContent=r.msg;setTimeout(carregar,3000)}};
 $("retTodos").onclick=async()=>{if(!confirm("Retomar todas as conversas pendentes? A Juliana escreve para cada cliente, com 1–2 min entre eles."))return;const r=await post({acao:"retomar_todos"});if(r.ok)toast(r.msg);carregar()};

@@ -889,11 +889,11 @@ def consolidar(forcar=False):
             criadas.append(item)
         des = []
         for x in d["diretrizes"]:
-            if x["id"] in (j.get("desativar") or []) and x.get("estado") == "ativa" and x.get("origem") != "dono":
+            if x["id"] in (j.get("desativar") or []) and x.get("estado") == "ativa" and x.get("origem") not in ("dono", "laboratório"):
                 x["estado"], x["desfeita_t"] = ("desfeita", time.time()) if auto else ("ativa", None)
                 if auto:
                     des.append(x["x"])
-        ativas = [x for x in d["diretrizes"] if x.get("estado") == "ativa" and x.get("origem") != "dono"]
+        ativas = [x for x in d["diretrizes"] if x.get("estado") == "ativa" and x.get("origem") not in ("dono", "laboratório")]
         for x in ativas[:-12]:  # no máximo 12 do cérebro ativas: as mais velhas saem
             x["estado"] = "desfeita"
         d["revisado"]["consolidado"] = time.time()
@@ -906,16 +906,16 @@ def consolidar(forcar=False):
     return f"{len(criadas)} diretriz(es) nova(s)"
 
 
-def diretriz_add(texto, para="todos"):
+def diretriz_add(texto, para="todos", origem="dono"):
     texto = re.sub(r"\s+", " ", str(texto or "")).strip()[:400]
     if len(texto) < 8:
         raise ValueError("escreva a diretriz")
     with _trava:
         d = _ler()
         item = {"id": uuid.uuid4().hex[:6], "x": texto, "para": para if para in ("juliana", "paulo") else "todos",
-                "origem": "dono", "t": time.time(), "estado": "ativa"}
+                "origem": origem, "t": time.time(), "estado": "ativa"}
         d["diretrizes"].append(item)
-        _evento(d, f"📏 diretriz do dono: {texto[:100]}")
+        _evento(d, f"📏 diretriz ({origem}): {texto[:100]}")
         _salvar(d)
     return item
 

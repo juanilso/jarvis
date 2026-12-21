@@ -111,6 +111,18 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.36.0 — 🧪 Laboratório do atendimento (treinar sem cliente real)
+
+Painel → 💬 Conversas → 🧠 Cérebro → **🧪 Laboratório**.
+
+- **Clientes simulados conversam com a Juliana e o Paulo DE VERDADE**, passando pelo sistema inteiro: leitura de comprovante (imagem de comprovante PIX gerada), prints do app (antigo, novo, com erro), troca de app, renovação, link de pagamento, trava da verdade, mensagens prontas, Paulo. O cliente é uma IA com roteiro e dados próprios (login, app, se pagou, valor).
+- **Isolado por construção**: roda num processo à parte com uma CÓPIA das configurações (base, procedimentos, mensagens prontas, informações oficiais, cérebro); WhatsApp, Telegram e painel IPTV são de mentira e a rede bloqueia os de verdade; o token do painel não é copiado.
+- **Cenários**: 11 padrões com os erros de dezembro (link que não vai, comprovante pedido de novo, pagou e está no app antigo → login novo não habilitado, “já foi feito?”, ainda tem dias mas o app antigo parou, tela preta, comprovante de 2024, print do app no lugar do comprovante, cliente irritado pedindo estorno, cliente novo com 2 telas, cliente que sai e volta) + **📥 criados das conversas reais que deram errado** (sem dados reais) + **✍️ os que você descrever**.
+- **Avaliação**: conferências exatas (ativou o login certo? mandou o link oficial? pediu o comprovante de novo? indicou o app oficial? respondeu tudo? disse que renovou antes de renovar?) + nota do avaliador (Claude Fable) com a ORIGEM de cada erro.
+- **🔁 Treinar**: testa → o cérebro corrige o script (diretrizes, mensagens prontas, procedimentos) NA CÓPIA → testa de novo; o que piorar é desfeito → **📦 pacote** com o antes e o depois. Você marca e **✅ aplica no atendimento real** (avisa no Telegram). O que só o PROGRAMA resolve aparece em “🔧 Precisa mudar o programa” para mandar ao Claude.
+- **Sua avaliação manda**: 👍/👎 com comentário em cada resultado; entra no próximo treino.
+- Cada cenário usa ~15–30 chamadas de IA; ajuste quantos rodam juntos, o máximo por rodada e a nota mínima.
+
 ## Jarvis 2.35.0 — 📱 Números 4 e 5 de atendimento
 
 - **Mais dois números para a Juliana atender** (além do 1, do 2 e do 3 da auditoria): na VPS, `./whatsapp-numero-configurar.sh 4 "Atendimento 4"` e `./whatsapp-numero-configurar.sh 5 "Atendimento 5"`; depois, painel → 📱 → botão do número → Conectar → QR code. Desligar: `./whatsapp-numero-configurar.sh 4 desligar` (a sessão fica guardada).

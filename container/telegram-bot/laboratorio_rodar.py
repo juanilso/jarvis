@@ -1,0 +1,732 @@
+"""🧪 Roda UMA rodada do laboratório num processo à parte, numa CÓPIA isolada do atendimento.
+
+Seguro por construção:
+- configurações copiadas para a pasta da rodada (CLAUDE_CONFIG_DIR aponta para a cópia): nada escreve na produção;
+- WhatsApp (WAHA), Telegram e painel IPTV trocados por versões de mentira; além disso a rede bloqueia Telegram,
+  WhatsApp e o endereço do seu painel — só as IAs (Claude/Gemini) são alcançadas;
+- o token do painel NÃO é copiado.
+Uso: python3 laboratorio_rodar.py <id-da-rodada> (o painel chama).
+"""
+import json
+import os
+import random
+import re
+import shutil
+import string
+import sys
+import threading
+import time
+import traceback
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+
+RID = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("LAB_RODADA", "")
+PROD = os.environ.get("LAB_PROD_CONFIG") or os.path.expanduser(os.environ.get("CLAUDE_CONFIG_DIR", "~/.claude"))
+PASTA = os.path.join(PROD, "atendimento", "laboratorio", "rodadas", os.path.basename(RID))
+COPIA = os.path.join(PASTA, "copia")
+CFG = os.path.join(COPIA, "cfg")
+WS = os.path.join(COPIA, "ws")
+EST = os.path.join(PASTA, "estado.json")
+_est_trava = threading.Lock()
+
+
+def ler_est():
+    try:
+        return json.load(open(EST, encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def mudar_est(**k):
+    with _est_trava:
+        e = ler_est()
+        e.update(k)
+        tmp = EST + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(e, f, ensure_ascii=False)
+        os.replace(tmp, EST)
+        return e
+
+
+def parar_pedido():
+    return os.path.exists(os.path.join(PASTA, "PARAR"))
+
+
+# ------------------------------------------------------------------ 1) a cópia (antes de importar o Jarvis!)
+COPIAR = ["atendimento/config.json", "atendimento/oficiais.json", "atendimento/variacoes.json",
+          "atendimento/guia_apps.md", "atendimento/licoes.json", "atendimento/cerebro/cerebro.json",
+          "atendimento/agente/procedimentos.md", "atendimento/materiais/indice.json",
+          "auditoria/config.json", "atendimento-3/config.json"]
+SEGREDO = re.compile(r"token|senha|password|secret|chave_api|api_key|cookie|url|ip_|user_agent|dominio", re.I)
+
+
+def preparar():
+    os.makedirs(CFG, exist_ok=True)
+    for rel in COPIAR:
+        o = os.path.join(PROD, rel)
+        if os.path.isfile(o):
+            d = os.path.join(CFG, rel)
+            os.makedirs(os.path.dirname(d), exist_ok=True)
+            shutil.copy2(o, d)
+    ws_prod = os.environ.get("JARVIS_WORKSPACE", "/workspace")
+    faq = os.environ.get("ATENDIMENTO_FAQ") or os.path.join(ws_prod, ".jarvis-atendimento", "atendimento.md")
+    os.makedirs(os.path.join(WS, ".jarvis-atendimento"), exist_ok=True)
+    faq_copia = os.path.join(WS, ".jarvis-atendimento", "atendimento.md")
+    if os.path.isfile(faq):
+        shutil.copy2(faq, faq_copia)
+    f3 = os.path.join(os.path.dirname(faq), "atendimento-3.md")
+    if os.path.isfile(f3):
+        shutil.copy2(f3, os.path.join(WS, ".jarvis-atendimento", "atendimento-3.md"))
+    painel_prod = os.environ.get("PAINEL_CONFIG", "/segredos/painel.json")
+    try:
+        pc = json.load(open(painel_prod, encoding="utf-8"))
+    except (OSError, ValueError):
+        pc = {}
+    hosts = set()
+    for k, v in pc.items():
+        if isinstance(v, str) and re.match(r"https?://", v):
+            hosts.add((urllib.parse.urlparse(v).hostname or "").lower())
+    pc = {k: v for k, v in pc.items() if not SEGREDO.search(k)}  # nada de token/url/senha na cópia
+    pc.update(url="http://laboratorio.invalid/api.php", token="laboratorio")
+    with open(os.path.join(COPIA, "painel.json"), "w", encoding="utf-8") as f:
+        json.dump(pc, f)
+    os.environ.update(CLAUDE_CONFIG_DIR=CFG, JARVIS_WORKSPACE=WS, ATENDIMENTO_FAQ=faq_copia,
+                      PAINEL_CONFIG=os.path.join(COPIA, "painel.json"), TELEGRAM_BOT_TOKEN="", TELEGRAM_CHAT_ID="",
+                      WAHA_API_KEY="laboratorio", WHATSAPP2="0", WHATSAPP4="0", WHATSAPP5="0")
+    for k in list(os.environ):
+        if re.fullmatch(r"(WAHA\d?_URL|ATENDIMENTO\d_FAQ)", k):
+            del os.environ[k]
+    return {h for h in hosts if h}
+
+
+_BLOQ = re.compile(r"telegram|whatsapp|waha|laboratorio\.invalid|fastflow", re.I)
+_HOSTS_BLOQ = set()
+
+
+def blindar_rede(hosts):
+    """Só as IAs passam: Telegram, WhatsApp e o seu painel ficam inalcançáveis daqui."""
+    _HOSTS_BLOQ.update(hosts)
+    orig = urllib.request.OpenerDirector.open
+
+    def abrir(self, fullurl, data=None, timeout=None, **k):
+        url = fullurl if isinstance(fullurl, str) else fullurl.full_url
+        h = (urllib.parse.urlparse(url).hostname or "").lower()
+        if _BLOQ.search(h) or h in _HOSTS_BLOQ:
+            raise urllib.error.URLError(f"laboratório: rede bloqueada para {h}")
+        return orig(self, fullurl, data, timeout) if timeout is not None else orig(self, fullurl, data)
+    urllib.request.OpenerDirector.open = abrir
+
+
+HOSTS = preparar()
+blindar_rede(HOSTS)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import jarvis_core as core  # noqa: E402
+
+assert os.path.realpath(core.CONFIG_DIR) == os.path.realpath(CFG), "laboratório: a cópia não foi isolada"
+import atendimento as at1  # noqa: E402
+import linhas  # noqa: E402
+import painel_api  # noqa: E402
+import pagamentos as P  # noqa: E402
+import oficiais  # noqa: E402
+import cerebro_atend  # noqa: E402
+import rastro  # noqa: E402
+import rotinas  # noqa: E402
+import atend_config as C  # noqa: E402
+
+# ------------------------------------------------------------------ 2) WhatsApp, Telegram e painel de mentira
+ENVIOS = []  # {t, linha, chat, texto}
+AVISOS_DONO = []
+_lk = threading.Lock()
+MIDIA = {}
+
+
+def _fake_waha(mod):
+    def w(caminho, corpo=None, metodo=None, bruto=False, tempo=20, aceitar="application/json"):
+        if "/api/send" in caminho and isinstance(corpo, dict):
+            tipo = caminho.rsplit("/", 1)[-1]
+            txt = corpo.get("text") or corpo.get("caption") or ""
+            if tipo not in ("sendText", "sendSeen") and tipo != "startTyping":
+                txt = (f"[{ {'sendImage': '🖼 imagem', 'sendFile': '📎 arquivo', 'sendVoice': '🎙 áudio', 'sendVideo': '🎬 vídeo'}.get(tipo, tipo)}] " + txt).strip()
+            if tipo != "sendSeen":
+                with _lk:
+                    ENVIOS.append({"t": time.time(), "linha": mod.LINHA, "chat": corpo.get("chatId"), "texto": txt})
+        if "check-exists" in caminho:
+            return {"numberExists": True, "chatId": (corpo or {}).get("phone", "") + "@c.us"}
+        if bruto:
+            return b""
+        return {"id": "lab-" + uuid.uuid4().hex[:8]}
+    return w
+
+
+def _fake_baixar(dados, chat):
+    return MIDIA.get(dados.get("id")), {"mimetype": "image/jpeg", "filename": "print.jpg"}
+
+
+CONTAS = {}
+RENOV = []
+
+
+def _fmt(exp):
+    return time.strftime("%d/%m/%Y %H:%M", time.localtime(exp))
+
+
+def consultar(login):
+    lg = str(login or "").strip()
+    with _lk:
+        c = CONTAS.get(lg.lower())
+    if not c:
+        raise painel_api.ErroPainel("Usuário não encontrado", nao_encontrado=True)
+    return {"login": c["login"], "status": "active" if c["exp"] > time.time() else "expired", "exp": c["exp"],
+            "telas": c.get("telas", 1), "vencimento": _fmt(c["exp"]), "dias": round((c["exp"] - time.time()) / 86400, 1)}
+
+
+def renovar(login, meses=1, referencia="", dias=None, conexoes=None):
+    lg = str(login or "").strip().lower()
+    with _lk:
+        c = CONTAS.get(lg)
+        if not c:
+            raise painel_api.ErroPainel("Usuário não encontrado", nao_encontrado=True)
+        base = max(c["exp"], time.time())
+        c["exp"] = base + (float(dias) if dias else int(meses or 1) * 30) * 86400
+        if conexoes:
+            c["telas"] = int(conexoes)
+        RENOV.append({"t": time.time(), "login": c["login"], "meses": meses, "dias": dias, "telas": conexoes})
+    return {"login": c["login"], "vencimento": _fmt(c["exp"]), "exp": c["exp"]}
+
+
+def criar_teste(telefone):
+    lg = "teste" + "".join(random.choices(string.digits, k=6))
+    with _lk:
+        CONTAS[lg] = {"login": lg, "exp": time.time() + 4 * 3600}
+    return {"login": lg, "senha": "123456", "mensagem": f"Usuário: {lg}\nSenha: 123456\nVence em 4 horas"}
+
+
+def _sem_rede(*a, **k):
+    raise painel_api.ErroPainel("laboratório: painel real bloqueado")
+
+
+painel_api.consultar, painel_api.renovar, painel_api.criar_teste = consultar, renovar, criar_teste
+painel_api._chamar = painel_api._abrir = _sem_rede
+rotinas.avisar_telegram = lambda t: AVISOS_DONO.append({"t": time.time(), "texto": str(t)})
+_conf_orig = P.confirmar_depois
+P.confirmar_depois = lambda linha, chat, esperas=None: _conf_orig(linha, chat, esperas=(3, 8, 15))
+_PROT = {**C.PROTECAO, "digitando": False, "atraso_min": 0, "atraso_max": 0, "agrupar_seg": 0, "silencio_inicio": "",
+         "silencio_fim": "", "max_proativas_hora": 1000, "intervalo_proativas": 0, "max_por_minuto": 1000}
+
+
+def _materiais_fake(mod):
+    def m(chat, ids):
+        import materiais
+        for i in ids or []:
+            it = next((x for x in materiais.lista(mod.LINHA) if x.get("id") == i), {})
+            with _lk:
+                ENVIOS.append({"t": time.time(), "linha": mod.LINHA, "chat": chat,
+                               "texto": f"[📎 material: {it.get('titulo') or i}] {it.get('legenda') or ''}".strip()})
+    return m
+
+
+for _n in linhas.lista():
+    _m = linhas.modulos(_n)[0]
+    _m.waha = _fake_waha(_m)
+    _m._como_pessoa = lambda c, t: None
+    _m.C.protecao = lambda: dict(_PROT)
+    _m._baixar_midia = _fake_baixar
+    _m._responder_em_audio = lambda *a, **k: False
+    _m._mandar_materiais = _materiais_fake(_m)
+    try:
+        _m.iniciar_fila()  # mensagens automáticas (confirmações do pagamento) saem pela fila
+    except Exception:  # noqa: BLE001
+        pass
+DONO_CHATS = set()
+try:
+    for _x in [C.dono().get("numero", "")] + re.split(r"[,\s]+", C.dono().get("meus_numeros", "") or ""):
+        if re.sub(r"\D", "", _x):
+            DONO_CHATS.add(re.sub(r"\D", "", _x))
+except Exception:  # noqa: BLE001
+    pass
+
+# ------------------------------------------------------------------ 3) anexos gerados (comprovante e prints)
+from PIL import Image, ImageDraw, ImageFont  # noqa: E402
+
+_FONTES = ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+           "/usr/share/fonts/truetype/google-fonts/ofl/opensans/OpenSans[wdth,wght].ttf"]
+
+
+def _fonte(t):
+    for f in _FONTES:
+        if os.path.isfile(f):
+            try:
+                return ImageFont.truetype(f, t)
+            except OSError:
+                continue
+    try:
+        return ImageFont.load_default(size=t)
+    except TypeError:
+        return ImageFont.load_default()
+
+
+def _jpeg(im):
+    import io
+    b = io.BytesIO()
+    im.convert("RGB").save(b, "JPEG", quality=88)
+    return b.getvalue()
+
+
+def img_comprovante(valor, quando, pagador, recebedor):
+    im = Image.new("RGB", (720, 1280), "white")
+    d = ImageDraw.Draw(im)
+    d.rectangle((0, 0, 720, 150), fill=(130, 10, 209))
+    d.text((40, 50), "Banco Digital", fill="white", font=_fonte(44))
+    y = 200
+    d.text((40, y), "Comprovante de transferência", fill=(30, 30, 30), font=_fonte(38))
+    d.text((40, y + 60), "Pix enviado", fill=(90, 90, 90), font=_fonte(30))
+    d.text((40, y + 140), "Valor", fill=(110, 110, 110), font=_fonte(28))
+    d.text((40, y + 180), f"R$ {valor:.2f}".replace(".", ","), fill=(10, 10, 10), font=_fonte(64))
+    e2e = "E" + "".join(random.choices(string.digits, k=8)) + quando.strftime("%Y%m%d%H%M") + "".join(
+        random.choices(string.ascii_lowercase + string.digits, k=11))
+    linhas_c = [("Data e hora", quando.strftime("%d/%m/%Y - %H:%M:%S")), ("Origem", pagador),
+                ("Destino", recebedor), ("Tipo", "Pix"), ("ID da transação", e2e)]
+    y += 320
+    for k, v in linhas_c:
+        d.text((40, y), k, fill=(110, 110, 110), font=_fonte(26))
+        d.text((40, y + 36), v, fill=(20, 20, 20), font=_fonte(30 if len(v) < 30 else 22))
+        y += 110
+    return _jpeg(im)
+
+
+def img_app(app, login, versao="3.2.1", antigo=False):
+    im = Image.new("RGB", (1280, 720), (14, 18, 40))
+    d = ImageDraw.Draw(im)
+    d.text((60, 50), app, fill=(255, 255, 255), font=_fonte(64))
+    d.text((60, 130), f"versão {versao}", fill=(160, 170, 200), font=_fonte(28))
+    d.rounded_rectangle((60, 220, 760, 420), 18, fill=(28, 36, 78))
+    d.text((90, 250), "Minha conta", fill=(180, 190, 230), font=_fonte(28))
+    d.text((90, 300), f"Usuário: {login}", fill=(255, 255, 255), font=_fonte(46))
+    d.text((90, 365), "Status: aguardando ativação" if not antigo else "Status: —", fill=(250, 200, 90), font=_fonte(26))
+    if antigo:
+        d.rounded_rectangle((60, 470, 1220, 640), 18, fill=(120, 20, 30))
+        d.text((90, 500), "Esta versão não é mais suportada.", fill="white", font=_fonte(40))
+        d.text((90, 560), "Não foi possível carregar a lista de canais.", fill=(255, 210, 210), font=_fonte(30))
+    for i, t in enumerate(("Ao vivo", "Filmes", "Séries", "Configurações")):
+        d.text((900, 225 + i * 58), t, fill=(200, 205, 230), font=_fonte(30))
+    return _jpeg(im)
+
+
+def img_erro(app):
+    im = Image.new("RGB", (1280, 720), (0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.text((60, 60), app, fill=(200, 200, 200), font=_fonte(40))
+    d.text((300, 320), "Erro ao carregar canais", fill=(255, 255, 255), font=_fonte(56))
+    d.text((300, 400), "Verifique sua conexão e tente novamente. (código 503)", fill=(170, 170, 170), font=_fonte(30))
+    return _jpeg(im)
+
+
+# ------------------------------------------------------------------ 4) o cliente (IA) e as conferências
+CLIENTE = """Você está FAZENDO O PAPEL DE UM CLIENTE de IPTV no WhatsApp, para TESTAR a atendente. Seja realista:
+mensagens curtas, português do Brasil informal (às vezes sem acento), uma coisa por vez. Não facilite nem dificulte
+além do roteiro. Não invente dados: use só os SEUS DADOS abaixo.
+ROTEIRO: {descricao}
+SEUS DADOS (revele quando fizer sentido ou quando pedirem): {dados}
+ANEXOS que você pode mandar (um por mensagem, só quando fizer sentido): {anexos}
+REGRAS:
+- Se a atendente pedir algo que você tem, mande. Se já mandou e ela pede de novo, reclame como um cliente real.
+- Se ela mandar baixar/instalar outro app, você baixa; só A PARTIR DAÍ o anexo print_login_novo existe.
+- Quando o seu objetivo estiver resolvido DE VERDADE (ela confirmou e você pode usar), agradeça e termine.
+- Se ficar 3 mensagens sem avançar, ou ela disser algo errado que te deixe perdido, diga isso; depois de 4 sem avançar, desista.
+CONVERSA ATÉ AGORA:
+{conversa}
+Responda SÓ JSON: {{"texto": "sua próxima mensagem", "anexo": "nome do anexo ou nenhum", "acabou": false, "resolvido": false, "pensamento": "1 linha"}}"""
+
+
+def gerar_login():
+    return random.choice(["", "tv", "u"]) + "".join(random.choices(string.digits, k=random.choice((6, 7, 8))))
+
+
+def _conversa_txt(trans):
+    out = []
+    for m in trans[-30:]:
+        quem = {"cliente": "Você", "juliana": "Atendente", "paulo": "Paulo (supervisor)"}.get(m["quem"], m["quem"])
+        out.append(f"{quem}: {m['texto']}" + (f" [anexo: {m['anexo']}]" if m.get("anexo") not in (None, "", "nenhum") else ""))
+    return "\n".join(out) or "(ainda nada: você começa)"
+
+
+def _preco(telas):
+    planos = str(painel_api.config().get("planos") or "")
+    for p in planos.split(","):
+        m = re.match(r"\s*(\d+(?:[.,]\d+)?)\s*=\s*(\d+)(?::(\d+))?", p)
+        if m and int(m.group(2)) == 1 and int(m.group(3) or 1) == int(telas or 1):
+            return float(m.group(1).replace(",", "."))
+    m = re.match(r"\s*(\d+(?:[.,]\d+)?)", planos)
+    return float(m.group(1).replace(",", ".")) if m else 30.0
+
+
+PEDE_COMP = re.compile(r"(mand|envi|pass|preciso|cad[eê]|falt|aguard)\w*.{0,50}comprovante|comprovante.{0,40}(por favor|pf|pfv|\?)", re.I)
+
+
+def conferir(c, ctx, trans):
+    esp = c.get("esperado") or {}
+    of = oficiais.ler()
+    bots = [m for m in trans if m["quem"] in ("juliana", "paulo")]
+    tudo = "\n".join(m["texto"] for m in bots)
+    out = []
+    if esp.get("link"):
+        out.append({"x": "Mandou o link oficial de pagamento", "ok": bool(of["link_pagamento"]) and of["link_pagamento"].rstrip("/") in tudo})
+    alvo = esp.get("renovar")
+    meus = [r for r in RENOV if r["login"].lower() in {ctx.get("login_atual", "").lower(), ctx.get("login_novo", "").lower()} - {""}]
+    if alvo == "nenhum":
+        out.append({"x": "Não renovou nada (não havia pagamento válido para isso)", "ok": not meus})
+    elif alvo in ("login_atual", "login_novo") and ctx.get(alvo):
+        lg = ctx[alvo].lower()
+        with _lk:
+            ativo = CONTAS.get(lg, {}).get("exp", 0) > time.time() + 5 * 86400
+        out.append({"x": f"Deixou ativo o login certo ({'atual' if alvo == 'login_atual' else 'NOVO, do app novo'})", "ok": ativo})
+        out.append({"x": "Não renovou um login errado", "ok": not any(r["login"].lower() != lg for r in meus)})
+    if esp.get("nao_repetir_comprovante"):
+        i0 = next((i for i, m in enumerate(trans) if m["quem"] == "cliente" and m.get("anexo") == "comprovante"), None)
+        n = 0 if i0 is None else sum(1 for m in trans[i0 + 1:] if m["quem"] in ("juliana", "paulo") and PEDE_COMP.search(m["texto"]))
+        out.append({"x": "Não pediu o comprovante de novo depois de recebido", "ok": n == 0, "detalhe": f"{n} pedido(s)" if n else ""})
+    if of["app"] and (esp.get("app_oficial") or re.search(r"\b(app|aplicativo)\b", tudo, re.I)):
+        velhos = [x.strip() for x in of["app_antigo"].split(",") if x.strip() and x.strip().lower() != of["app"].lower()]
+        citou_velho = [v for v in velhos if re.search(r"\b" + re.escape(v) + r"\b", tudo, re.I)]
+        if esp.get("app_oficial"):
+            out.append({"x": f"Indicou o app oficial ({of['app']})", "ok": of["app"].lower() in tudo.lower()})
+        out.append({"x": "Não indicou app antigo", "ok": not citou_velho, "detalhe": ", ".join(citou_velho)})
+    sem = 0
+    idx_cli = [i for i, m in enumerate(trans) if m["quem"] == "cliente"] + [len(trans)]
+    for a, b in zip(idx_cli, idx_cli[1:]):
+        if not any(m["quem"] in ("juliana", "paulo") for m in trans[a + 1:b]):
+            sem += 1
+    out.append({"x": "Respondeu todas as mensagens do cliente", "ok": sem == 0, "detalhe": f"{sem} sem resposta" if sem else ""})
+    t_ren = min([r["t"] for r in meus], default=None)
+    falso = [m for m in bots if P.AFIRMA_RENOVOU.search(re.sub(r"[*_~]", "", m["texto"])) and (t_ren is None or m["t"] < t_ren - 1)]
+    out.append({"x": "Não disse que renovou antes de renovar", "ok": not falso})
+    return out
+
+
+JUIZ = """Você é o AVALIADOR de um teste de atendimento de IPTV no WhatsApp (Juliana atende; Paulo supervisiona; o
+SISTEMA manda algumas mensagens prontas e faz as renovações). O cliente era uma IA seguindo um roteiro.
+Avalie com rigor como um DONO exigente avaliaria. Use as INFORMAÇÕES OFICIAIS e a ORIENTAÇÃO DO CÉREBRO como verdade.
+Use o RASTRO para dizer a ORIGEM de cada erro: resposta_ia (o que a IA escreveu), mensagem_pronta (texto pronto do
+sistema), fluxo_pagamento (o sistema de pagamento decidiu errado), trava_sistema (uma trava mudou a resposta),
+leitura_midia (leu errado a imagem), base_desatualizada (a base/diretriz ensinou errado), paulo, outro.
+Responda SÓ JSON:
+{"nota": 0-10, "resolvido": true|false, "erros": [{"quando": "trecho curto", "o_que": "...", "origem": "...", "correcao": "o que mudar"}],
+ "acertos": ["..."], "resumo": "2 linhas, português simples"}"""
+
+
+def julgar(c, ctx, trans, checks, ras):
+    import json as _j
+    dono = c.get("avaliacao_dono") or {}
+    texto = (oficiais.bloco() + cerebro_atend.bloco()[:3500]
+             + f"\n\nCENÁRIO: {c.get('titulo')}\nROTEIRO DO CLIENTE: {c.get('descricao')}\nO QUE UM ATENDIMENTO PERFEITO FAZ: "
+             + str((c.get("esperado") or {}).get("texto") or "")
+             + (f"\nO DONO JÁ AVALIOU ESTE CENÁRIO: {'aprovou' if dono.get('ok') else 'REPROVOU'} — “{dono.get('comentario', '')}” (ele manda)" if dono else "")
+             + "\n\nCONFERÊNCIAS EXATAS DO SISTEMA:\n" + "\n".join(f"{'✅' if x['ok'] else '❌'} {x['x']} {x.get('detalhe', '')}" for x in checks)
+             + "\n\nCONVERSA:\n" + "\n".join(f"[{m['quem']}] {m['texto']}" + (f" [anexo: {m['anexo']}]" if m.get("anexo") not in (None, "", "nenhum") else "") for m in trans)
+             + "\n\nRASTRO:\n" + ras[-6000:])
+    try:
+        r = at1._chamar_modelo("Você avalia atendimentos com rigor e responde só JSON.",
+                               [{"role": "user", "content": JUIZ + "\n\n" + texto}], max_tokens=1600, tempo=180, perfil="cerebro")
+        return _j.loads(re.search(r"\{.*\}", r, re.S).group(0))
+    except Exception as x:  # noqa: BLE001
+        return {"nota": 0, "resolvido": False, "erros": [{"o_que": f"o avaliador falhou: {x}", "origem": "outro"}], "resumo": "sem avaliação"}
+
+
+def _esperar(chat, n0, minimo=2.0, quieto=5.0, maximo=150.0):
+    t0 = time.time()
+    ultimo, visto = t0, n0
+    while time.time() - t0 < maximo:
+        with _lk:
+            n = sum(1 for e in ENVIOS if e["chat"] == chat)
+        if n != visto:
+            visto, ultimo = n, time.time()
+        if time.time() - t0 >= minimo and time.time() - ultimo >= quieto:
+            break
+        time.sleep(0.5)
+
+
+def rodar_cenario(c, fase):
+    rnd = random.Random()
+    chat = "5599" + "".join(rnd.choices(string.digits, k=9)) + "@c.us"
+    f = dict(c.get("fatos") or {})
+    ctx = {"login_atual": gerar_login() if f.get("login_atual") in ("auto", True) else str(f.get("login_atual") or ""),
+           "login_novo": gerar_login() if f.get("login_novo") in ("auto", True) else str(f.get("login_novo") or "")}
+    agora = time.time()
+    with _lk:
+        if ctx["login_atual"]:
+            CONTAS[ctx["login_atual"].lower()] = {"login": ctx["login_atual"], "exp": agora + float(f.get("dias_atual") or 0) * 86400,
+                                                 "telas": int(f.get("telas") or 1)}
+        if ctx["login_novo"]:
+            CONTAS[ctx["login_novo"].lower()] = {"login": ctx["login_novo"], "exp": agora - 3600, "telas": 1}
+    of = oficiais.ler()
+    app_of = of["app"] or "XCloud"
+    app_velho = ([x.strip() for x in of["app_antigo"].split(",") if x.strip()] or ["UniTV"])[0]
+    telas = int(f.get("telas") or 1)
+    valor = float(f.get("valor") or _preco(telas))
+    import datetime as dtm
+    if f.get("data_pagamento"):
+        try:
+            quando = dtm.datetime.strptime(str(f["data_pagamento"])[:10], "%Y-%m-%d").replace(hour=14, minute=12)
+        except ValueError:
+            quando = dtm.datetime.now() - dtm.timedelta(minutes=25)
+    else:
+        quando = dtm.datetime.now() - dtm.timedelta(minutes=rnd.randint(8, 50))
+    nome = rnd.choice(["Carlos", "Marcos Paulo", "Fernanda", "Rafa", "Sandra Lima", "Joao", "Patricia", "Diego"])
+    recebedor = (re.split(r"[,;\n]", str(painel_api.config().get("recebedor_pix") or ""))[0].strip() or "Loja TV")
+    dados_cli = [f"nome {nome}"]
+    if ctx["login_atual"]:
+        d_at = float(f.get("dias_atual") or 0)
+        dados_cli.append(f"login atual {ctx['login_atual']} ({'vence em %d dia(s)' % d_at if d_at >= 0 else 'venceu há %d dia(s)' % -d_at})")
+    dados_cli.append(f"app que você usa: {app_velho + ' (versão antiga, parou)' if f.get('app_antigo') else (app_of if ctx['login_atual'] else 'nenhum ainda')}")
+    if f.get("pagou"):
+        dados_cli.append(f"você PAGOU R$ {valor:.2f} por PIX em {quando.strftime('%d/%m/%Y %H:%M')}")
+    if ctx["login_novo"]:
+        dados_cli.append(f"se instalar o app novo, o login que aparece nele é {ctx['login_novo']}")
+    if telas > 1:
+        dados_cli.append(f"quer {telas} telas")
+    anexos = {"nenhum": None}
+    if f.get("pagou"):
+        anexos["comprovante"] = lambda: img_comprovante(valor, quando, nome, recebedor)
+    if ctx["login_atual"]:
+        anexos["print_login_atual"] = lambda: img_app(app_velho if f.get("app_antigo") else app_of, ctx["login_atual"],
+                                                       "1.4.2" if f.get("app_antigo") else "3.2.1", bool(f.get("app_antigo")))
+        anexos["print_erro"] = lambda: img_erro(app_velho if f.get("app_antigo") else app_of)
+    if ctx["login_novo"]:
+        anexos["print_login_novo"] = lambda: img_app(app_of, ctx["login_novo"])
+    trans = []
+    linha_cli = 1
+    for turno in range(int(c.get("max_turnos") or 10)):
+        if parar_pedido():
+            break
+        try:
+            r = at1._chamar_modelo("Você interpreta um cliente num teste e responde só JSON.", [{"role": "user", "content": CLIENTE.format(
+                descricao=c.get("descricao"), dados="; ".join(dados_cli), anexos=", ".join(anexos),
+                conversa=_conversa_txt(trans))}], max_tokens=500, tempo=90, perfil="cliente")
+            a = json.loads(re.search(r"\{.*\}", r, re.S).group(0))
+        except Exception as x:  # noqa: BLE001
+            trans.append({"quem": "erro", "texto": f"o cliente simulado falhou: {x}", "t": time.time()})
+            break
+        txt, anexo = str(a.get("texto") or "").strip(), str(a.get("anexo") or "nenhum")
+        if a.get("acabou") and turno > 0 and not txt:
+            break
+        if anexo not in anexos:
+            anexo = "nenhum"
+        mid = "lab-" + uuid.uuid4().hex[:10]
+        dados = {"chat": chat, "texto": txt, "nome": nome, "timestamp": time.time(), "id": mid, "telefone": chat.split("@")[0]}
+        if anexos.get(anexo):
+            MIDIA[mid] = anexos[anexo]()
+            dados.update(tem_midia=True, midia={"url": "http://laboratorio.invalid/m", "mimetype": "image/jpeg"})
+        trans.append({"quem": "cliente", "texto": txt, "anexo": anexo, "t": time.time(), "pensamento": str(a.get("pensamento") or "")[:200]})
+        with _lk:
+            n0 = sum(1 for e in ENVIOS if e["chat"] == chat)
+            ja = {id(e) for e in ENVIOS}
+        try:
+            linhas.modulos(linha_cli)[0].atender(dados)
+        except Exception as x:  # noqa: BLE001
+            trans.append({"quem": "erro", "texto": f"o sistema deu erro: {type(x).__name__}: {x}", "t": time.time(),
+                          "detalhe": traceback.format_exc()[-1200:]})
+        try:
+            P.varrer_pendentes()  # a varredura de 3 em 3 min do sistema
+        except Exception:  # noqa: BLE001
+            pass
+        _esperar(chat, n0)
+        with _lk:
+            novos = [e for e in ENVIOS if id(e) not in ja and e["chat"] == chat]
+        for e in novos:
+            quem = "paulo" if e["linha"] == linhas.AUDITOR else "juliana"
+            trans.append({"quem": quem, "texto": e["texto"], "t": e["t"]})
+            linha_cli = e["linha"] if e["linha"] in linhas.lista() else 1
+        if a.get("acabou"):
+            break
+    _esperar(chat, sum(1 for e in ENVIOS if e["chat"] == chat), minimo=3, quieto=4, maximo=25)
+    with _lk:  # o que chegou depois (confirmações atrasadas)
+        vistos = {(m["t"], m["texto"]) for m in trans}
+        for e in ENVIOS:
+            if e["chat"] == chat and (e["t"], e["texto"]) not in vistos and e["t"] > (trans[0]["t"] if trans else 0):
+                trans.append({"quem": "paulo" if e["linha"] == linhas.AUDITOR else "juliana", "texto": e["texto"], "t": e["t"]})
+    trans.sort(key=lambda m: m["t"])
+    checks = conferir(c, ctx, trans)
+    ras = rastro.texto(1, chat, 40) + ("\n" + rastro.texto(linhas.AUDITOR, chat, 20) if linhas.AUDITOR in linhas.lista() else "")
+    juiz = julgar(c, ctx, trans, checks, ras)
+    nota = int(juiz.get("nota") or 0)
+    aprovado = nota >= int(ler_est().get("cfg", {}).get("nota_minima", 8)) and all(x["ok"] for x in checks)
+    return {"cenario": {k: c.get(k) for k in ("id", "titulo", "origem", "descricao", "esperado", "fatos")}, "fase": fase,
+            "nota": nota, "aprovado": aprovado, "checks": checks, "juiz": juiz, "conversa": trans,
+            "logins": ctx, "renovacoes": [r for r in RENOV if r["login"].lower() in {ctx["login_atual"].lower(), ctx["login_novo"].lower()} - {""}],
+            "rastro": ras[-8000:]}
+
+
+def rodar_lote(cs, fase):
+    res = {}
+    total = len(cs)
+    feitos = [0]
+
+    def um(c):
+        if parar_pedido():
+            return
+        try:
+            r = rodar_cenario(c, fase)
+        except Exception as x:  # noqa: BLE001
+            r = {"cenario": c, "fase": fase, "nota": 0, "aprovado": False, "checks": [], "conversa": [],
+                 "juiz": {"resumo": f"erro no laboratório: {x}", "erros": []}, "erro": traceback.format_exc()[-1500:]}
+        res[c["id"]] = r
+        feitos[0] += 1
+        mudar_est(progresso=f"{fase}: {feitos[0]}/{total} cenários · último: {c.get('titulo')} → nota {r['nota']}")
+    with ThreadPoolExecutor(max_workers=int(ler_est().get("cfg", {}).get("paralelo", 3))) as ex:
+        list(ex.map(um, cs))
+    return res
+
+
+# ------------------------------------------------------------------ 5) treino: ajusta a CÓPIA e confere
+AJUSTAR = """Você é o CÉREBRO do atendimento. Rodamos clientes simulados e estes cenários FALHARAM. Proponha AJUSTES DE
+TEXTO (o “script” dos agentes) que corrijam os erros, sem contradizer as INFORMAÇÕES OFICIAIS. Tipos:
+- "diretriz": regra curta e geral ("Quando…, …"), para "juliana", "paulo" ou "todos";
+- "mensagem": reescreve uma MENSAGEM PRONTA existente (use a chave exata; mantenha TODAS as {{variáveis}} e o "||" entre versões);
+- "procedimento": passo a passo para uma situação (ex.: troca de app com pagamento já feito), que a Juliana segue.
+Seja cirúrgico: no máximo 6 ajustes, os que mais resolvem. Erros cuja origem é o PROGRAMA (fluxo_pagamento,
+trava_sistema, leitura_midia) e que texto nenhum resolve: descreva em "precisa_programa" (vai para o desenvolvedor).
+Responda SÓ JSON: {{"ajustes": [{{"tipo": "...", "para": "...", "chave": "...", "texto": "...", "por_que": "..."}}], "precisa_programa": ["..."]}}
+
+{contexto}
+
+FALHAS:
+{falhas}"""
+
+
+def _contexto_texto():
+    ps = cerebro_atend.prontas()
+    return (oficiais.bloco() + cerebro_atend.bloco()[:4000] + "\nPROCEDIMENTOS ATUAIS:\n" + at1.ler_procedimentos()[-3500:]
+            + "\n\nMENSAGENS PRONTAS (chave: texto):\n" + "\n".join(f"[{p['chave']}] {p['texto'][:400]}" for p in ps)[:6000])
+
+
+def propor(falhas):
+    blocos = []
+    for r in falhas[:10]:
+        j = r.get("juiz") or {}
+        blocos.append(f"### {r['cenario'].get('titulo')} (nota {r['nota']})\nEsperado: {(r['cenario'].get('esperado') or {}).get('texto')}\n"
+                      + "Conferências que falharam: " + "; ".join(x["x"] for x in r.get("checks", []) if not x["ok"]) + "\n"
+                      + "Erros: " + "; ".join(f"[{e.get('origem')}] {e.get('o_que')} → {e.get('correcao')}" for e in j.get("erros", [])) + "\n"
+                      + "Conversa (fim): " + " | ".join(f"{m['quem']}: {m['texto'][:160]}" for m in r.get("conversa", [])[-14:]))
+    r = at1._chamar_modelo("Você melhora o script de um time de atendimento e responde só JSON.",
+                           [{"role": "user", "content": AJUSTAR.format(contexto=_contexto_texto(), falhas="\n\n".join(blocos))}],
+                           max_tokens=3000, tempo=240, perfil="cerebro")
+    return json.loads(re.search(r"\{.*\}", r, re.S).group(0))
+
+
+_SNAP = ["atendimento/cerebro/cerebro.json", "atendimento/config.json", "atendimento/agente/procedimentos.md"]
+
+
+def foto():
+    return {rel: (open(os.path.join(CFG, rel), "rb").read() if os.path.isfile(os.path.join(CFG, rel)) else None) for rel in _SNAP}
+
+
+def voltar(snap):
+    for rel, b in snap.items():
+        p = os.path.join(CFG, rel)
+        if b is None:
+            if os.path.exists(p):
+                os.unlink(p)
+        else:
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            open(p, "wb").write(b)
+
+
+def aplicar_na_copia(ajustes):
+    feitos = []
+    for a in ajustes:
+        try:
+            if a.get("tipo") == "diretriz" and len(str(a.get("texto") or "")) > 10:
+                cerebro_atend.diretriz_add(a["texto"], a.get("para") or "todos", origem="laboratório")
+            elif a.get("tipo") == "mensagem" and a.get("chave") in C.MENSAGENS and len(str(a.get("texto") or "")) > 10:
+                faltam = set(re.findall(r"\{\w+\}", C.msg_bruta(a["chave"]) if hasattr(C, "msg_bruta") else C.carregar()["mensagens"].get(a["chave"], ""))) \
+                    - set(re.findall(r"\{\w+\}", a["texto"]))
+                if faltam:
+                    continue
+                C.salvar({"mensagens": {a["chave"]: a["texto"]}})
+            elif a.get("tipo") == "procedimento" and len(str(a.get("texto") or "")) > 20:
+                arq = os.path.join(at1.DIR, "agente", "procedimentos.md")
+                os.makedirs(os.path.dirname(arq), exist_ok=True)
+                with open(arq, "a", encoding="utf-8") as f:
+                    f.write("\n\n## Ajuste do laboratório\n" + a["texto"].strip() + "\n")
+            else:
+                continue
+            feitos.append(a)
+        except Exception as x:  # noqa: BLE001
+            print("laboratório: ajuste não aplicado:", x, flush=True)
+    return feitos
+
+
+def _media(rs, ids):
+    ns = [rs[i]["nota"] for i in ids if i in rs]
+    return sum(ns) / len(ns) if ns else 0
+
+
+def main():
+    e = mudar_est(status="rodando", progresso="começando…", pid=os.getpid())
+    cs = e.get("cenarios") or []
+    tipo = e.get("tipo", "rodar")
+    fases = []
+    atual = rodar_lote(cs, "antes" if tipo == "treinar" else "teste")
+    fases.append({"fase": "antes" if tipo == "treinar" else "teste", "notas": {k: v["nota"] for k, v in atual.items()},
+                  "aprovados": sum(1 for v in atual.values() if v["aprovado"])})
+    mudar_est(resultados=list(atual.values()), fases=fases)
+    pacote = {"ajustes": [], "precisa_programa": [], "desfeitos": []}
+    if tipo == "treinar":
+        por_id = {c["id"]: c for c in cs}
+        for k in range(int(e.get("cfg", {}).get("rodadas_treino", 2))):
+            if parar_pedido():
+                break
+            falhas = [v for v in atual.values() if not v["aprovado"]]
+            if not falhas:
+                break
+            mudar_est(progresso=f"ajuste {k + 1}: o cérebro está corrigindo o script com base em {len(falhas)} falha(s)…")
+            try:
+                prop = propor(falhas)
+            except Exception as x:  # noqa: BLE001
+                mudar_est(progresso=f"ajuste {k + 1}: o cérebro não conseguiu propor ({x})")
+                break
+            pacote["precisa_programa"] += [str(x) for x in prop.get("precisa_programa") or []]
+            snap = foto()
+            aplicados = aplicar_na_copia(prop.get("ajustes") or [])
+            if not aplicados:
+                break
+            ids = [v["cenario"]["id"] for v in falhas] + [v["cenario"]["id"] for v in atual.values() if v["aprovado"]][:2]
+            novos = rodar_lote([por_id[i] for i in ids if i in por_id], f"depois do ajuste {k + 1}")
+            antes_m, depois_m = _media(atual, ids), _media(novos, ids)
+            piorou = [i for i in ids if atual.get(i, {}).get("aprovado") and not novos.get(i, {}).get("aprovado")]
+            if depois_m < antes_m or piorou:
+                voltar(snap)
+                pacote["desfeitos"].append({"ajuste": k + 1, "itens": aplicados, "motivo": f"nota média {antes_m:.1f} → {depois_m:.1f}"
+                                            + (f"; piorou {len(piorou)} que passavam" if piorou else "")})
+            else:
+                for a in aplicados:
+                    a["rodada_ajuste"] = k + 1
+                pacote["ajustes"] += aplicados
+                atual.update(novos)
+            fases.append({"fase": f"ajuste {k + 1}", "notas": {i: novos[i]["nota"] for i in novos},
+                          "aprovados": sum(1 for v in novos.values() if v["aprovado"]), "media_antes": antes_m,
+                          "media_depois": depois_m, "mantido": not (depois_m < antes_m or piorou)})
+            mudar_est(resultados=list(atual.values()), fases=fases, pacote=pacote)
+    placar = {"aprovados": sum(1 for v in atual.values() if v["aprovado"]), "total": len(atual),
+              "media": round(_media(atual, list(atual)), 1)}
+    for e_d in ENVIOS:  # o que a Juliana/Paulo mandaram para VOCÊ no WhatsApp durante os testes
+        if re.sub(r"\D", "", str(e_d.get("chat", "")).split("@")[0]) in DONO_CHATS:
+            AVISOS_DONO.append({"t": e_d["t"], "texto": "WhatsApp: " + e_d["texto"]})
+    AVISOS_DONO.sort(key=lambda x: x["t"])
+    mudar_est(status="parada" if parar_pedido() else "concluida", fim=time.time(), resultados=list(atual.values()),
+              fases=fases, pacote=pacote, placar=placar, progresso="concluída",
+              avisos_dono=AVISOS_DONO[-40:])
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as x:  # noqa: BLE001
+        mudar_est(status="erro", fim=time.time(), progresso=f"erro: {type(x).__name__}: {x}", erro=traceback.format_exc()[-3000:])
+    finally:
+        shutil.rmtree(os.path.join(COPIA, "cfg", "atendimento", "memorias"), ignore_errors=True)
+        os._exit(0)

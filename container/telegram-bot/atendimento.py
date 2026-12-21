@@ -848,6 +848,7 @@ PERFIS = {
     "cerebro": {"modelos": ("CEREBRO_MODELO", "claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5"),
                 "esforco": "high"},  # 🧠 cérebro do atendimento: o mais avançado
     "rapido": {"modelos": ("ANTHROPIC_DEFAULT_HAIKU_MODEL", "claude-haiku-5-5", "claude-sonnet-5-5"), "esforco": None},
+    "cliente": {"modelos": ("LAB_CLIENTE_MODELO", "claude-sonnet-5-5", "claude-haiku-5-5"), "esforco": "low"},  # 🧪 cliente simulado
 }
 _SEM_ESFORCO = set()  # modelos/gateways que recusaram o esforço: mandamos sem
 

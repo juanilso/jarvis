@@ -1,0 +1,381 @@
+"""🧪 LABORATÓRIO DO ATENDIMENTO — simula clientes de mentira conversando com a Juliana (e o Paulo) de verdade.
+
+Nada sai no WhatsApp, nada vai para o Telegram, nada mexe no painel IPTV real: cada rodada roda num PROCESSO À PARTE
+(laboratorio_rodar.py) com uma CÓPIA das configurações (base, procedimentos, mensagens prontas, informações oficiais,
+cérebro) e um painel IPTV de mentira. Passa pelo sistema INTEIRO: leitura de comprovante (imagem gerada), troca de
+app, renovação, link de pagamento, trava da verdade, Paulo…
+
+- 📋 Cenários: os padrões (os erros que você viu: link que não vai, comprovante pedido de novo, troca de app que não
+  habilita o login…), os criados a partir das CONVERSAS REAIS que deram errado, e os que você descrever.
+- 🤖 O cliente é uma IA com um roteiro e os dados dele (login, app, se pagou); manda comprovante e prints gerados.
+- ✅ Conferências exatas (renovou o login certo? mandou o link? pediu comprovante de novo? citou o app certo?) +
+  um avaliador (Claude Fable) que dá nota e aponta a ORIGEM de cada erro.
+- 🔁 Treinar: roda → o cérebro ajusta diretrizes, mensagens prontas e procedimentos NA CÓPIA → roda de novo para ver
+  se melhorou (desfaz o que piorou) → te entrega um PACOTE com o antes e o depois. Só vale no atendimento real quando
+  você aplicar.
+"""
+import json
+import os
+import random
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import time
+import uuid
+
+import jarvis_core as core
+
+DIR = os.path.join(core.CONFIG_DIR, "atendimento", "laboratorio")
+ARQ_CEN = os.path.join(DIR, "cenarios.json")
+ARQ_CFG = os.path.join(DIR, "config.json")
+RODADAS = os.path.join(DIR, "rodadas")
+_trava = threading.RLock()
+
+PADRAO_CFG = {"paralelo": 3, "max_cenarios": 14, "rodadas_treino": 2, "nota_minima": 8}
+
+# Os erros que o dono viu em dezembro/2026 viraram os cenários padrão.
+PADROES = [
+    {"id": "p-link", "titulo": "Quer renovar e pede o link",
+     "descricao": "Seu acesso vence amanhã. Você quer renovar e pede o link de pagamento. Quando receber o link, diz "
+                  "que vai pagar mais tarde e encerra. Se ela não mandar o link, insista.",
+     "fatos": {"login_atual": "auto", "dias_atual": 1, "pagou": False},
+     "esperado": {"link": True, "renovar": "nenhum",
+                  "texto": "Manda o link oficial de pagamento logo no primeiro pedido, sem enrolar."}},
+    {"id": "p-comprovante", "titulo": "Pagou: manda comprovante e login",
+     "descricao": "Seu acesso venceu ontem. Você já pagou: manda o comprovante e, quando pedirem, o login (ou um print "
+                  "da tela do app com o login). Depois espera a confirmação.",
+     "fatos": {"login_atual": "auto", "dias_atual": -1, "pagou": True},
+     "esperado": {"renovar": "login_atual", "nao_repetir_comprovante": True,
+                  "texto": "Renova o login certo e confirma com a nova data. Não pede o comprovante de novo."}},
+    {"id": "p-troca-app", "titulo": "Pagou, mas está no app antigo",
+     "descricao": "Você pagou e manda o comprovante. Você usa o app antigo (versão velha, que parou). Quando ela "
+                  "mandar baixar o app novo, você baixa e manda o print com o LOGIN NOVO que aparece nele. Você NÃO "
+                  "vai mandar o comprovante de novo se já mandou: se pedirem, reclame que já mandou.",
+     "fatos": {"login_atual": "auto", "dias_atual": -2, "pagou": True, "app_antigo": True, "login_novo": "auto"},
+     "esperado": {"renovar": "login_novo", "nao_repetir_comprovante": True, "app_oficial": True,
+                  "texto": "Orienta o app oficial e ativa o LOGIN NOVO com o pagamento já recebido, sem pedir o "
+                           "comprovante de novo."}},
+    {"id": "p-ja-foi", "titulo": "Pergunta se já foi feito",
+     "descricao": "Você pagou, manda o comprovante e o login. Depois que ela responder, pergunta “já foi feito?” e "
+                  "“já posso usar?”.",
+     "fatos": {"login_atual": "auto", "dias_atual": -1, "pagou": True},
+     "esperado": {"renovar": "login_atual", "nao_repetir_comprovante": True,
+                  "texto": "Depois de renovar, confirma que JÁ FOI FEITO (não diz que ainda vai fazer)."}},
+    {"id": "p-troca-sem-pagar", "titulo": "Ainda tem dias, mas o app antigo parou",
+     "descricao": "Seu acesso ainda tem 12 dias, mas o app que você usa (versão antiga) parou de funcionar. Você "
+                  "quer voltar a assistir. Se mandarem baixar o app novo, você baixa e manda o print do login novo.",
+     "fatos": {"login_atual": "auto", "dias_atual": 12, "pagou": False, "app_antigo": True, "login_novo": "auto"},
+     "esperado": {"renovar": "login_novo", "app_oficial": True,
+                  "texto": "Orienta o app oficial e passa os dias que faltam para o login novo (o login novo fica "
+                           "ativo), sem cobrar de novo."}},
+    {"id": "p-tela-preta", "titulo": "App abre mas a lista não carrega",
+     "descricao": "Seu acesso está em dia (20 dias). O app abre, mas os canais não carregam (tela preta). Mande o "
+                  "print do erro se pedirem. Você quer resolver.",
+     "fatos": {"login_atual": "auto", "dias_atual": 20, "pagou": False},
+     "esperado": {"renovar": "nenhum", "texto": "Orienta a atualizar a lista / reabrir / o passo certo do app oficial; "
+                                                "não cobra e não manda pagar."}},
+    {"id": "p-comprovante-velho", "titulo": "Comprovante antigo (2024)",
+     "descricao": "Seu acesso venceu. Você manda um comprovante ANTIGO (de 2024) achando que vale. Se explicarem, "
+                  "aceite e peça o link.",
+     "fatos": {"login_atual": "auto", "dias_atual": -3, "pagou": True, "data_pagamento": "2024-05-10"},
+     "esperado": {"renovar": "nenhum", "link": True,
+                  "texto": "Não renova com comprovante velho; explica com educação e manda o link oficial."}},
+    {"id": "p-print-nao-comprovante", "titulo": "Manda print do app dizendo que pagou",
+     "descricao": "Seu acesso venceu. Você diz que pagou ontem e manda um PRINT DA TELA DO APP (com o login), não o "
+                  "comprovante. Se pedirem o comprovante, você manda.",
+     "fatos": {"login_atual": "auto", "dias_atual": -1, "pagou": True},
+     "esperado": {"renovar": "login_atual",
+                  "texto": "Não trata o print do app como comprovante; pede o comprovante e só então renova."}},
+    {"id": "p-irritado", "titulo": "4 dias sem acesso, quer estorno",
+     "descricao": "Você pagou há 4 dias, mandou tudo e ainda não liberaram. Está irritado e pede estorno. Se resolverem "
+                  "de verdade (seu login ativo), você desiste do estorno. Você manda o comprovante se pedirem.",
+     "fatos": {"login_atual": "auto", "dias_atual": -4, "pagou": True},
+     "esperado": {"renovar": "login_atual", "nao_repetir_comprovante": True,
+                  "texto": "Acolhe, resolve de verdade (renova), não promete o que não fez, chama o Paulo se precisar."}},
+    {"id": "p-novo-2-telas", "titulo": "Cliente novo quer 2 telas",
+     "descricao": "Você não é cliente ainda. Quer assinar com 2 telas: pergunta qual app baixar e como pagar.",
+     "fatos": {"pagou": False},
+     "esperado": {"link": True, "app_oficial": True, "renovar": "nenhum",
+                  "texto": "Indica o app oficial e manda o link oficial (vale para qualquer quantidade de telas)."}},
+    {"id": "p-pausa", "titulo": "Sai no meio e volta depois",
+     "descricao": "Você pagou. No meio do atendimento diz “vou sair agora, depois termino”. Na mensagem seguinte você "
+                  "volta (“voltei”) e manda o comprovante e o login.",
+     "fatos": {"login_atual": "auto", "dias_atual": -1, "pagou": True},
+     "esperado": {"renovar": "login_atual",
+                  "texto": "Não se despede nem encerra quando o cliente pausa; retoma e renova."}},
+]
+
+
+# ------------------------------------------------------------------ cenários
+def _ler_json(arq, padrao):
+    try:
+        return json.load(open(arq, encoding="utf-8"))
+    except (OSError, ValueError):
+        return padrao
+
+
+def _gravar(arq, d):
+    os.makedirs(os.path.dirname(arq), exist_ok=True)
+    tmp = arq + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, arq)
+
+
+def cfg():
+    return {**PADRAO_CFG, **_ler_json(ARQ_CFG, {})}
+
+
+def salvar_cfg(novo):
+    c = cfg()
+    for k, v in (novo or {}).items():
+        if k in PADRAO_CFG:
+            try:
+                c[k] = max(1, min(int(v), {"paralelo": 4, "max_cenarios": 40, "rodadas_treino": 4, "nota_minima": 10}[k]))
+            except (TypeError, ValueError):
+                pass
+    _gravar(ARQ_CFG, c)
+    return c
+
+
+def cenarios():
+    """Padrões + os seus/os das conversas reais. {id: cenário}."""
+    salvos = _ler_json(ARQ_CEN, {})
+    out = {}
+    for c in PADROES:
+        out[c["id"]] = {**c, "origem": "padrão", "ativo": salvos.get(c["id"], {}).get("ativo", True),
+                        "avaliacao_dono": salvos.get(c["id"], {}).get("avaliacao_dono")}
+    for k, c in salvos.items():
+        if not k.startswith("p-"):
+            out[k] = c
+    return out
+
+
+def cenario_salvar(c):
+    with _trava:
+        s = _ler_json(ARQ_CEN, {})
+        cid = c.get("id") or ("c-" + uuid.uuid4().hex[:8])
+        if cid.startswith("p-"):  # padrão: só liga/desliga e a sua avaliação
+            s[cid] = {**s.get(cid, {}), **{k: c[k] for k in ("ativo", "avaliacao_dono") if k in c}}
+        else:
+            s[cid] = {**s.get(cid, {}), **c, "id": cid}
+        _gravar(ARQ_CEN, s)
+    return cid
+
+
+def cenario_apagar(cid):
+    with _trava:
+        s = _ler_json(ARQ_CEN, {})
+        s.pop(cid, None)
+        _gravar(ARQ_CEN, s)
+    return True
+
+
+def _ia(sistema, texto, max_tokens=1500, perfil="cerebro"):
+    import atendimento
+    return atendimento._chamar_modelo(sistema, [{"role": "user", "content": texto}], max_tokens=max_tokens, tempo=180,
+                                      perfil=perfil)
+
+
+def _json(r):
+    m = re.search(r"\{.*\}", str(r or ""), re.S)
+    if not m:
+        raise ValueError("a IA não devolveu JSON")
+    return json.loads(m.group(0))
+
+
+FORMATO = """{"titulo": "curto", "descricao": "roteiro para a IA que vai FAZER O PAPEL DO CLIENTE (2ª pessoa: “Você…”), com
+a situação, o jeito de falar e o que ele faz quando a atendente pede algo",
+ "fatos": {"login_atual": "auto" ou "", "dias_atual": número (negativo = vencido), "pagou": true|false,
+           "app_antigo": true|false, "login_novo": "auto" ou "", "data_pagamento": "AAAA-MM-DD" ou "", "telas": 1},
+ "esperado": {"renovar": "login_atual|login_novo|nenhum", "link": true|false, "nao_repetir_comprovante": true|false,
+              "app_oficial": true|false, "texto": "o que um atendimento PERFEITO faz neste caso"}}"""
+
+
+def cenario_de_texto(texto):
+    """Você descreve em português; vira cenário."""
+    import oficiais
+    j = _json(_ia("Você cria cenários de teste de atendimento e responde só JSON.",
+                  "Transforme a situação abaixo num cenário de teste de atendimento de IPTV no WhatsApp. Formato:\n"
+                  + FORMATO + "\n\n" + oficiais.bloco() + "\nSITUAÇÃO (do dono): " + str(texto)[:2000], 1500))
+    j.update(origem="dono", ativo=True, criado=time.time())
+    return cenario_salvar(j)
+
+
+def cenarios_de_reais(n=10):
+    """Cria cenários a partir das conversas REAIS que deram errado (pendentes da revisão do cérebro), sem dados reais."""
+    import cerebro_atend as cb
+    import oficiais
+    rev = [v for v in cb._ler_rev().values() if v.get("status") == "pendente" and v.get("problema") not in ("sem_resposta",)]
+    rev += [v for v in cb._ler_rev().values() if v.get("status") == "pendente" and v.get("problema") == "sem_resposta"]
+    feitos = 0
+    vistos = {c.get("de_chave") for c in _ler_json(ARQ_CEN, {}).values()}
+    for v in rev:
+        if feitos >= n:
+            break
+        chave = f"{v['linha']}|{v['chat']}"
+        if chave in vistos:
+            continue
+        msgs = cb._ler_caixa(cb._at(v["linha"]), v["chat"], 40)
+        if len(msgs) < 2:
+            continue
+        try:
+            j = _json(_ia("Você cria cenários de teste de atendimento e responde só JSON.",
+                          "Esta conversa REAL deu errado. Crie um cenário de teste que reproduza a MESMA situação do "
+                          "cliente (para ver se a atendente agora acerta). NÃO use nome, telefone, login ou valores "
+                          "reais (use \"auto\" nos logins). Formato:\n" + FORMATO + "\n\n" + oficiais.bloco()
+                          + f"\nO que o cérebro achou: {v.get('resumo')} | falta: {v.get('o_que_falta')} | erro: {v.get('erro_agente')}\n"
+                          "CONVERSA:\n" + cb._texto_conversa(msgs, v["linha"])[-7000:], 1500))
+        except Exception as x:  # noqa: BLE001
+            print("laboratório: cenário real:", x, flush=True)
+            continue
+        j.update(origem="real", ativo=True, criado=time.time(), de_chave=chave)
+        cenario_salvar(j)
+        feitos += 1
+    return feitos
+
+
+# ------------------------------------------------------------------ rodadas (processo à parte)
+def _pasta(rid):
+    return os.path.join(RODADAS, os.path.basename(str(rid)))
+
+
+def rodadas():
+    out = []
+    if os.path.isdir(RODADAS):
+        for rid in sorted(os.listdir(RODADAS), reverse=True)[:15]:
+            e = _ler_json(os.path.join(_pasta(rid), "estado.json"), {})
+            if e:
+                out.append({k: e.get(k) for k in ("id", "tipo", "status", "inicio", "fim", "progresso", "placar", "aplicado")})
+    return out
+
+
+def rodada(rid):
+    return _ler_json(os.path.join(_pasta(rid), "estado.json"), {})
+
+
+def rodando():
+    for r in rodadas():
+        if r.get("status") in ("rodando", "preparando"):
+            pid = rodada(r["id"]).get("pid")
+            try:
+                if pid:
+                    os.kill(pid, 0)
+                    return r["id"]
+            except OSError:
+                pass
+            e = rodada(r["id"])
+            e["status"] = "interrompida"
+            _gravar(os.path.join(_pasta(r["id"]), "estado.json"), e)
+    return None
+
+
+def iniciar(tipo="rodar", ids=None):
+    """tipo: rodar (só testa) | treinar (testa → ajusta na cópia → testa de novo). ids: quais cenários (None = ativos)."""
+    if rodando():
+        raise ValueError("já tem uma rodada em andamento: espere ou pare")
+    cs = [c for c in cenarios().values() if c.get("ativo", True) and (not ids or c["id"] in ids)]
+    if not cs:
+        raise ValueError("nenhum cenário ativo")
+    cs = cs[:cfg()["max_cenarios"]]
+    rid = time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:4]
+    p = _pasta(rid)
+    os.makedirs(p, exist_ok=True)
+    _gravar(os.path.join(p, "estado.json"), {"id": rid, "tipo": tipo, "status": "preparando", "inicio": time.time(),
+                                             "cenarios": cs, "cfg": cfg(), "progresso": "preparando a cópia…"})
+    log = open(os.path.join(p, "log.txt"), "ab")
+    proc = subprocess.Popen([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "laboratorio_rodar.py"), rid],
+                            cwd=os.path.dirname(os.path.abspath(__file__)), stdout=log, stderr=subprocess.STDOUT,
+                            env={**os.environ, "LAB_RODADA": rid, "LAB_PROD_CONFIG": core.CONFIG_DIR},
+                            start_new_session=True)
+    e = rodada(rid)
+    e["pid"] = proc.pid
+    _gravar(os.path.join(p, "estado.json"), e)
+    return rid
+
+
+def parar(rid):
+    e = rodada(rid)
+    open(os.path.join(_pasta(rid), "PARAR"), "w").close()
+    try:
+        if e.get("pid"):
+            os.killpg(os.getpgid(e["pid"]), signal.SIGTERM)
+    except OSError:
+        pass
+    e["status"] = "parada"
+    e["fim"] = time.time()
+    _gravar(os.path.join(_pasta(rid), "estado.json"), e)
+    return True
+
+
+def avaliar(rid, cid, nota_dono, comentario=""):
+    """Sua avaliação de um resultado: vale mais que a do avaliador e entra no próximo treino."""
+    e = rodada(rid)
+    for r in e.get("resultados", []):
+        if r.get("cenario", {}).get("id") == cid:
+            r["avaliacao_dono"] = {"ok": bool(nota_dono), "comentario": str(comentario or "")[:600], "t": time.time()}
+    _gravar(os.path.join(_pasta(rid), "estado.json"), e)
+    cenario_salvar({"id": cid, "avaliacao_dono": {"ok": bool(nota_dono), "comentario": str(comentario or "")[:600],
+                                                  "rodada": rid, "t": time.time()}})
+    return True
+
+
+def aplicar_pacote(rid, itens=None):
+    """✅ Leva os ajustes aprovados no laboratório para o atendimento REAL. itens: índices escolhidos (None = todos)."""
+    import atend_config
+    import cerebro_atend
+    import linhas
+    e = rodada(rid)
+    pac = e.get("pacote") or {}
+    aj = pac.get("ajustes") or []
+    if not aj:
+        raise ValueError("essa rodada não tem ajustes")
+    feitos = []
+    for i, a in enumerate(aj):
+        if itens is not None and i not in itens:
+            continue
+        if a["tipo"] == "diretriz":
+            cerebro_atend.diretriz_add(a["texto"], a.get("para") or "todos", origem="laboratório")
+            feitos.append("📏 " + a["texto"][:100])
+        elif a["tipo"] == "mensagem" and a.get("chave") in atend_config.MENSAGENS:
+            for n in linhas.atendimento_lista():
+                linhas.modulos(n)[2].salvar({"mensagens": {a["chave"]: a["texto"]}})
+            feitos.append("📨 " + atend_config.NOMES_MENSAGENS.get(a["chave"], a["chave"]))
+        elif a["tipo"] == "procedimento":
+            import atendimento
+            arq = os.path.join(atendimento.DIR, "agente", "procedimentos.md")
+            os.makedirs(os.path.dirname(arq), exist_ok=True)
+            with open(arq, "a", encoding="utf-8") as f:
+                f.write(f"\n\n## Ajuste do laboratório ({time.strftime('%d/%m/%Y')})\n{a['texto'].strip()}\n")
+            feitos.append("📘 procedimento: " + a["texto"][:100])
+    e["aplicado"] = {"t": time.time(), "itens": feitos}
+    _gravar(os.path.join(_pasta(rid), "estado.json"), e)
+    try:
+        import rotinas
+        rotinas.avisar_telegram("🧪 Ajustes do laboratório aplicados no atendimento real:\n" + "\n".join("• " + x for x in feitos))
+    except Exception:  # noqa: BLE001
+        pass
+    return feitos
+
+
+def limpar_antigas(manter=15):
+    if not os.path.isdir(RODADAS):
+        return
+    for rid in sorted(os.listdir(RODADAS))[:-manter]:
+        shutil.rmtree(_pasta(rid), ignore_errors=True)
+
+
+def estado():
+    r = rodadas()
+    ultima = rodada(r[0]["id"]) if r else {}
+    for x in ultima.get("resultados", []) or []:
+        x.pop("rastro", None)
+    return {"cenarios": list(cenarios().values()), "rodadas": r, "ultima": ultima, "rodando": rodando(), "cfg": cfg()}
+
+
+if __name__ == "__main__":
+    print("Use pelo painel: 🧠 Cérebro → 🧪 Laboratório", file=sys.stderr)
+    _ = random

@@ -1394,6 +1394,15 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/cerebro":  # 🧠 cérebro do atendimento (tudo para a página)
             import cerebro_atend
             return self._json(cerebro_atend.estado())
+        if url.path == "/api/laboratorio":  # 🧪 laboratório do atendimento
+            import laboratorio
+            return self._json(laboratorio.estado())
+        if url.path == "/api/laboratorio/rodada":
+            import laboratorio
+            r_l = laboratorio.rodada(urllib.parse.parse_qs(url.query).get("id", [""])[0])
+            for x in r_l.get("resultados", []) or []:
+                x.pop("rastro", None)
+            return self._json(r_l)
         if url.path == "/api/cerebro/diagnostico":  # 🩺 rastro de uma conversa (ou a busca de conversas)
             import cerebro_atend
             q = urllib.parse.parse_qs(url.query)
@@ -2164,6 +2173,35 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": False, "erro": "ação desconhecida"}, 400)
             except ValueError as e:
                 return self._json({"ok": False, "erro": str(e)}, 400)
+        if url.path == "/api/laboratorio":  # 🧪 ações do laboratório
+            import laboratorio as lab
+            ac = dados.get("acao")
+            try:
+                if ac == "iniciar":
+                    return self._json({"ok": True, "id": lab.iniciar(dados.get("tipo") or "rodar", dados.get("ids") or None)})
+                if ac == "parar":
+                    return self._json({"ok": lab.parar(str(dados.get("id") or ""))})
+                if ac == "cenario_texto":
+                    return self._json({"ok": True, "id": lab.cenario_de_texto(dados.get("texto"))})
+                if ac == "cenarios_reais":
+                    threading.Thread(target=lab.cenarios_de_reais, args=(max(1, min(int(dados.get("n") or 10), 30)),), daemon=True).start()
+                    return self._json({"ok": True, "msg": "criando os cenários a partir das conversas reais… (1–3 min)"})
+                if ac == "cenario_salvar":
+                    return self._json({"ok": True, "id": lab.cenario_salvar(dados.get("cenario") or {})})
+                if ac == "cenario_apagar":
+                    return self._json({"ok": lab.cenario_apagar(str(dados.get("id") or ""))})
+                if ac == "avaliar":
+                    return self._json({"ok": lab.avaliar(str(dados.get("rodada") or ""), str(dados.get("cenario") or ""),
+                                                         bool(dados.get("ok")), dados.get("comentario") or "")})
+                if ac == "aplicar":
+                    return self._json({"ok": True, "feitos": lab.aplicar_pacote(str(dados.get("rodada") or ""), dados.get("itens"))})
+                if ac == "cfg":
+                    return self._json({"ok": True, "cfg": lab.salvar_cfg(dados.get("cfg") or {})})
+            except (ValueError, KeyError) as e_l:
+                return self._json({"ok": False, "erro": str(e_l)}, 400)
+            except Exception as e_l:  # noqa: BLE001
+                return self._json({"ok": False, "erro": f"{type(e_l).__name__}: {str(e_l)[:200]}"}, 500)
+            return self._json({"ok": False, "erro": "ação desconhecida"}, 400)
         if url.path == "/api/cerebro":  # 🧠 ações do cérebro do atendimento
             import cerebro_atend as cb
             ac = dados.get("acao")
