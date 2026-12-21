@@ -374,12 +374,22 @@ def relatorio(rid):
                f"{f['fase']}: {f.get('aprovados')} aprovados" + (f", média {f.get('media_antes', 0):.1f}→{f.get('media_depois', 0):.1f}"
                                                                  + ("" if f.get("mantido", True) else " (desfeito)") if "media_depois" in f else "")
                for f in e.get("fases", []))]
+    res = sorted(e.get("resultados", []), key=lambda x: x.get("nota", 0))
+    out.append("\nRESUMO (todos os cenários):")
+    for r in res:  # o resumo vem antes: se o arquivo for cortado no envio, nada se perde
+        j = r.get("juiz") or {}
+        falhas = [c["x"] + (f" ({c['detalhe']})" if c.get("detalhe") else "") for c in r.get("checks", []) if not c["ok"]]
+        out.append(f"• {r['cenario'].get('titulo')} — nota {r.get('nota')} {'✅' if r.get('aprovado') else '❌'}"
+                   + (f" | falhou: {'; '.join(falhas)}" if falhas else "")
+                   + (f" | {str(j.get('resumo') or '')[:220]}" if j.get("resumo") else "")
+                   + "".join(f"\n    ✗ [{er.get('origem')}] {str(er.get('o_que'))[:160]}" for er in (j.get("erros") or [])[:3]))
     pac = e.get("pacote") or {}
     if pac.get("ajustes"):
         out.append("\nPACOTE DE AJUSTES:\n" + "\n".join(f"- [{a['tipo']}] {a.get('chave') or a.get('para') or ''}: {a['texto']}" for a in pac["ajustes"]))
     if pac.get("precisa_programa"):
         out.append("\nPRECISA MUDAR O PROGRAMA:\n" + "\n".join("- " + x for x in pac["precisa_programa"]))
-    for r in sorted(e.get("resultados", []), key=lambda x: x.get("nota", 0)):
+    out.append("\nDETALHES (dos piores para os melhores):")
+    for r in res:
         j = r.get("juiz") or {}
         out.append("\n" + "=" * 60 + f"\n{r['cenario'].get('titulo')} · nota {r.get('nota')} · {'APROVADO' if r.get('aprovado') else 'REPROVADO'} · {r.get('fase')}")
         out.append(f"Logins: {r.get('logins')} · Renovações no painel de mentira: {r.get('renovacoes')}")
@@ -398,7 +408,10 @@ def relatorio(rid):
                        + (f"  (cliente pensou: {m['pensamento']})" if m.get("pensamento") else ""))
         if r.get("erro"):
             out.append("ERRO DO LABORATÓRIO:\n" + r["erro"])
-        out.append("RASTRO (o que a leitura de imagem entendeu, o que a IA quis dizer, o que o sistema mudou):\n" + str(r.get("rastro") or "")[-7000:])
+        ras = re.sub(r"(?s)<pensar>.*?</pensar>|<ficha>.*?</ficha>|<\s*pens[^>]*>", "", str(r.get("rastro") or ""))
+        ras = re.sub(r"</?resposta>", "", ras)
+        ras = re.sub(r"\n{3,}", "\n\n", ras)
+        out.append("RASTRO (o que a leitura de imagem entendeu, o que a IA quis dizer, o que o sistema mudou):\n" + ras[-4500:])
     if e.get("avisos_dono"):
         out.append("\nAVISOS QUE IRIAM PARA VOCÊ:\n" + "\n".join(f"- {a['texto'][:300]}" for a in e["avisos_dono"]))
     return "\n".join(out)

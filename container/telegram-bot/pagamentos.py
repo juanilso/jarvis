@@ -651,7 +651,8 @@ def _ler_comprovante(texto):
         return None
     c = {"valor": lido.get("valor"), "data": lido.get("data") or "", "pagador": lido.get("pagador") or "",
          "recebedor": lido.get("recebedor") or "", "chave": lido.get("chave") or "", "id": lido.get("id") or "",
-         "conferido": bool(lido.get("conferido")), "motivo_conf": lido.get("motivo_conf") or "", "leitura": ms[-1]}
+         "conferido": bool(lido.get("conferido")), "motivo_conf": lido.get("motivo_conf") or "", "leitura": ms[-1],
+         "lido_t": lido.get("t")}
     md = re.search(r"(\d{1,2})/(\d{1,2})/(\d{2,4})", c.get("data", ""))
     c["ts"] = None
     if md:
@@ -930,8 +931,12 @@ JA_PAGOU = re.compile(r"(?<!n[aã]o )\b(j[aá] pag\w*|paguei|transferi|depositei
 
 
 def _comprovante_util(c):
-    """Comprovante que ainda pode virar renovação: data dos últimos 3 dias e nunca usado."""
-    if not c or not c.get("ts") or c["ts"] < time.time() - 3 * 86400:
+    """Comprovante que ainda pode virar renovação: data dos últimos 3 dias e nunca usado. Leitura INCERTA (não
+    conferida): a data lida pode ser inventada — vale a hora em que o cliente mandou (últimos 3 dias)."""
+    if not c:
+        return False
+    quando = c.get("ts") if c.get("conferido") else (c.get("lido_t") or c.get("ts"))
+    if not quando or quando < time.time() - 3 * 86400:
         return False
     with _lock:
         usados = _ler().get("comprovantes", {})

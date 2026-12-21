@@ -153,6 +153,7 @@ COMO FUNCIONAM OS APLICATIVOS (regra fixa do dono):
   e o DOSSIÊ ainda não mostra a renovação, NÃO peça nada de novo e NÃO mande esperar: escreva numa linha sozinha
   [[LIBERAR: login]] (o login que o cliente usa AGORA). O sistema confere o pagamento e renova na hora, e a mensagem
   de confirmação sai sozinha. Se faltar algo de verdade, peça só o que falta.
+- NOTAS DO SISTEMA (TIPO:, LOGIN_NA_TELA, COMPROVANTE_LIDO, “nota interna”) são para você: NUNCA copie para o cliente.
 - TROCA DE APP SEM PAGAMENTO: se o cliente ainda tem dias no login ANTIGO (veja o DOSSIÊ) e instalou o app oficial
   (já mandou o login NOVO, que está sem assinatura), escreva numa linha sozinha [[TRANSFERIR: login_antigo > login_novo]]:
   o sistema passa os dias que faltam para o login novo e a confirmação sai sozinha. Não cobre de novo.
@@ -911,8 +912,23 @@ def _limpar_trecho(t):
     return re.sub(r"[ \t]{2,}", " ", t).strip()
 
 
+_INTERNO = re.compile(r"N[ÃA]O [ÉE] COMPROVANTE DE PAGAMENTO|datas/valores desta (tela|imagem)|COMPROVANTE_LIDO|LOGIN_NA_TELA|"
+                      r"leitura INCERTA|^\s*TIPO:|nota interna|\[IMAGEM DO CLIENTE|\[V[ÍI]DEO DO CLIENTE", re.I | re.M)
+
+
+def sem_interno(texto):
+    """Tira frases internas que a IA copiou das notas do sistema (“NÃO é comprovante de pagamento: datas/valores desta
+    tela…”) e troca **negrito** (Markdown) pelo *negrito* do WhatsApp."""
+    t = re.sub(r"\*\*([^*\n]+)\*\*", r"*\1*", str(texto or ""))
+    if not _INTERNO.search(t):
+        return t
+    partes = [p for p in re.split(r"(?<=[.!?\n])\s*", t) if p.strip() and not _INTERNO.search(p)]
+    return " ".join(partes).strip()
+
+
 def sem_marca_ia(texto):
     """Tira da resposta qualquer menção ao modelo/empresa de IA (o cliente fala com o assistente da empresa)."""
+    texto = sem_interno(texto)
     if not _MARCA.search(texto):
         return texto.strip()
     saida = []
@@ -942,6 +958,12 @@ def _lembrar_frase(resposta):
         e = _ler_estado()
         e["frases_recentes"] = (e.get("frases_recentes", []) + [[primeira, time.time()]])[-15:]
         _salvar_estado(e)
+
+
+ERRO_GATEWAY = re.compile(r"^\W*(o modelo [^.]{0,40}est[aá] com alta demanda|servi[cç]o (temporariamente )?(sobrecarregado|"
+                          r"indispon[ií]vel)|tente novamente em (alguns|instantes|breve)|alta demanda no momento|overloaded|"
+                          r"rate.?limit|too many requests|service (temporarily )?unavailable|please try again|try again (later|in))",
+                          re.I)
 
 
 def _chamar_modelo(sistema, msgs, max_tokens=450, temperatura=None, forte=None, tempo=60, perfil=None, modelos=None):
@@ -987,6 +1009,10 @@ def _chamar_modelo(sistema, msgs, max_tokens=450, temperatura=None, forte=None, 
                     texto = "".join(b.get("text", "") for b in j.get("content", []) if b.get("type") == "text").strip()
                 except Exception as e2:  # noqa: BLE001
                     erros.append(f"{modelo} (vazio; sem esforço): {type(e2).__name__}")
+            if texto and ERRO_GATEWAY.search(texto) and len(texto) < 400:
+                # o gateway devolveu o AVISO de sobrecarga como se fosse a resposta (ia para o cliente!): próximo modelo
+                erros.append(f"{modelo}: gateway ocupado ({texto[:60]})")
+                continue
             if texto:
                 if not perfil and forte is None and not getattr(_TURNO, "forte", False) and modelo != os.environ.get("ATENDIMENTO_MODELO"):
                     os.environ["ATENDIMENTO_MODELO"] = modelo
@@ -2778,12 +2804,21 @@ def modelos_visao(forcar=False):
         import random as _r
         from PIL import Image, ImageDraw, ImageFont
         cod = str(_r.randint(1000, 9999)) + _r.choice("KMRTX")
-        im = Image.new("RGB", (480, 200), "white")
+        valor = f"{_r.randint(11, 99)},{_r.randint(10, 99)}"
+        im = Image.new("RGB", (720, 1280), "white")  # como um comprovante de celular (em pé, com várias linhas)
+        dr = ImageDraw.Draw(im)
         try:
-            fonte = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 72)
+            f1 = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 34)
+            f2 = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 56)
         except OSError:
-            fonte = ImageFont.load_default()
-        ImageDraw.Draw(im).text((40, 55), cod, fill="black", font=fonte)
+            f1 = f2 = ImageFont.load_default()
+        dr.rectangle((0, 0, 720, 140), fill=(30, 90, 160))
+        dr.text((40, 45), "Comprovante de Pix", fill="white", font=f1)
+        dr.text((40, 260), "Valor", fill=(110, 110, 110), font=f1)
+        dr.text((40, 310), f"R$ {valor}", fill="black", font=f2)
+        for i, (k, v) in enumerate((("Data", time.strftime("%d/%m/%Y")), ("Código de teste", cod), ("Tipo", "Pix"))):
+            dr.text((40, 520 + i * 130), k, fill=(110, 110, 110), font=f1)
+            dr.text((40, 565 + i * 130), v, fill="black", font=f1)
         b = io.BytesIO()
         im.save(b, "JPEG", quality=90)
         img = base64.b64encode(b.getvalue()).decode()
@@ -2797,9 +2832,9 @@ def modelos_visao(forcar=False):
             try:
                 r = _chamar_modelo("Responda só o código.", [{"role": "user", "content": [
                     {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": img}},
-                    {"type": "text", "text": "Qual código está escrito nesta imagem? Responda só o código."}]}],
-                    max_tokens=30, tempo=60, modelos=[m])
-                (ok if cod.lower() in r.lower() else nao).append(m)
+                    {"type": "text", "text": "Neste comprovante, qual é o “Código de teste” e o valor? Responda só: código; valor"}]}],
+                    max_tokens=40, tempo=60, modelos=[m])
+                (ok if cod.lower() in r.lower() and valor.replace(",", "") in re.sub(r"\D", "", r) else nao).append(m)
                 det[m] = r.strip()[:60]
             except Exception as x:  # noqa: BLE001
                 nao.append(m)
@@ -2991,21 +3026,27 @@ def _marcar_comprovante(chat, imgs, desc, texto_arquivo="", dica=""):
     desc = re.sub(r"(?im)^\s*COMPROVANTE\s*\|.*$", "", desc or "").strip()
     cliente_diz = bool(DIZ_COMPROVANTE.search(dica or ""))
     if not cliente_diz and re.search(r"TIPO:\s*(TELA DE APLICATIVO|TELA DE PAGAR)", desc, re.I) and not re.search(r"comprovante|pix enviado", desc, re.I):
-        return desc + "\n(NÃO é comprovante de pagamento: datas/valores desta tela não valem como pagamento)"
+        return desc + "\n(nota interna, não repita ao cliente: esta tela não é comprovante; datas e valores dela não valem como pagamento)"
     if not cliente_diz and not PARECE_COMPROVANTE.search(desc + " " + (texto_arquivo or "")):
         return desc
     try:
         import comprovante_leitor
-        leitura = comprovante_leitor.analisar(sys.modules[__name__], imgs, texto_arquivo)
+        ocr = ""
+        try:  # o TEXTO da imagem lido pela VPS (tesseract): não inventa — vale como prova contra leitura inventada
+            ocr = _ocr(imgs)
+        except Exception:  # noqa: BLE001
+            pass
+        leitura = comprovante_leitor.analisar(sys.modules[__name__], imgs, texto_arquivo, ocr=ocr)
     except Exception as x:  # noqa: BLE001
         print("atendimento: leitura do comprovante:", type(x).__name__, str(x)[:120], flush=True)
         return desc + "\n(não consegui conferir se é comprovante: peça um print mais nítido, se for)"
     if not leitura:
         return desc
     if leitura.get("tipo") != "comprovante_bancario":
-        return desc + (f"\nNÃO É COMPROVANTE DE PAGAMENTO ({leitura.get('tipo')}: {leitura.get('por_que') or ''}). Não trate como "
-                       "pagamento; datas e valores desta imagem não valem como pagamento.")
-    return desc + "\n" + comprovante_leitor.guardar(chat, leitura)
+        return desc + (f"\n(nota interna, não repita ao cliente: a leitura do comprovante diz que não é comprovante — "
+                       f"{leitura.get('tipo')}: {leitura.get('por_que') or ''}; não trate como pagamento)")
+    # é comprovante: só a leitura estrita vale (a descrição geral podia ter inventado valor, data, “tela de QR code”…)
+    return "TIPO: COMPROVANTE BANCÁRIO\n" + comprovante_leitor.guardar(chat, leitura)
 
 
 def _ler_pdf(caminho, nome_arq="", chat=""):
@@ -3554,9 +3595,14 @@ def _responder(chat, nome, minha):
                                       r"ativa(do|r)? (logo|j[aá]|em)|pode aguardar|em instantes|j[aá] j[aá]", re.I)
                 frases = [f for f in re.split(r"(?<=[.!?\n])\s+", resto or "") if f.strip() and not promessa.search(f)]
                 resto = " ".join(frases).strip()
+                if re.search(r"liber|ativ|renov|process|confirma|acelera|assim que sair", resto, re.I):
+                    resto = ""  # o resto também falava da liberação: fica só a verdade (sem duas versões na mesma mensagem)
                 pagamentos._fato(chat, f"A LIBERAÇÃO NÃO FOI FEITA: {motivo_l}. Não diga que está tudo certo nem que "
                                        "libera em breve: diga o que falta, ou que o responsável já foi chamado.")
-                honesto = ("Ainda não localizei o pagamento por aqui para liberar 😕 Já chamei o responsável para "
+                honesto = ("O seu comprovante já está comigo e está com o responsável para a conferência final 🙏 "
+                           "Assim que ele confirmar, eu te aviso por aqui — não precisa mandar nada de novo."
+                           if re.search(r"confer|n[aã]o confirm|incert|n[aã]o serve sozinho|leitura|n[aã]o passou", motivo_l or "", re.I) else
+                           "Ainda não localizei o pagamento por aqui para liberar 😕 Já chamei o responsável para "
                            "conferir com prioridade e te aviso assim que ele confirmar."
                            if re.search(r"n[aã]o h[aá] pagamento|sem uso|comprovante", motivo_l or "", re.I) else
                            "Ainda não consegui concluir a liberação por aqui 😕 Já chamei o responsável para resolver "

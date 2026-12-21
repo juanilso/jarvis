@@ -111,6 +111,18 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.41.0 — 🧾 O OCR da VPS confere o comprovante + o aviso de “sobrecarga” não vai mais ao cliente
+
+Do 3º relatório do 🧪 laboratório:
+
+- **“Servico temporariamente sobrecarregado. Tente novamente…” foi ENVIADO ao cliente** (e “O modelo Fable 5 está com alta demanda” virou a “avaliação”). O seu gateway devolve esse aviso como se fosse a resposta. Agora esse texto é tratado como erro: tenta o próximo modelo — nunca vai para o cliente.
+- **Comprovante: o OCR da VPS (tesseract) vira prova.** Mesmo os modelos que “enxergam” inventaram comprovantes (“R$ 27,99 em 18/11/2024, CNPJ…”, “tela CONECTANDO… SSID NETGEAR62”). Agora o texto da imagem lido pela própria VPS (que não inventa) vai junto para as IAs e decide: a leitura que bate com o valor e a data do OCR vale (uma IA + OCR = confirmado); se duas IAs inventaram igual e uma terceira leu certo, vale a certa; se nenhuma bateu, fica o valor/data do OCR para você conferir (sem renovar sozinho).
+- O teste “quem enxerga imagem” agora usa um comprovante em pé, com valor e código (como o uso real) — o código sozinho era fácil demais.
+- Quando a leitura estrita confirma que é comprovante, a descrição geral (que pode inventar) sai da conversa: a IA vê só o comprovante lido.
+- **Nota interna não vai ao cliente**: “NÃO é comprovante de pagamento: datas/valores desta tela…” saiu numa resposta. Agora notas do sistema (TIPO, LOGIN_NA_TELA, COMPROVANTE_LIDO, “nota interna”) são tiradas da resposta; e **negrito** vira *negrito* do WhatsApp.
+- **Comprovante em conferência + LIBERAR**: a resposta diz que o comprovante está com o responsável (não “não localizei o pagamento”), e sem a promessa da IA junto. Comprovante de leitura incerta continua valendo pela hora em que chegou (a data lida podia ser inventada).
+- 🧪 Os logins do laboratório agora são só números (como os de verdade — os com letras eram invenção do simulador; a sua base pedindo “só números” pode estar certa). O relatório começa com o RESUMO de todos os cenários (se for cortado no envio, nada se perde) e não traz mais o rascunho interno da IA.
+
 ## Jarvis 2.40.0 — 🔗 O link de pagamento tinha virado o da Play Store (+ leitura incerta não vira “fato”)
 
 Do 2º relatório do 🧪 laboratório (os cenários “troca de app”, “comprovante + login” e “já foi feito?” já saíram CERTOS — a nota 0 era do avaliador quebrado):

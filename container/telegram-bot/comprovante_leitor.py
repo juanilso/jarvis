@@ -120,9 +120,20 @@ def _leitura_gemini(at, imgs, extra=""):
     return _json(at._gemini_midia(PEDIDO + (("\n\nTexto extraído do arquivo:\n" + extra[:1500]) if extra else ""), partes))
 
 
-def analisar(at, imgs, texto_arquivo=""):
-    """Lê a imagem como comprovante, duas vezes e de forma independente. Devolve a leitura (dict) ou None se não for
-    comprovante bancário."""
+def _ocr_fatos(ocr):
+    """Valores (R$) e datas que o OCR (tesseract, na VPS) leu na imagem."""
+    t = str(ocr or "")
+    valores = {_num(m) for m in re.findall(r"R\$\s*([\d.]+,\d{2})", t)} - {None}
+    datas = {_dia(m) for m in re.findall(r"\b\d{1,2}/\d{1,2}/\d{2,4}\b", t)} - {None}
+    return valores, datas
+
+
+def analisar(at, imgs, texto_arquivo="", ocr=""):
+    """Lê a imagem como comprovante, duas vezes e de forma independente (+ o OCR da VPS, que não inventa). Devolve a
+    leitura (dict) ou None se não for comprovante bancário."""
+    ocr_v, ocr_d = _ocr_fatos(ocr)
+    if ocr:  # as IAs também recebem o texto do OCR para conferir com a imagem
+        texto_arquivo = ((texto_arquivo or "") + "\nTexto lido da imagem por OCR (pode ter erros de letra): " + ocr[:1200]).strip()
     a = None
     try:
         a = _leitura_claude(at, imgs, "paulo", texto_arquivo)
@@ -141,9 +152,12 @@ def analisar(at, imgs, texto_arquivo=""):
     if not a or a.get("tipo") != "comprovante_bancario":
         return {"tipo": (a or {}).get("tipo") or "ilegivel", "por_que": (a or {}).get("por_que") or ""} if a else None
     v_a, d_a = _num(a.get("valor")), _dia(a.get("data"))
+    todas = [x for x in (a, b) if x]
     if not (b and b.get("tipo") == "comprovante_bancario" and _num(b.get("valor")) == v_a and _dia(b.get("data")) == d_a):
         try:  # 🔁 as duas não bateram: a IA mais forte lê uma 3ª vez e desempata (2 de 3)
             t3 = _leitura_claude(at, imgs, "cerebro", texto_arquivo)
+            if t3:
+                todas.append(t3)
             if t3 and t3.get("tipo") == "comprovante_bancario":
                 if _num(t3.get("valor")) == v_a and _dia(t3.get("data")) == d_a:
                     b = t3
@@ -153,10 +167,27 @@ def analisar(at, imgs, texto_arquivo=""):
                     v_a, d_a = _num(a.get("valor")), _dia(a.get("data"))
         except Exception as x:  # noqa: BLE001
             print("comprovante: 3ª leitura:", type(x).__name__, str(x)[:100], flush=True)
+    bate = lambda x: bool(x) and x.get("tipo") == "comprovante_bancario" and _num(x.get("valor")) in ocr_v \
+        and _dia(x.get("data")) in ocr_d  # noqa: E731
+    if ocr_v and ocr_d and not bate(a):
+        certa = next((x for x in todas if bate(x)), None)
+        if certa:  # o OCR confirma OUTRA leitura (mesmo que duas IAs tenham inventado igual): vale a confirmada
+            a, b = certa, a
+            v_a, d_a = _num(a.get("valor")), _dia(a.get("data"))
+    ocr_ok = bool(ocr_v and ocr_d) and bate(a)
+    if ocr_v and ocr_d and not ocr_ok and len(ocr_v) == 1 and len(ocr_d) == 1:
+        # nenhuma IA bateu com o texto da imagem: guarda o que o OCR leu (para você conferir), sem renovar sozinho
+        v_a, d_a = next(iter(ocr_v)), next(iter(ocr_d))
+        a = dict(a, valor=v_a, data="%02d/%02d/%04d" % d_a, hora="", por_que="valor e data pelo OCR (as IAs leram diferente)")
     ids = " ".join(str(x.get("id_transacao") or "") for x in (a, b or {})) + " " + (texto_arquivo or "")
     prova_id = e2e_confere(ids, d_a)
-    concordam = bool(b) and b.get("tipo") == "comprovante_bancario" and _num(b.get("valor")) == v_a and _dia(b.get("data")) == d_a
-    motivo = ("leituras independentes bateram (valor e data)" if concordam else
+    concordam = (bool(b) and b.get("tipo") == "comprovante_bancario" and _num(b.get("valor")) == v_a and _dia(b.get("data")) == d_a
+                 and (not (ocr_v and ocr_d) or ocr_ok))  # se o OCR leu valor e data, as IAs têm que bater com ele
+    if ocr_ok and not concordam:
+        concordam = True  # uma IA + o OCR da VPS (que não inventa) leram o mesmo valor e a mesma data
+    motivo = ("a leitura bateu com o texto da imagem (OCR da VPS)" if concordam and ocr_ok and not (
+        bool(b) and _num(b.get("valor")) == v_a and _dia(b.get("data")) == d_a) else
+              "leituras independentes bateram (valor e data)" if concordam else
               "ID PIX válido com a data do comprovante" if prova_id else
               ("a 2ª leitura não confirmou: " + (f"leu {b.get('tipo')} / {b.get('valor')} / {b.get('data')}" if b else "indisponível")))
     m_id = E2E.search(ids.replace(" ", ""))

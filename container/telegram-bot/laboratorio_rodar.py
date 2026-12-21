@@ -356,7 +356,9 @@ def _ler_json_ia(r):
 
 
 def gerar_login():
-    return random.choice(["", "tv", "u"]) + "".join(random.choices(string.digits, k=random.choice((6, 7, 8))))
+    """Login de teste no formato dos logins de verdade (só números). LAB_LOGIN_LETRAS=1 volta a misturar letras."""
+    pre = random.choice(["", "tv", "u"]) if os.environ.get("LAB_LOGIN_LETRAS") == "1" else ""
+    return pre + str(random.randint(1, 9)) + "".join(random.choices(string.digits, k=random.choice((5, 6, 7))))
 
 
 def _conversa_txt(trans):
