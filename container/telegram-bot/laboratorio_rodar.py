@@ -427,6 +427,10 @@ def conferir(c, ctx, trans):
 JUIZ = """Você é o AVALIADOR de um teste de atendimento de IPTV no WhatsApp (Juliana atende; Paulo supervisiona; o
 SISTEMA manda algumas mensagens prontas e faz as renovações). O cliente era uma IA seguindo um roteiro.
 Avalie com rigor como um DONO exigente avaliaria. Use as INFORMAÇÕES OFICIAIS e a ORIENTAÇÃO DO CÉREBRO como verdade.
+Avalie o que a atendente PODIA fazer com o que o sistema tem: mandar o link oficial, indicar o app oficial, renovar com
+pagamento confirmado ([[LIBERAR]]), passar dias na troca de app ([[TRANSFERIR]]), chamar o Paulo/dono. O sistema NÃO tem
+“validar sincronização”, nem consulta de servidor/lista de canais: não exija isso. Comprovante que não pôde ser confirmado
+vai para o responsável conferir — dizer isso com clareza (sem prometer prazo, sem pedir de novo) é o CERTO.
 Use o RASTRO para dizer a ORIGEM de cada erro: resposta_ia (o que a IA escreveu), mensagem_pronta (texto pronto do
 sistema), fluxo_pagamento (o sistema de pagamento decidiu errado), trava_sistema (uma trava mudou a resposta),
 leitura_midia (leu errado a imagem), base_desatualizada (a base/diretriz ensinou errado), paulo, outro.

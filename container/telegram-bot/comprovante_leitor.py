@@ -107,17 +107,27 @@ def _leitura_claude(at, imgs, perfil, extra=""):
     if hasattr(at, "modelos_visao") and not vis:
         raise RuntimeError("nenhum modelo Claude do gateway enxerga imagem")
     ordem = [m for m in at._lista_perfil(perfil) if m in vis] + [m for m in vis if m not in at._lista_perfil(perfil)]
+    if ordem and hasattr(at, "imagens_para"):  # do jeito que o modelo enxerga (inteira ou em partes)
+        conteudo = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": b}}
+                    for b in at.imagens_para(ordem[0], imgs)] + [conteudo[-1]]
+        ordem = ordem[:1] + [m for m in ordem[1:] if at._VISAO.get("modo", {}).get(m) == at._VISAO.get("modo", {}).get(ordem[0])]
     r = at._chamar_modelo("Você lê comprovantes bancários com rigor e responde só JSON.",
                           [{"role": "user", "content": conteudo}], max_tokens=600, tempo=90, perfil=perfil,
                           modelos=ordem or None)
     if getattr(at, "CEGO", None) and at.CEGO.search(r or ""):
         raise RuntimeError("o modelo não recebeu a imagem")
-    return _json(r)
+    j = _json(r)
+    if isinstance(j, dict):
+        j["_modelo"] = str(getattr(getattr(at, "_TURNO", None), "modelo_usado", "") or "").split(" ")[0]
+    return j
 
 
 def _leitura_gemini(at, imgs, extra=""):
     partes = [{"inline_data": {"mime_type": "image/jpeg", "data": b}} for b in imgs]
-    return _json(at._gemini_midia(PEDIDO + (("\n\nTexto extraído do arquivo:\n" + extra[:1500]) if extra else ""), partes))
+    j = _json(at._gemini_midia(PEDIDO + (("\n\nTexto extraído do arquivo:\n" + extra[:1500]) if extra else ""), partes))
+    if isinstance(j, dict):
+        j["_modelo"] = "gemini"
+    return j
 
 
 def _ocr_fatos(ocr):
@@ -147,6 +157,19 @@ def analisar(at, imgs, texto_arquivo="", ocr=""):
             b = _leitura_claude(at, imgs, "juliana", texto_arquivo)
         except Exception as x:  # noqa: BLE001
             print("comprovante: 2ª leitura:", type(x).__name__, str(x)[:100], flush=True)
+    if not a and not b and ocr and len(ocr) > 40:
+        # nenhuma IA enxergou (gateway sem visão e Gemini sobrecarregado): uma IA lê o TEXTO do OCR (não inventa
+        # imagem: só organiza o texto). Confirma sozinho só se o ID PIX bater com a data.
+        try:
+            a = _json(at._chamar_modelo("Você organiza o texto de comprovantes bancários e responde só JSON.",
+                                        [{"role": "user", "content": PEDIDO + "\n\nNão há imagem: use SÓ este texto, lido da "
+                                          "imagem por OCR (pode ter erros de letra; não invente nada que não esteja nele):\n"
+                                          + ocr[:1500]}], max_tokens=600, tempo=90, perfil="paulo"))
+            if a:
+                a["por_que"] = (a.get("por_que") or "") + " (lido do texto da imagem, OCR)"
+                a["_so_ocr"] = True
+        except Exception as x:  # noqa: BLE001
+            print("comprovante: leitura pelo texto (OCR):", type(x).__name__, str(x)[:100], flush=True)
     if (not a or a.get("tipo") != "comprovante_bancario") and b and b.get("tipo") == "comprovante_bancario":
         a, b = b, a  # a 1ª leitura falhou ou não viu comprovante, mas a 2ª viu: a 3ª (abaixo) desempata
     if not a or a.get("tipo") != "comprovante_bancario":
@@ -158,11 +181,13 @@ def analisar(at, imgs, texto_arquivo="", ocr=""):
             t3 = _leitura_claude(at, imgs, "cerebro", texto_arquivo)
             if t3:
                 todas.append(t3)
-            if t3 and t3.get("tipo") == "comprovante_bancario":
-                if _num(t3.get("valor")) == v_a and _dia(t3.get("data")) == d_a:
+            # desempate só vale de OUTRO modelo (o mesmo modelo lendo 2× erra igual) — o OCR, abaixo, decide de qualquer jeito
+            mesmo = lambda x: bool(x) and t3 and (t3.get("_modelo") or "?") == (x.get("_modelo") or "?")  # noqa: E731
+            if t3 and t3.get("tipo") == "comprovante_bancario" and not (mesmo(a) and mesmo(b or {})):
+                if _num(t3.get("valor")) == v_a and _dia(t3.get("data")) == d_a and not mesmo(a):
                     b = t3
                 elif b and b.get("tipo") == "comprovante_bancario" and _num(t3.get("valor")) == _num(b.get("valor")) \
-                        and _dia(t3.get("data")) == _dia(b.get("data")):
+                        and _dia(t3.get("data")) == _dia(b.get("data")) and not mesmo(b):
                     a = t3  # a 1ª leu errado: vale o que as outras duas leram
                     v_a, d_a = _num(a.get("valor")), _dia(a.get("data"))
         except Exception as x:  # noqa: BLE001
@@ -179,19 +204,23 @@ def analisar(at, imgs, texto_arquivo="", ocr=""):
         # nenhuma IA bateu com o texto da imagem: guarda o que o OCR leu (para você conferir), sem renovar sozinho
         v_a, d_a = next(iter(ocr_v)), next(iter(ocr_d))
         a = dict(a, valor=v_a, data="%02d/%02d/%04d" % d_a, hora="", por_que="valor e data pelo OCR (as IAs leram diferente)")
-    ids = " ".join(str(x.get("id_transacao") or "") for x in (a, b or {})) + " " + (texto_arquivo or "")
-    prova_id = e2e_confere(ids, d_a)
+    # cada pedaço separado por “|” (antes ia tudo grudado e o ID “emendava” no texto do OCR: nunca era reconhecido)
+    pedacos = [str(x.get("id_transacao") or "").replace(" ", "") for x in (a, b or {})] + \
+        [t.replace(" ", "") for t in re.findall(r"E\s?\d[\d\s]{10,24}[A-Za-z0-9\s]{8,16}", texto_arquivo or "")] + \
+        re.findall(r"\bE\d{8}20\d{6,10}[A-Za-z0-9]{0,11}", texto_arquivo or "")
+    ids = "|".join(p for p in pedacos if p)
+    prova_id = any(e2e_confere(p, d_a) for p in ids.split("|"))
     concordam = (bool(b) and b.get("tipo") == "comprovante_bancario" and _num(b.get("valor")) == v_a and _dia(b.get("data")) == d_a
                  and (not (ocr_v and ocr_d) or ocr_ok))  # se o OCR leu valor e data, as IAs têm que bater com ele
-    if ocr_ok and not concordam:
-        concordam = True  # uma IA + o OCR da VPS (que não inventa) leram o mesmo valor e a mesma data
+    if ocr_ok and not concordam and not a.get("_so_ocr"):
+        concordam = True  # uma IA (que viu a imagem) + o OCR da VPS (que não inventa) leram o mesmo valor e data
     motivo = ("a leitura bateu com o texto da imagem (OCR da VPS)" if concordam and ocr_ok and not (
         bool(b) and _num(b.get("valor")) == v_a and _dia(b.get("data")) == d_a) else
               "leituras independentes bateram (valor e data)" if concordam else
               "ID PIX válido com a data do comprovante" if prova_id else
               ("a 2ª leitura não confirmou: " + (f"leu {b.get('tipo')} / {b.get('valor')} / {b.get('data')}" if b else "indisponível")))
-    m_id = E2E.search(ids.replace(" ", ""))
-    solto = re.search(r"\bE\d{8}(20\d{2})(\d{2})(\d{2})", ids.replace(" ", ""))  # parece ID PIX (mesmo incompleto)
+    m_id = E2E.search(ids)
+    solto = re.search(r"\bE\d{8}(20\d{2})(\d{2})(\d{2})", ids)  # parece ID PIX (mesmo incompleto)
     data_id_ok = bool(solto) and bool(d_a) and (int(solto.group(1)), int(solto.group(2)), int(solto.group(3))) in {
         (d_a[2], d_a[1], d_a[0])} | {tuple(time.localtime(time.mktime((d_a[2], d_a[1], d_a[0], 12, 0, 0, 0, 0, -1)) + k * 86400)[:3])
                                    for k in (-1, 1)}

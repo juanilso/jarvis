@@ -909,6 +909,17 @@ def _sem_pagamento(chat, texto):
         return msg
     if not login:
         return None
+    if not c and not JA_PAGOU.search(_sem_midia(texto)) and _migrando_app(chat, texto=texto):
+        # 📲 troca de app SEM pagamento: o login ANTIGO desta conversa ainda tem dias → passa para o login novo
+        for velho in [x for x in _logins_da_conversa(chat) if x.lower() != login.lower()][:3]:
+            try:
+                if float(_consultar_cache(velho).get("exp") or 0) > time.time() + 86400:
+                    msg_t, motivo_t = transferir_dias(chat, velho, login)
+                    if msg_t:
+                        return msg_t
+                    print(f"pagamentos: transferência {velho} → {login} não feita: {motivo_t}", flush=True)
+            except Exception:  # noqa: BLE001
+                continue
     if _ja_pediu_comprovante(chat):  # já pediu: não repete a mesma mensagem (a Juliana conduz)
         _fato(chat, f"Você JÁ pediu o comprovante para o login {login}. Não peça de novo do mesmo jeito: pergunte se ele "
                     "pagou por PIX e se consegue mandar o print do comprovante; se ele disser que já mandou e nada chegou, "
@@ -1101,6 +1112,31 @@ def guarda_comprovante(chat, texto_cliente, resposta):
             "Não encontrei o seu comprovante por aqui 😕 Já chamei o responsável para verificar com você — "
             "não precisa reenviar agora.")
     return None
+
+
+def login_trocado(chat, texto_cliente, resposta):
+    """🔢 A resposta chama de LOGIN um número que nunca apareceu nesta conversa (ex.: o telefone/chave PIX da base, 2145183698)?
+    Troca pelo login de verdade do cliente quando ele é um só. Devolve (texto, [números trocados])."""
+    hist = ""
+    try:
+        import linhas
+        for n_l in linhas.lista():
+            hist += " ".join(str(m.get("x", "")) for m in linhas.modulos(n_l)[0]._historico(chat)[-40:])
+    except Exception:  # noqa: BLE001
+        pass
+    hist += " " + str(texto_cliente or "")
+    conhecidos = set(_logins_da_conversa(chat))
+    perto = [m for m in re.finditer(r"(?:login|usu[aá]rio|acesso|cadastro)\W{0,4}(?:\w+\W{1,3}){0,3}?\*?(\d{6,12})\*?(?!\d)",
+                                    resposta or "", re.I) if m.group(1) not in hist and m.group(1) not in conhecidos]
+    falsos = sorted({m.group(1) for m in perto})
+    if not falsos:
+        return resposta, []
+    if len(conhecidos) != 1:
+        return resposta, falsos
+    real = next(iter(conhecidos))
+    for m in reversed(perto):  # troca SÓ onde o número aparece como login (o mesmo número como telefone fica)
+        resposta = resposta[:m.start(1)] + real + resposta[m.end(1):]
+    return resposta, falsos
 
 
 def transferir_dias(chat, velho, novo):

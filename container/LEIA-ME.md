@@ -111,6 +111,19 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.42.0 — 🧾 Comprovante confirmado mesmo sem IA que enxergue (OCR + ID PIX) e troca de app passa os dias sozinha
+
+Do 4º relatório do 🧪 laboratório (2 de 11 aprovados; o resumo de todos os cenários chegou inteiro):
+
+- **Nenhuma IA enxergou o comprovante** (nenhum Claude passou no teste novo e o Gemini estava sobrecarregado, erro 503) — só o OCR da VPS leu, e leu perfeito (“R$ 25,00 · 21/12/2026 12:09 · ID E3666…”). Mas a leitura do comprovante exigia uma IA que enxergasse, então o comprovante era descartado e o LIBERAR dizia “não há pagamento”. Agora: sem IA que enxergue, uma IA organiza o TEXTO do OCR (sem imagem, não tem o que inventar) e o **ID PIX com a data** confirma sozinho.
+- **Bug antigo do ID PIX**: o ID era “colado” no texto do OCR sem separação e nunca era reconhecido como prova. Corrigido.
+- **Desempate da 3ª leitura** só vale se vier de OUTRO modelo (o mesmo modelo lendo duas vezes erra igual) — o OCR continua decidindo quando lê valor e data.
+- **Imagem em partes**: o teste “quem enxerga” agora também tenta a imagem dividida de cima para baixo (se o gateway encolhe imagem grande, em partes dá para ler). Quem passa assim recebe sempre as imagens em partes. O quadro 👁 mostra “[inteira]” ou “[partes]”.
+- **Gemini sobrecarregado (503/429)**: tenta outro modelo Gemini flash antes de desistir.
+- **Troca de app SEM pagamento passa os dias sozinha**: o cliente que ainda tinha 12 dias, trocou de app e mandou o login novo recebia “me envie o comprovante”. Agora o sistema passa os dias do login antigo da conversa para o novo e confirma (uma vez por login, o novo sem assinatura; você é avisado no resumo). Quem diz que pagou não entra nisso.
+- **🔢 Número que não é login**: a IA chamava de “login” um número que nunca apareceu na conversa (o 2145183698 / “214518…” que se repetia — parece um telefone (21) 4518-3698 da sua base). Quando o cliente tem um login só, a resposta troca pelo certo (só onde o número aparece como login).
+- 🧪 Avaliador: não cobra mais “validar sincronização” (o sistema não tem isso) e considera certo avisar que o comprovante está com o responsável quando não deu para confirmar.
+
 ## Jarvis 2.41.0 — 🧾 O OCR da VPS confere o comprovante + o aviso de “sobrecarga” não vai mais ao cliente
 
 Do 3º relatório do 🧪 laboratório:

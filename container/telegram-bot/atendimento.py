@@ -2827,21 +2827,67 @@ def modelos_visao(forcar=False):
             for m in _lista_perfil(p):
                 if m not in vistos:
                     vistos.append(m)
-        ok, nao, det = [], [], {}
+        ok, nao, det, modo = [], [], {}, {}
+
+        def leu(m, imgs_t):
+            r = _chamar_modelo("Responda só o código.", [{"role": "user", "content": [
+                {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": b}} for b in imgs_t] + [
+                {"type": "text", "text": "Neste comprovante (pode vir em partes, de cima para baixo), qual é o “Código de "
+                                         "teste” e o valor? Responda só: código; valor"}]}], max_tokens=40, tempo=60, modelos=[m])
+            return r, cod.lower() in r.lower() and valor.replace(",", "") in re.sub(r"\D", "", r)
         for m in vistos:
             try:
-                r = _chamar_modelo("Responda só o código.", [{"role": "user", "content": [
-                    {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": img}},
-                    {"type": "text", "text": "Neste comprovante, qual é o “Código de teste” e o valor? Responda só: código; valor"}]}],
-                    max_tokens=40, tempo=60, modelos=[m])
-                (ok if cod.lower() in r.lower() and valor.replace(",", "") in re.sub(r"\D", "", r) else nao).append(m)
-                det[m] = r.strip()[:60]
+                r, bom = leu(m, [img])  # a imagem inteira
+                if bom:
+                    modo[m] = "inteira"
+                else:
+                    r2, bom2 = leu(m, _em_partes([img]))  # em partes (se o gateway encolhe imagem grande, em partes dá)
+                    if bom2:
+                        modo[m] = "partes"
+                    r = f"inteira: {r.strip()[:40]} · em partes: {r2.strip()[:40]}"
+                (ok if m in modo else nao).append(m)
+                det[m] = (f"[{modo[m]}] " if m in modo else "") + r.strip()[:90]
             except Exception as x:  # noqa: BLE001
                 nao.append(m)
                 det[m] = f"erro: {str(x)[:60]}"
-        _VISAO.update(t=time.time(), ok=ok, nao=nao, detalhe=det, codigo=cod)
-        print(f"atendimento: modelos que enxergam imagem: {ok or 'nenhum'} · não enxergam: {nao}", flush=True)
+        _VISAO.update(t=time.time(), ok=ok, nao=nao, detalhe=det, codigo=cod, modo=modo)
+        print(f"atendimento: modelos que enxergam imagem: {[(m, modo[m]) for m in ok] or 'nenhum'} · não: {nao}", flush=True)
         return list(ok)
+
+
+def _em_partes(imagens, max_partes=3):
+    """Imagem comprida (print de celular, comprovante) em pedaços de cima para baixo, com sobra entre eles."""
+    import base64
+    import io
+    from PIL import Image
+    out = []
+    for b in imagens:
+        try:
+            im = Image.open(io.BytesIO(base64.b64decode(b))).convert("RGB")
+        except Exception:  # noqa: BLE001
+            out.append(b)
+            continue
+        w, h = im.size
+        if h <= w * 1.25:
+            out.append(b)
+            continue
+        alt = max(int(w * 0.9), -(-h // max_partes) + int(w * 0.1))
+        passo = max(1, alt - int(w * 0.1))
+        y = 0
+        while y < h and len(out) < 8:
+            pc = im.crop((0, y, w, min(h, y + alt)))
+            bb = io.BytesIO()
+            pc.save(bb, "JPEG", quality=90)
+            out.append(base64.b64encode(bb.getvalue()).decode())
+            if y + alt >= h:
+                break
+            y += passo
+    return out
+
+
+def imagens_para(modelo, imagens):
+    """As imagens do jeito que ESTE modelo enxerga (inteira ou em partes, pelo teste)."""
+    return _em_partes(imagens) if _VISAO.get("modo", {}).get(modelo) == "partes" else imagens
 
 
 def _ver(imagens, pedido):
@@ -2853,8 +2899,10 @@ def _ver(imagens, pedido):
         if not vis:
             raise RuntimeError("nenhum modelo do gateway enxerga imagem (teste do código)")
         r = ""
-        for m_v in vis:  # cada um que enxerga, até um ver de verdade
-            r = _chamar_modelo(_pedido_imagem(), [{"role": "user", "content": conteudo}], max_tokens=600, tempo=90,
+        for m_v in vis:  # cada um que enxerga, até um ver de verdade (do jeito que ele enxerga: inteira ou em partes)
+            cont_m = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": b}}
+                      for b in imagens_para(m_v, imagens)] + [conteudo[-1]]
+            r = _chamar_modelo(_pedido_imagem(), [{"role": "user", "content": cont_m}], max_tokens=600, tempo=90,
                                modelos=[m_v])
             if not CEGO.search(r or ""):
                 break
@@ -2962,16 +3010,24 @@ def _gemini_midia(texto, partes):
             if not bons:
                 raise RuntimeError("nenhum modelo Gemini flash disponível nesta chave")
             bons.sort(key=lambda n: (("preview" in n or "exp" in n), [-int(x) for x in re.findall(r"\d+", n)[:2]] or [0]))
-            _GEMINI_MODELO.update(nome=bons[0], t=time.time())
+            _GEMINI_MODELO.update(nome=bons[0], t=time.time(), lista=bons[:4])
         corpo = {"contents": [{"role": "user", "parts": partes + [{"text": texto}]}],
                  "generationConfig": {"maxOutputTokens": 800, "temperature": 0.2}}
-        req = urllib.request.Request(f"{base}/models/{_GEMINI_MODELO['nome']}:generateContent",
-                                     data=json.dumps(corpo).encode(), headers=cab, method="POST")
-        try:
-            with urllib.request.urlopen(req, timeout=90) as r:
-                j = json.loads(r.read())
-        except urllib.error.HTTPError as e:
-            raise RuntimeError(f"Gemini HTTP {e.code}: {e.read().decode(errors='replace')[:200]}") from None
+        ultimo = None
+        for nome_g in [_GEMINI_MODELO["nome"]] + [n for n in _GEMINI_MODELO.get("lista", []) if n != _GEMINI_MODELO["nome"]][:2]:
+            req = urllib.request.Request(f"{base}/models/{nome_g}:generateContent",
+                                         data=json.dumps(corpo).encode(), headers=cab, method="POST")
+            try:
+                with urllib.request.urlopen(req, timeout=90) as r:
+                    j = json.loads(r.read())
+                break
+            except urllib.error.HTTPError as e:
+                ultimo = RuntimeError(f"Gemini HTTP {e.code}: {e.read().decode(errors='replace')[:200]}")
+                if e.code not in (429, 500, 503):  # sobrecarregado: tenta outro modelo flash; outro erro: desiste
+                    raise ultimo from None
+                time.sleep(1.5)
+        else:
+            raise ultimo
         return "".join(p.get("text", "") for c in j.get("candidates", [])[:1]
                        for p in (c.get("content") or {}).get("parts", [])).strip()
     return chaves.com_gemini(uma, uso="texto")
@@ -3636,6 +3692,13 @@ def _responder(chat, nome, minha):
                                   "travou_renovacao", nome=nome, e=e)
                 except Exception:  # noqa: BLE001
                     pass
+        if erro is None and not pend:  # 🔢 número que nunca apareceu na conversa usado como login (telefone da base…)
+            try:
+                resposta, falsos_l = pagamentos.login_trocado(chat, texto, resposta)
+                if falsos_l:
+                    _TURNO.mudancas = getattr(_TURNO, "mudancas", []) + [f"🔢 login que não é do cliente na resposta: {', '.join(falsos_l)}"]
+            except Exception as e_lt:  # noqa: BLE001
+                print("atendimento: login trocado:", e_lt, flush=True)
         if erro is None and not pend:  # 🧾 nunca pedir de novo o comprovante que já chegou (nem a quem pede estorno)
             try:
                 g_c = pagamentos.guarda_comprovante(chat, texto, resposta)
