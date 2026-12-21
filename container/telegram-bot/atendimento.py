@@ -944,9 +944,10 @@ def _lembrar_frase(resposta):
         _salvar_estado(e)
 
 
-def _chamar_modelo(sistema, msgs, max_tokens=450, temperatura=None, forte=None, tempo=60, perfil=None):
+def _chamar_modelo(sistema, msgs, max_tokens=450, temperatura=None, forte=None, tempo=60, perfil=None, modelos=None):
     """Chamada ao modelo do gateway (Anthropic Messages), com a lista de modelos de reserva.
-    perfil: "juliana" | "paulo" | "paulo_forte" | "rapido" (sem perfil: o do turno, ou o padrão antigo por `forte`)."""
+    perfil: "juliana" | "paulo" | "paulo_forte" | "rapido" (sem perfil: o do turno, ou o padrão antigo por `forte`).
+    modelos: lista exata de modelos (ex.: só os que ENXERGAM imagem), no lugar da lista do perfil."""
     perfil = perfil or getattr(_TURNO, "perfil", None)
     if perfil not in PERFIS:
         perfil = None
@@ -962,8 +963,11 @@ def _chamar_modelo(sistema, msgs, max_tokens=450, temperatura=None, forte=None, 
            "authorization": f"Bearer {chave}", "user-agent": UA, "accept": "application/json"}
     erros = []
     esforco = PERFIS[perfil]["esforco"] if perfil else None
-    for modelo in (_lista_perfil(perfil) if perfil else _modelos(forte)):
-        corpo = {"model": modelo, "max_tokens": max_tokens if not esforco else max(max_tokens, 900), "system": sistema,
+    for modelo in (modelos or (_lista_perfil(perfil) if perfil else _modelos(forte))):
+        # com esforço ALTO o modelo pensa antes de escrever: com pouco espaço, a resposta vinha VAZIA (o avaliador do
+        # laboratório, a revisão do cérebro e o Paulo forte falhavam em todos os modelos)
+        piso = {"high": 8000, "medium": 1500}.get(esforco, 900) if esforco else 0
+        corpo = {"model": modelo, "max_tokens": max(max_tokens, piso) if esforco else max_tokens, "system": sistema,
                  "messages": msgs}
         if temperatura is not None and not esforco:
             corpo["temperature"] = temperatura
@@ -974,6 +978,15 @@ def _chamar_modelo(sistema, msgs, max_tokens=450, temperatura=None, forte=None, 
             with urllib.request.urlopen(req, timeout=tempo) as r:
                 j = json.loads(r.read().decode("utf-8", "replace"))
             texto = "".join(b.get("text", "") for b in j.get("content", []) if b.get("type") == "text").strip()
+            if not texto and corpo.get("output_config"):  # vazio com esforço: tenta o MESMO modelo sem esforço
+                corpo.pop("output_config", None)
+                try:
+                    req2 = urllib.request.Request(url, data=json.dumps(corpo).encode(), headers=cab, method="POST")
+                    with urllib.request.urlopen(req2, timeout=tempo) as r:
+                        j = json.loads(r.read().decode("utf-8", "replace"))
+                    texto = "".join(b.get("text", "") for b in j.get("content", []) if b.get("type") == "text").strip()
+                except Exception as e2:  # noqa: BLE001
+                    erros.append(f"{modelo} (vazio; sem esforço): {type(e2).__name__}")
             if texto:
                 if not perfil and forte is None and not getattr(_TURNO, "forte", False) and modelo != os.environ.get("ATENDIMENTO_MODELO"):
                     os.environ["ATENDIMENTO_MODELO"] = modelo
@@ -1152,6 +1165,30 @@ def _marcar_id_robo(r):
             ids = [x for x in e.setdefault("ids_robo", []) if x[1] > time.time() - 600][-50:]
             e["ids_robo"] = ids + [[mid, time.time()]]
             _salvar_estado(e)
+
+
+_ACK_PALAVRAS = set("""ok okay okk blz beleza ta bom certo combinado combina entendi entendido show valeu obrigado obrigada
+obg brigado fico ficar vou to estou aqui no na aguardando aguardo aguarda esperando espero a o da do de confirmacao
+resposta retorno noticia noticias entao ai por so me avisa avise avisar quando tiver qualquer coisa tudo bem tranquilo
+perfeito joia certinho sim isso e pode deixar pois nao kk kkk""".split())
+
+
+def _so_ack(t):
+    t = unicodedata.normalize("NFKD", str(t or "").lower()).encode("ascii", "ignore").decode()
+    pal = re.findall(r"[a-z]+", t)
+    return 0 < len(pal) <= 18 and all(p in _ACK_PALAVRAS for p in pal)
+
+
+def _so_confirmacao(chat, texto):
+    """O cliente só confirmou (“ok, fico aguardando”) e a ÚLTIMA mensagem nossa, há menos de 30 min, já disse que está
+    verificando / que avisa: responder de novo vira o loop de “fico no aguardo”."""
+    t = re.sub(r"\s+", " ", str(texto or "")).strip()
+    if not t or len(t) > 140 or "[" in t or "?" in t or not _so_ack(t):
+        return False
+    ult = next((m for m in reversed(_historico(chat)[-6:]) if m.get("p") == "bot"), None)
+    if not ult or time.time() - ult.get("t", 0) > 1800:
+        return False
+    return bool(re.search(r"aguard|retorno|te aviso|te dou|assim que|verific|confer|respons|em seguida|fico por aqui", str(ult.get("x", "")), re.I))
 
 
 def _quase_igual(a, b):
@@ -2721,14 +2758,70 @@ def _segunda_olhada_login(imagens):
     return f"\nLOGIN_NA_TELA: {m.group(1).strip('.,;')}"
 
 
+_VISAO = {"t": 0, "ok": [], "nao": [], "detalhe": {}}
+_VISAO_TRAVA = threading.Lock()
+CEGO = re.compile(r"^\W*(sou (o )?claude|como (um )?modelo de linguagem|n[aã]o (consigo|posso) ver|n[aã]o (recebi|h[aá]) "
+                  r"(nenhuma )?imagem|n[aã]o foi (enviada|anexada)|i (cannot|can't|don't) see)", re.I)
+
+
+def modelos_visao(forcar=False):
+    """Quais modelos do gateway ENXERGAM imagem de verdade: manda uma imagem com um código escrito e confere se o
+    modelo lê o código. (No laboratório, o Opus pelo seu gateway respondia “Sou o Claude… a imagem mostra um RG” para um
+    comprovante de PIX: não recebia a imagem e inventava.) Refaz o teste a cada 6 h."""
+    with _VISAO_TRAVA:
+        if not forcar and _VISAO["t"] > time.time() - 6 * 3600 and (_VISAO["ok"] or _VISAO["nao"]):
+            return list(_VISAO["ok"])
+        import base64
+        import io
+        import random as _r
+        from PIL import Image, ImageDraw, ImageFont
+        cod = str(_r.randint(1000, 9999)) + _r.choice("KMRTX")
+        im = Image.new("RGB", (480, 200), "white")
+        try:
+            fonte = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 72)
+        except OSError:
+            fonte = ImageFont.load_default()
+        ImageDraw.Draw(im).text((40, 55), cod, fill="black", font=fonte)
+        b = io.BytesIO()
+        im.save(b, "JPEG", quality=90)
+        img = base64.b64encode(b.getvalue()).decode()
+        vistos = []
+        for p in ("paulo", "juliana", "rapido"):
+            for m in _lista_perfil(p):
+                if m not in vistos:
+                    vistos.append(m)
+        ok, nao, det = [], [], {}
+        for m in vistos:
+            try:
+                r = _chamar_modelo("Responda só o código.", [{"role": "user", "content": [
+                    {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": img}},
+                    {"type": "text", "text": "Qual código está escrito nesta imagem? Responda só o código."}]}],
+                    max_tokens=30, tempo=60, modelos=[m])
+                (ok if cod.lower() in r.lower() else nao).append(m)
+                det[m] = r.strip()[:60]
+            except Exception as x:  # noqa: BLE001
+                nao.append(m)
+                det[m] = f"erro: {str(x)[:60]}"
+        _VISAO.update(t=time.time(), ok=ok, nao=nao, detalhe=det, codigo=cod)
+        print(f"atendimento: modelos que enxergam imagem: {ok or 'nenhum'} · não enxergam: {nao}", flush=True)
+        return list(ok)
+
+
 def _ver(imagens, pedido):
-    """O modelo do gateway vê a imagem; se falhar, o Gemini (contas do 🔑 Chaves) vê no lugar."""
+    """Quem ENXERGA a imagem de verdade (teste do código) vê; se nenhum, o Gemini (contas do 🔑 Chaves) vê no lugar."""
     conteudo = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": b}} for b in imagens]
     conteudo.append({"type": "text", "text": pedido})
     try:
-        r = _chamar_modelo(_pedido_imagem(), [{"role": "user", "content": conteudo}], max_tokens=500, tempo=90,
-                           perfil="juliana")  # leitura de imagem no mesmo modelo da Juliana (Opus)
-        _CAMINHO["imagem"] = "modelo do gateway"
+        vis = modelos_visao()
+        if not vis:
+            raise RuntimeError("nenhum modelo do gateway enxerga imagem (teste do código)")
+        r = _chamar_modelo(_pedido_imagem(), [{"role": "user", "content": conteudo}], max_tokens=600, tempo=90,
+                           modelos=vis)
+        if CEGO.search(r or ""):  # “Sou o Claude… / não consigo ver”: não recebeu a imagem
+            with _VISAO_TRAVA:
+                _VISAO["t"] = 0  # refaz o teste na próxima
+            raise RuntimeError(f"o modelo não recebeu a imagem: {r[:80]}")
+        _CAMINHO["imagem"] = f"{getattr(_TURNO, 'modelo_usado', '') or vis[0]} (enxerga imagem ✓)"
         return r
     except Exception as x:  # noqa: BLE001
         erros = [f"gateway: {str(x)[:150]}"]
@@ -2882,13 +2975,17 @@ PARECE_COMPROVANTE = re.compile(r"TIPO:\s*COMPROVANTE|comprovante|pix (enviado|r
                                 r"conclu[ií]da|efetuada)|\bE\d{8}\d{12}[A-Za-z0-9]{11}\b", re.I)
 
 
-def _marcar_comprovante(chat, imgs, desc, texto_arquivo=""):
-    """Se a imagem PARECE comprovante, faz a leitura estrita (comprovante_leitor) e põe na descrição só a marca
-    “COMPROVANTE_LIDO #…”. Tira da descrição qualquer linha antiga “COMPROVANTE | …” (não vale mais)."""
+DIZ_COMPROVANTE = re.compile(r"comprovante|\bpix\b|paguei|pagamento|transferi|depositei|recibo", re.I)
+
+
+def _marcar_comprovante(chat, imgs, desc, texto_arquivo="", dica=""):
+    """Se a imagem PARECE comprovante — pela descrição OU porque o cliente disse que é (“segue o comprovante”) — faz a
+    leitura estrita (comprovante_leitor) e põe na descrição só a marca “COMPROVANTE_LIDO #…”."""
     desc = re.sub(r"(?im)^\s*COMPROVANTE\s*\|.*$", "", desc or "").strip()
-    if re.search(r"TIPO:\s*(TELA DE APLICATIVO|TELA DE PAGAR)", desc, re.I) and not re.search(r"comprovante|pix enviado", desc, re.I):
+    cliente_diz = bool(DIZ_COMPROVANTE.search(dica or ""))
+    if not cliente_diz and re.search(r"TIPO:\s*(TELA DE APLICATIVO|TELA DE PAGAR)", desc, re.I) and not re.search(r"comprovante|pix enviado", desc, re.I):
         return desc + "\n(NÃO é comprovante de pagamento: datas/valores desta tela não valem como pagamento)"
-    if not PARECE_COMPROVANTE.search(desc + " " + (texto_arquivo or "")):
+    if not cliente_diz and not PARECE_COMPROVANTE.search(desc + " " + (texto_arquivo or "")):
         return desc
     try:
         import comprovante_leitor
@@ -2933,7 +3030,7 @@ def _ler_pdf(caminho, nome_arq="", chat=""):
             pedido = "É um PDF que o cliente mandou (páginas acima). Descreva o documento."
             if texto:
                 pedido += " Texto extraído do PDF (use para conferir valor, data, nomes e ID):\n" + texto[:1500]
-            return f"[{rot}: {_marcar_comprovante(chat, imgs, _ver(imgs, pedido).strip(), texto)}]"
+            return f"[{rot}: {_marcar_comprovante(chat, imgs, _ver(imgs, pedido).strip(), texto, dica=nome_arq)}]"
         except Exception as x:  # noqa: BLE001
             _falha_midia("ver o PDF (modelo)", x)
     if texto:
@@ -2992,7 +3089,7 @@ def ler_midia(dados, chat, guardar=None, para_coach=False):
                 _falha_midia("ver a imagem (modelo)", x)
                 raise
             if not figurinha:  # 🧾 comprovante: leitura própria, estrita e conferida duas vezes (nunca a descrição)
-                desc = _marcar_comprovante(chat, imgs, desc)
+                desc = _marcar_comprovante(chat, imgs, desc, dica=dados.get("texto") or "")
             e_comprovante = bool(re.search(r"TIPO:\s*COMPROVANTE|COMPROVANTE_LIDO", desc or "", re.I))
             if e_comprovante:  # comprovante não tem login de app: números dele (conta, ID PIX) nunca viram login
                 desc = re.sub(r"(?im)^.*LOGIN_NA_TELA:.*$", "", desc).strip()
@@ -3233,6 +3330,8 @@ def _responder(chat, nome, minha):
         texto = _junto(chat)
         _TURNO.mudancas, _TURNO.modelo_usado, _TURNO.modelo_resposta = [], "", ""  # 🩺 rastro desta resposta
         _bruto_ia = ""
+        if _so_confirmacao(chat, texto):  # “ok, fico aguardando” depois de “vou verificar e te aviso”: não repete
+            return {"responder": False, "motivo": "cliente só confirmou que está aguardando (já foi avisado)"}
         so_midia = not texto or re.sub(r"\[m[íi]dia\]", "", texto, flags=re.I).strip() == ""
         aviso = ""
         if PEDE_HUMANO.search(texto or ""):

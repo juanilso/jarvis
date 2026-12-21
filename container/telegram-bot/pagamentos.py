@@ -786,8 +786,11 @@ def _sem_pagamento(chat, texto):
         ag = dict(_ler().get("aguardando", {}).get(chat) or {})
     if not c and NAO_PAGOU.search(_sem_midia(texto)) and not JA_PAGOU.search(_sem_midia(texto)):
         return None  # ainda não pagou / quer o link: é com a Juliana (link oficial), nunca “mande o comprovante”
-    if not (PAGOU.search(texto) or ATIVAR.search(_sem_midia(texto)) or c or ag or
-            (TROCA.search(_sem_midia(texto)) and _renovacao_recente(chat)) or _login_novo_explicito(chat, texto)):
+    sinal_novo = bool(PAGOU.search(texto) or ATIVAR.search(_sem_midia(texto)) or c or _candidatos_login(texto)
+                      or (TROCA.search(_sem_midia(texto)) and _renovacao_recente(chat)) or _login_novo_explicito(chat, texto))
+    if not sinal_novo:
+        # só “ok / tô aguardando / e aí?”: nada de pagamento NESTA mensagem → a Juliana responde (com o dossiê), sem
+        # mensagem pronta (era isso que mandava “me manda o comprovante” para quem já tinha mandado 3 vezes)
         return None
     if not c and not ag.get("comprovante"):
         c = _comprovante_da_conversa(chat)  # mandou o comprovante antes (em outra mensagem): vale, não pede de novo
@@ -886,7 +889,7 @@ def _sem_pagamento(chat, texto):
             if _migrando_app(chat):
                 return _texto("pag_comprovante_app_novo", None, "")
             return _texto("pag_comprovante_pedir_login", None, "")
-        if _migrando_app(chat) and not _login_explicito(texto, login):
+        if _migrando_app(chat, texto=texto) and not _login_explicito(texto, login):
             # 📲 o cliente está TROCANDO para o app oficial: o pagamento é para o login NOVO, não o antigo da memória
             _guardar_aguardando(chat, None, texto, c)
             with _lock:
@@ -990,23 +993,29 @@ def _comprovante_em_conferencia(chat, login, ag):
     return _texto("pag_comprovante_conferir", None, "", login=login or "")
 
 
-def _ja_pediu_comprovante(chat, n=6):
+def _ja_pediu_comprovante(chat, n=24):
+    """Já pediu o comprovante nesta conversa (ou o cliente já disse que mandou)?"""
     try:
         import atendimento
-        hist = [m for m in atendimento._historico(chat)[-n:] if m.get("p") == "bot"]
+        hist = atendimento._historico(chat)[-n:]
     except Exception:  # noqa: BLE001
         return False
-    return any(re.search(r"comprovante", str(m.get("x", "")), re.I) and re.search(r"mand|envi|pass|aparec", str(m.get("x", "")), re.I)
-               for m in hist)
+    for m in hist:
+        x = str(m.get("x", ""))
+        if m.get("p") == "bot" and PEDE_COMP_SAIDA.search(x):
+            return True
+        if m.get("p") == "cliente" and JA_MANDEI.search(x):
+            return True
+    return False
 
 
-def _migrando_app(chat, n=16):
+def _migrando_app(chat, n=16, texto=""):
     """A conversa é de TROCA para o app oficial (mandaram instalar o app novo, ou o cliente está no app antigo)?"""
     try:
         import oficiais
         of = oficiais.ler()
         import atendimento
-        hist = atendimento._historico(chat)[-n:]
+        hist = atendimento._historico(chat)[-n:] + ([{"p": "cliente", "x": _sem_midia(texto)}] if texto else [])
     except Exception:  # noqa: BLE001
         return False
     if not of["app"]:
@@ -1032,6 +1041,9 @@ def _login_explicito(texto, login):
     for bloco in _MIDIA.findall(texto or ""):
         if login.lower() in bloco.lower() and any(v in bloco.lower() for v in velhos):
             return False  # o login está no print do app ANTIGO
+    limpo = _sem_midia(texto).lower()
+    if login.lower() in limpo and (any(v in limpo for v in velhos) or re.search(r"\b(velho|antigo|antiga)\b", limpo)):
+        return False  # “u3159…, esse do UniTV velho”: é o login do app ANTIGO
     return login.lower() in [x.lower() for x in _candidatos_login(_sem_midia(texto))]
 
 

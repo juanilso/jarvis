@@ -126,8 +126,14 @@ def _ia(sistema, texto, max_tokens=1200, perfil="cerebro", imagens=()):
     at = _at(1)
     conteudo = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": b}} for b in imagens]
     conteudo.append({"type": "text", "text": texto})
+    vis = None
+    if imagens:  # com imagem: só os modelos que ENXERGAM de verdade (teste do código)
+        vis = at.modelos_visao()
+        if not vis:
+            raise RuntimeError("nenhum modelo Claude do gateway enxerga imagem")
+        vis = [m for m in at._lista_perfil(perfil) if m in vis] + [m for m in vis if m not in at._lista_perfil(perfil)]
     return at._chamar_modelo(sistema, [{"role": "user", "content": conteudo}], max_tokens=max_tokens, tempo=180,
-                             perfil=perfil)
+                             perfil=perfil, modelos=vis)
 
 
 def _gemini(texto, imagens=()):
@@ -1144,6 +1150,7 @@ def estado():
             "revisando": _vivo["revisando"], "simulando": _vivo["simulando"],
             "pendentes": revisao("pendente"), "concluidos": revisao("concluido")[:40],
             "prontas": prontas(), "prontas_propostas": d.get("prontas_propostas", []),
+            "visao": {k: v for k, v in _at(1)._VISAO.items() if k != "codigo"},
             "contagem": {s: sum(1 for v in rev.values() if v.get("status") == s) for s in ("concluido", "em_andamento", "pendente")},
             "simulacao": ultima_simulacao()}
 

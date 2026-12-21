@@ -103,8 +103,16 @@ def _leitura_claude(at, imgs, perfil, extra=""):
     conteudo = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": b}} for b in imgs]
     conteudo.append({"type": "text", "text": PEDIDO + (("\n\nTexto extraído do arquivo (confira com a imagem):\n" + extra[:1500])
                                                          if extra else "")})
-    return _json(at._chamar_modelo("Você lê comprovantes bancários com rigor e responde só JSON.",
-                                   [{"role": "user", "content": conteudo}], max_tokens=500, tempo=90, perfil=perfil))
+    vis = at.modelos_visao() if hasattr(at, "modelos_visao") else []
+    if hasattr(at, "modelos_visao") and not vis:
+        raise RuntimeError("nenhum modelo Claude do gateway enxerga imagem")
+    ordem = [m for m in at._lista_perfil(perfil) if m in vis] + [m for m in vis if m not in at._lista_perfil(perfil)]
+    r = at._chamar_modelo("Você lê comprovantes bancários com rigor e responde só JSON.",
+                          [{"role": "user", "content": conteudo}], max_tokens=600, tempo=90, perfil=perfil,
+                          modelos=ordem or None)
+    if getattr(at, "CEGO", None) and at.CEGO.search(r or ""):
+        raise RuntimeError("o modelo não recebeu a imagem")
+    return _json(r)
 
 
 def _leitura_gemini(at, imgs, extra=""):

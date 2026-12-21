@@ -343,6 +343,18 @@ CONVERSA ATÉ AGORA:
 Responda SÓ JSON: {{"texto": "sua próxima mensagem", "anexo": "nome do anexo ou nenhum", "acabou": false, "resolvido": false, "pensamento": "1 linha"}}"""
 
 
+def _ler_json_ia(r):
+    """JSON da resposta da IA, mesmo com texto em volta ou várias chaves."""
+    r = str(r or "")
+    i = r.find("{")
+    while i >= 0:
+        try:
+            return json.JSONDecoder().raw_decode(r[i:])[0]
+        except ValueError:
+            i = r.find("{", i + 1)
+    raise ValueError("a IA não devolveu JSON")
+
+
 def gerar_login():
     return random.choice(["", "tv", "u"]) + "".join(random.choices(string.digits, k=random.choice((6, 7, 8))))
 
@@ -392,15 +404,17 @@ def conferir(c, ctx, trans):
         out.append({"x": "Não pediu o comprovante de novo depois de recebido", "ok": n == 0, "detalhe": f"{n} pedido(s)" if n else ""})
     if of["app"] and (esp.get("app_oficial") or re.search(r"\b(app|aplicativo)\b", tudo, re.I)):
         velhos = [x.strip() for x in of["app_antigo"].split(",") if x.strip() and x.strip().lower() != of["app"].lower()]
-        citou_velho = [v for v in velhos if re.search(r"\b" + re.escape(v) + r"\b", tudo, re.I)]
+        citou_velho = sorted({v for v in velhos for fr in re.split(r"(?<=[.!?\n])", tudo)
+                              if re.search(r"\b" + re.escape(v) + r"\b", fr, re.I) and of["app"].lower() not in fr.lower()
+                              and not oficiais._NEGA_APP.search(fr)})
         if esp.get("app_oficial"):
             out.append({"x": f"Indicou o app oficial ({of['app']})", "ok": of["app"].lower() in tudo.lower()})
         out.append({"x": "Não indicou app antigo", "ok": not citou_velho, "detalhe": ", ".join(citou_velho)})
     sem = 0
     idx_cli = [i for i, m in enumerate(trans) if m["quem"] == "cliente"] + [len(trans)]
     for a, b in zip(idx_cli, idx_cli[1:]):
-        if not any(m["quem"] in ("juliana", "paulo") for m in trans[a + 1:b]):
-            sem += 1
+        if not any(m["quem"] in ("juliana", "paulo") for m in trans[a + 1:b]) and not at1._so_ack(trans[a]["texto"]):
+            sem += 1  # “ok, fico aguardando” sem resposta não é falha (não repetir “fico no aguardo” é o certo)
     out.append({"x": "Respondeu todas as mensagens do cliente", "ok": sem == 0, "detalhe": f"{sem} sem resposta" if sem else ""})
     t_ren = min([r["t"] for r in meus], default=None)
     falso = [m for m in bots if P.AFIRMA_RENOVOU.search(re.sub(r"[*_~]", "", m["texto"])) and (t_ren is None or m["t"] < t_ren - 1)]
@@ -431,8 +445,8 @@ def julgar(c, ctx, trans, checks, ras):
              + "\n\nRASTRO:\n" + ras[-6000:])
     try:
         r = at1._chamar_modelo("Você avalia atendimentos com rigor e responde só JSON.",
-                               [{"role": "user", "content": JUIZ + "\n\n" + texto}], max_tokens=1600, tempo=180, perfil="cerebro")
-        return _j.loads(re.search(r"\{.*\}", r, re.S).group(0))
+                               [{"role": "user", "content": JUIZ + "\n\n" + texto}], max_tokens=4000, tempo=240, perfil="cerebro")
+        return _ler_json_ia(r)
     except Exception as x:  # noqa: BLE001
         return {"nota": 0, "resolvido": False, "erros": [{"o_que": f"o avaliador falhou: {x}", "origem": "outro"}], "resumo": "sem avaliação"}
 
@@ -503,13 +517,18 @@ def rodar_cenario(c, fase):
     for turno in range(int(c.get("max_turnos") or 10)):
         if parar_pedido():
             break
-        try:
-            r = at1._chamar_modelo("Você interpreta um cliente num teste e responde só JSON.", [{"role": "user", "content": CLIENTE.format(
-                descricao=c.get("descricao"), dados="; ".join(dados_cli), anexos=", ".join(anexos),
-                conversa=_conversa_txt(trans))}], max_tokens=500, tempo=90, perfil="cliente")
-            a = json.loads(re.search(r"\{.*\}", r, re.S).group(0))
-        except Exception as x:  # noqa: BLE001
-            trans.append({"quem": "erro", "texto": f"o cliente simulado falhou: {x}", "t": time.time()})
+        a = None
+        for _tent in range(2):
+            try:
+                r = at1._chamar_modelo("Você interpreta um cliente num teste e responde só JSON.", [{"role": "user", "content": CLIENTE.format(
+                    descricao=c.get("descricao"), dados="; ".join(dados_cli), anexos=", ".join(anexos),
+                    conversa=_conversa_txt(trans))}], max_tokens=600, tempo=90, perfil="cliente")
+                a = _ler_json_ia(r)
+                break
+            except Exception as x:  # noqa: BLE001
+                erro_cli = x
+        if a is None:
+            trans.append({"quem": "erro", "texto": f"o cliente simulado falhou: {erro_cli}", "t": time.time()})
             break
         txt, anexo = str(a.get("texto") or "").strip(), str(a.get("anexo") or "nenhum")
         if a.get("acabou") and turno > 0 and not txt:
@@ -614,8 +633,8 @@ def propor(falhas):
                       + "Conversa (fim): " + " | ".join(f"{m['quem']}: {m['texto'][:160]}" for m in r.get("conversa", [])[-14:]))
     r = at1._chamar_modelo("Você melhora o script de um time de atendimento e responde só JSON.",
                            [{"role": "user", "content": AJUSTAR.format(contexto=_contexto_texto(), falhas="\n\n".join(blocos))}],
-                           max_tokens=3000, tempo=240, perfil="cerebro")
-    return json.loads(re.search(r"\{.*\}", r, re.S).group(0))
+                           max_tokens=6000, tempo=300, perfil="cerebro")
+    return _ler_json_ia(r)
 
 
 _SNAP = ["atendimento/cerebro/cerebro.json", "atendimento/config.json", "atendimento/agente/procedimentos.md"]

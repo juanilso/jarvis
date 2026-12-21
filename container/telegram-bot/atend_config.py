@@ -36,8 +36,8 @@ MENSAGENS = {
     "pag_pedir_comprovante": ("Achei o seu login *{login}* aqui. 👍 O pagamento ainda não apareceu no sistema: se você "
                               "já pagou, me manda o *comprovante* (print ou PDF do PIX) que eu libero na hora. Se ainda "
                               "não pagou, me avisa que eu te passo como fazer."),
-    "pag_comprovante_pedir_login": ("Recebi o seu comprovante. ✅ Agora me manda o seu *login (usuário)* do aplicativo "
-                                    "(no app Android fica em *Perfil*) que eu já renovo."),
+    "pag_comprovante_pedir_login": ("Recebi o seu comprovante. ✅ Agora me manda o seu *login (usuário)* que aparece no "
+                                    "aplicativo {app} (pode ser um print da tela) que eu já renovo."),
     "pag_comprovante_app_novo": ("Recebi o seu pagamento ✅ Agora instale o aplicativo {app}{aparelhos}, abra e me "
                                  "mande o *login* que aparece nele (pode ser um print da tela). Assim que você mandar, "
                                  "eu ativo com esse pagamento — não precisa mandar o comprovante de novo. 😉"),

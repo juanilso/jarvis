@@ -87,7 +87,7 @@ def texto(linha, chat, n=30, nome=""):
     rs = ler(linha, chat, n)
     cab = f"🩺 DIAGNÓSTICO · conversa {nome or ''} {chat.split('@')[0][-4:].rjust(4, '*')} · número {linha}\n"
     if not rs:
-        return cab + "(sem rastro: as respostas começam a ser registradas a partir da versão 2.34)"
+        return cab + "(nenhuma resposta registrada nesta conversa / neste número)"
     out = [cab]
     for r in rs:
         out.append("─" * 40)

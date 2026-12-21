@@ -111,6 +111,24 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.39.0 — 👁 A causa dos erros de imagem: o modelo não RECEBIA a imagem (e o cérebro respondia vazio)
+
+O relatório do 🧪 laboratório mostrou duas causas-raiz:
+
+1. **Leitura de imagem inventada.** Pelo seu gateway, o Claude Opus NÃO recebe a imagem — e inventa: um comprovante de PIX virou “tela de QR Code com MB Way”, um “relógio” e “um RG de João Silva”. Já a leitura estrita do comprovante (no Fable) lia certo (R$ 25,00 · 21/12 · conferido). Desde a 2.32 a leitura geral ia para o Opus.
+   - Agora o sistema **testa quem enxerga**: manda uma imagem com um código escrito para cada modelo e só usa quem lê o código (refaz a cada 6 h). Vale para a leitura geral, o comprovante, os prints do cérebro. Resposta “Sou o Claude… / não consigo ver” = não recebeu: vai para o próximo/Gemini.
+   - Novo quadro **👁 Quem enxerga imagem** no 🧠 Cérebro (com 🔁 Testar de novo).
+   - Se o cliente diz “segue o comprovante / paguei / pix”, a leitura estrita do comprovante roda mesmo que a descrição geral tenha errado.
+2. **Respostas VAZIAS com esforço alto.** O avaliador do laboratório, a revisão/diagnóstico/aprendizado do 🧠 cérebro e o Paulo nos casos graves usam esforço alto — e o modelo gastava o espaço pensando e devolvia vazio em todos os modelos. Por isso o cérebro “não rodava como deveria”. Agora: esforço alto tem espaço para pensar (8 000) e, se vier vazio, o mesmo modelo responde sem esforço.
+
+Mais correções do relatório:
+- **Login do app ANTIGO não é mais renovado** quando o cliente diz que é dele (“u3159…, esse do UniTV velho”): o pagamento fica guardado e o sistema pede o login do Xcloud; quando chega (digitado ou print), ativa esse.
+- **“ok, tô aguardando” não dispara mais mensagem pronta** (“me manda o comprovante” para quem já mandou 3 vezes): só mensagem com pagamento/login/comprovante entra no fluxo de pagamento; o “já pediu o comprovante / o cliente já disse que mandou” olha a conversa inteira.
+- **Sem loop de “fico no aguardo”**: se o cliente só confirma que está aguardando e a nossa última mensagem (há menos de 30 min) já disse que está verificando/vai avisar, não responde de novo.
+- Mensagem pronta “me manda o login” sem o “no Android fica em Perfil” (era do UniTV): agora cita o app oficial.
+- 🧪 Laboratório: o cliente simulado e o avaliador não quebram mais com JSON mal formado; “app antigo” só conta quando a frase o INDICA; “ok/aguardando” sem resposta não é falha.
+- ⚠ No relatório, a Juliana pediu o login “(só números)”, mas há logins com letras (u1138430): isso vem da sua base/diretrizes — procure “só números” e corrija.
+
 ## Jarvis 2.38.0 — 🔧 2º retorno do 🧪 laboratório (leitura do comprovante, LIBERAR, travas que atrapalhavam)
 
 - **A trava do comprovante (2.37) atrapalhava respostas certas** — corrigido: agora só age quando a resposta PEDE o comprovante (“me manda o comprovante”), nunca em “o comprovante que você mandou foi conferido”; só quando o comprovante da conversa é ÚTIL (dos últimos 3 dias e não usado — o de 2024 não conta, então a resposta com o link oficial segue intacta); frase com link nunca é apagada; não fala mais em “conferir no banco”; e na pausa não inventa nada.

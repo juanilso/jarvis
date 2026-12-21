@@ -34,6 +34,7 @@ pre{white-space:pre-wrap;word-wrap:break-word;font:inherit;margin:4px 0}
   <textarea id="ordem" placeholder="Ex.: a Juliana não manda o link de pagamento quando o cliente pede · o cliente 21 99999-0000 precisa de atenção, ele pediu estorno"></textarea>
   <div class="row" style="margin-top:6px"><button class="btn pri" id="ordemOk">Enviar</button><span class="mt" id="ordemSt"></span></div>
   <div id="ordemR"></div></div>
+ <div class="card"><b>👁 Quem enxerga imagem</b> <span class="mt">— o sistema manda uma imagem com um código escrito para cada modelo e confere se ele lê. Só quem passa lê os prints e comprovantes (quem não passa inventava o que “via”).</span><div id="visao" style="margin-top:6px"></div><button class="btn" id="visaoOk" style="margin-top:6px">🔁 Testar de novo</button></div>
  <div class="card"><b>📜 O que o cérebro fez</b><div id="eventos"></div></div>
 </section>
 <section id="s-revisao">
@@ -104,6 +105,7 @@ function desenhar(){
  const dz=(E.diretrizes||[]).filter(x=>x.estado==="ativa").length;const sim=E.simulacao||{};
  $("kpis").innerHTML=[["⚠️ Pendentes",c.pendente||0,"t-pend"],["✅ Concluídos",c.concluido||0],["⏳ Em andamento",c.em_andamento||0],["📏 Diretrizes ativas",dz],["📱 Aplicativos",(E.apps||[]).length],["🧪 Última simulação",sim.total?`${sim.acertos}/${sim.total}`:"—"]].map(k=>`<div class="kpi"><div class="mt">${k[0]}</div><div class="big">${k[1]}</div></div>`).join("");
  $("eventos").innerHTML=(E.eventos||[]).slice().reverse().slice(0,40).map(e=>`<div class="mt" style="padding:3px 0;border-bottom:1px solid var(--ln)">${dt(e.t)} · <span style="color:var(--t)">${esc(e.x)}</span></div>`).join("")||'<div class="vazio">Nada ainda.</div>';
+ const vi=E.visao||{};$("visao").innerHTML=vi.t?`<div class="mt">Testado ${dt(vi.t)}</div>`+Object.entries(vi.detalhe||{}).map(([m,r])=>`<div><span class="tag ${(vi.ok||[]).includes(m)?"t-ok":"t-ruim"}">${(vi.ok||[]).includes(m)?"✓ enxerga":"✗ não enxerga"}</span> ${esc(m)} <span class="mt">respondeu: ${esc(r)}</span></div>`).join("")+((vi.ok||[]).length?"":'<div class="mt" style="color:#fca5a5">Nenhum Claude enxerga imagem pelo seu gateway: a leitura vai para o Gemini.</div>'):'<div class="mt">Ainda não testado (testa na primeira imagem que chegar).</div>';
  desenharRev();desenharApps();desenharDir();desenharMod();desenharSim();desenharCfg();
  if(!(document.activeElement&&document.activeElement.closest&&document.activeElement.closest("#s-prontas")))desenharProntas()}
 function desenharRev(){
@@ -222,6 +224,7 @@ $("labParar").onclick=async()=>{if(LAB.rodando){await labPost({acao:"parar",id:L
 $("labReais").onclick=async()=>{const r=await labPost({acao:"cenarios_reais",n:$("labReaisN").value});if(r.ok){$("labReaisSt").textContent=r.msg;setTimeout(carregarLab,60000)}};
 $("labTxtOk").onclick=async()=>{const t=$("labTxt").value.trim();if(!t)return;$("labTxtSt").textContent="🧠 montando o cenário…";const r=await labPost({acao:"cenario_texto",texto:t});$("labTxtSt").textContent="";if(r.ok){$("labTxt").value="";toast("➕ cenário criado");carregarLab()}};
 carregarLab();setInterval(()=>{if(!document.hidden&&document.getElementById("s-lab").classList.contains("on"))carregarLab()},8000);
+$("visaoOk").onclick=async()=>{$("visao").innerHTML='<div class="mt">⏳ testando…</div>';const r=await post({acao:"visao"});if(r.ok){E.visao=r.visao;desenhar()}};
 $("revFiltro").onchange=desenharRev;
 $("revOk").onclick=async()=>{const r=await post({acao:"revisar"});if(r.ok){$("revSt").textContent=r.msg;setTimeout(carregar,3000)}};
 $("retTodos").onclick=async()=>{if(!confirm("Retomar todas as conversas pendentes? A Juliana escreve para cada cliente, com 1–2 min entre eles."))return;const r=await post({acao:"retomar_todos"});if(r.ok)toast(r.msg);carregar()};

@@ -2260,6 +2260,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"ok": cb.diretriz_mudar(str(dados.get("id") or ""), dados.get("estado"))})
                 if ac == "modelo_apagar":
                     return self._json({"ok": cb.modelo_apagar(str(dados.get("id") or ""))})
+                if ac == "visao":  # 👁 testa de novo quais modelos enxergam imagem
+                    import atendimento as at_v
+                    return self._json({"ok": True, "ok_modelos": at_v.modelos_visao(forcar=True),
+                                       "visao": {k: v for k, v in at_v._VISAO.items() if k != "codigo"}})
                 if ac == "diagnosticar":
                     return self._json({"ok": True, **cb.diagnosticar(str(dados.get("chave") or ""))})
                 if ac == "prontas_revisar":
