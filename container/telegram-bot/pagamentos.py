@@ -810,15 +810,29 @@ def _sem_pagamento(chat, texto):
         corr = _corrigir_login(chat, login, info, texto, c)
         if corr:
             return corr
-    if not c and login and _ativo(info) and not PAGOU_FORTE.search(_sem_midia(texto)) and not ag.get("comprovante"):
-        # acesso ATIVO de verdade (5+ dias) e o cliente não falou em pagamento: é técnico (instabilidade, app, aparelho)
+    sm = _sem_midia(texto)
+    if not c and login and _ativo(info) and not ag.get("comprovante") and (
+            not PAGOU_FORTE.search(sm) or ((EM_DIA.search(sm) or TECNICO.search(sm)) and not PEDE_RENOVAR.search(sm))):
+        # acesso ATIVO de verdade (5+ dias) e o cliente não falou em pagamento — ou falou “meu pagamento tá em dia, mas a
+        # lista não carrega”: é técnico (instabilidade, app, aparelho). No laboratório, “pagamento” nessa frase fazia
+        # a mensagem pronta dizer “o pagamento não caiu, me manda o comprovante” para quem tinha 20 dias de acesso.
         with _lock:
             d = _ler()
             d.get("aguardando", {}).pop(chat, None)
             _salvar(d)
-        _fato(chat, f"ACESSO ATIVO: o login {login} está ativo até {info.get('vencimento')}. NÃO é problema de "
-                    "pagamento: não peça comprovante. É técnico: oriente fechar e abrir o app, atualizar/recarregar a "
-                    "lista, reiniciar roteador e aparelho (siga o AVISO DO MOMENTO e os materiais, se houver).")
+        if _migrando_app(chat, texto=texto):
+            import oficiais
+            of = oficiais.ler()
+            _fato(chat, f"ACESSO ATIVO: o login {login} está ativo até {info.get('vencimento')}, mas o app ANTIGO parou. "
+                        f"NÃO é pagamento (não cobre nem peça comprovante): oriente instalar o {of['app'] or 'app oficial'}"
+                        + (f" (desenvolvedor {of['desenvolvedor']})" if of.get("desenvolvedor") else "")
+                        + " e pedir o print (ou o número) do login que aparece no app NOVO. Quando ele mandar, o sistema "
+                          "passa os dias que faltam para o login novo, sem cobrar. Não pergunte o que ele já respondeu.")
+        else:
+            _fato(chat, f"ACESSO ATIVO: o login {login} está ativo até {info.get('vencimento')}. NÃO é problema de "
+                        "pagamento: não peça comprovante nem mande link de pagamento. É técnico: oriente fechar e abrir o "
+                        "app, atualizar/recarregar a lista, reiniciar roteador e aparelho (siga o AVISO DO MOMENTO e os "
+                        "materiais, se houver).")
         import atendimento
         atendimento.lembrar_login(chat, login)
         return None
@@ -1716,6 +1730,13 @@ def estado_conversa(chat, horas=48):
 
 
 PAGOU_FORTE = re.compile(r"pagu|j[aá] pag|pagamento|comprovante|\bpix\b|transferi|depositei|mandei o valor", re.I)
+EM_DIA = re.compile(r"em dia|(est[aá]|t[aá]|tudo) pag[oa]|pago at[eé]|n[aã]o (est[aá] |t[aá] )?vencid|ainda tem dias|"
+                    r"n[aã]o venceu|(est[aá]|t[aá]) ativ|tenho (\d+ )?dias", re.I)
+TECNICO = re.compile(r"n[aã]o (carrega|abre|funciona|entra|conecta|aparece|passa|roda|pega)|tela preta|trav|congel|"
+                     r"carregando|\blista\b|canais? (n[aã]o|sumi|fora|parad)|sem sinal|\berro\b|buffer|lent|"
+                     r"caiu o sinal|parou|fora do ar|desconect|instabil", re.I)
+PEDE_RENOVAR = re.compile(r"renov|mais (um|1|uns|outro) m[eê]s|pr[oó]ximo m[eê]s|adiant|antecip|mais telas?|"
+                          r"\bliber|\bativ[ae]r?\b|n[aã]o (liberou|ativou|renovou|caiu)", re.I)
 
 
 def _ativo(info, folga_h=5 * 24):
@@ -1744,6 +1765,16 @@ def _fato(chat, texto, horas=6):
         _salvar(d)
 
 
+def _link_pagamento_txt():
+    try:
+        import oficiais
+        lk = oficiais.ler().get("link_pagamento") or ""
+    except Exception:  # noqa: BLE001
+        lk = ""
+    return (f" Se ele ainda não pagou este mês (ou pedir para renovar / o link), mande o LINK DE PAGAMENTO oficial {lk} "
+            "na mesma resposta e diga que, depois de pagar, é só mandar o comprovante novo e o login.") if lk else ""
+
+
 def _comprovante_antigo(chat, login, info, c):
     """O cliente mandou um comprovante de outro mês/ano (ex.: 2024). Não renova de novo. Compara com o vencimento:
     - acesso ativo → diz que está ativo (o problema é técnico);
@@ -1756,8 +1787,8 @@ def _comprovante_antigo(chat, login, info, c):
     tel = _tel_do_chat(chat) or chat
     if not login or not info:
         _fato(chat, f"COMPROVANTE ANTIGO: o comprovante que o cliente mandou é de {data} (não é deste período). Ele não "
-                    "renova de novo. Diga a data com gentileza e peça o usuário (login) do aplicativo para conferir o "
-                    "vencimento.")
+                    "renova de novo. Diga a data com gentileza." + _link_pagamento_txt()
+                    + " Peça o login só UMA vez (se ele ainda não mandou); não repita a mesma mensagem.")
         _guardar_aguardando(chat, None, "", None)
         return ""
     venc = info.get("vencimento")
@@ -1783,7 +1814,7 @@ def _comprovante_antigo(chat, login, info, c):
         return ""
     _fato(chat, f"COMPROVANTE ANTIGO de {data}: é de uma renovação anterior (o acesso {login} venceu em {venc}, dentro do "
                 "prazo daquele pagamento). Não renova de novo. Diga a data com gentileza e, se ele pagou agora, peça o "
-                "comprovante DESTE pagamento (com a data de hoje ou dos últimos dias).")
+                "comprovante DESTE pagamento (com a data de hoje ou dos últimos dias)." + _link_pagamento_txt())
     _guardar_aguardando(chat, login, "", None)
     return ""
 

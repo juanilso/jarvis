@@ -926,6 +926,35 @@ def sem_interno(texto):
     return " ".join(partes).strip()
 
 
+_RACIOCINIO_EN = re.compile(
+    r"\b(we need to|we must|we should|we have (already|to|not)|we can|the user|the client|the customer|"
+    r"let'?s (craft|see|write|check|respond|produce|think)|i need to|i should|i will|guidelines?|the system (says|prompt)|"
+    r"also need|respond in|in portuguese|brazilian portuguese|output (the|a|<)|the (ficha|resposta|pensar)|"
+    r"is the only thing|is internal|next message|so we need)\b", re.I)
+_RACIOCINIO_PT = re.compile(
+    r"\b(o cliente (disse|pediu|mandou|quer|est[aá]|enviou|n[aã]o)|preciso (responder|pedir|perguntar|manter)|"
+    r"vou responder|devo (responder|pedir|perguntar)|as regras (dizem|mandam)|a regra (diz|manda)|"
+    r"segundo as (regras|diretrizes|instru[cç][oõ]es)|na ficha|minha resposta|a resposta deve)\b", re.I)
+_EN_PALAVRAS = {"the", "we", "is", "are", "and", "that", "this", "should", "need", "with", "have", "has", "it", "they",
+                "be", "but", "also", "only", "user", "maybe", "which", "would", "could", "must", "then", "there", "what",
+                "not", "of", "our", "their", "will", "can", "if"}
+
+
+def vazou_raciocinio(texto, pt=True):
+    """A “resposta” é o RACIOCÍNIO do modelo (em inglês: “We need to… The user…”, ou “o cliente disse… preciso
+    responder…”), e não a mensagem para o cliente? (No laboratório, um modelo do gateway pensou em texto corrido, a
+    resposta veio cortada e o cliente recebeu 2 mil caracteres de raciocínio em inglês.)"""
+    t = str(texto or "")
+    if not t.strip():
+        return False
+    if len(_RACIOCINIO_EN.findall(t)) >= 2 or (pt and len(_RACIOCINIO_PT.findall(t)) >= 2):
+        return True
+    palavras = re.findall(r"[a-záéíóúâêôãõç']+", t.lower())
+    if len(palavras) >= 15 and sum(p in _EN_PALAVRAS for p in palavras) / len(palavras) >= 0.12:
+        return True
+    return False
+
+
 def sem_marca_ia(texto):
     """Tira da resposta qualquer menção ao modelo/empresa de IA (o cliente fala com o assistente da empresa)."""
     texto = sem_interno(texto)
@@ -985,7 +1014,11 @@ def _chamar_modelo(sistema, msgs, max_tokens=450, temperatura=None, forte=None, 
            "authorization": f"Bearer {chave}", "user-agent": UA, "accept": "application/json"}
     erros = []
     esforco = PERFIS[perfil]["esforco"] if perfil else None
-    for modelo in (modelos or (_lista_perfil(perfil) if perfil else _modelos(forte))):
+    lista_m = list(modelos or (_lista_perfil(perfil) if perfil else _modelos(forte)))
+    pular = set(getattr(_TURNO, "pular", None) or ())
+    if pular and [m for m in lista_m if m not in pular]:
+        lista_m = [m for m in lista_m if m not in pular]  # o que acabou de mandar raciocínio no lugar da resposta
+    for modelo in lista_m:
         # com esforço ALTO o modelo pensa antes de escrever: com pouco espaço, a resposta vinha VAZIA (o avaliador do
         # laboratório, a revisão do cérebro e o Paulo forte falhavam em todos os modelos)
         piso = {"high": 8000, "medium": 1500}.get(esforco, 900) if esforco else 0
@@ -1217,6 +1250,40 @@ def _so_confirmacao(chat, texto):
     return bool(re.search(r"aguard|retorno|te aviso|te dou|assim que|verific|confer|respons|em seguida|fico por aqui", str(ult.get("x", "")), re.I))
 
 
+_PEDE_LINK = re.compile(
+    r"(manda|mande|passa|passe|envia|envie|me d[aá]|qual|cad[eê]|tem|preciso d[oe]|quero o)\w*\s+(o |a |um |uma |esse |de novo o )?"
+    r"(link|chave( pix)?|pix)\b(?![^.?!\n]{0,25}\b(app|aplicativo|baix|download|instal|tutorial|v[ií]deo))|"
+    r"\b(quero|vou|preciso|como (eu )?(fa[cç]o (pra |para )?)?|onde (eu )?)\s*(pagar|renovar|pago\b|renovo\b)", re.I)
+
+
+def pede_link(texto):
+    """O cliente pediu o link/forma de pagamento NESTA mensagem? (texto do comprovante e “já paguei” não contam)"""
+    import pagamentos
+    t = pagamentos._sem_midia(texto or "")
+    t = re.sub(r"(?im)^\s*legenda:.*comprovante.*$", " ", t)
+    if pagamentos.JA_PAGOU.search(t) and not re.search(r"\blink\b", t, re.I):
+        return False
+    return bool(_PEDE_LINK.search(t))
+
+
+def _repetiu_ia(chat, resposta, n=6):
+    """A resposta nova é (quase) igual a uma das últimas mensagens que o robô já mandou nesta conversa?
+    (No laboratório: a mesma mensagem 5 vezes seguidas, para mensagens diferentes do cliente.)"""
+    import difflib
+    a = re.sub(r"\W+", " ", str(resposta or "").lower()).strip()
+    if len(a) < 40:
+        return False  # “Combinado! 👍” curto pode repetir
+    try:
+        bots = [m for m in _historico(chat)[-n:] if m.get("p") == "bot"][-3:]
+    except Exception:  # noqa: BLE001
+        return False
+    for m in bots:
+        b = re.sub(r"\W+", " ", str(m.get("x", "")).lower()).strip()
+        if b and difflib.SequenceMatcher(None, a, b).ratio() >= 0.85:
+            return True
+    return False
+
+
 def _quase_igual(a, b):
     import difflib
     return a == b or (len(a) > 20 and difflib.SequenceMatcher(None, a, b).ratio() >= 0.9)
@@ -1235,6 +1302,9 @@ def enviar(chat, texto, proteger=True):
         if norm and any(_quase_igual(h[2], norm) for h in rec):
             print(f"enviar: repetida para {chat} em 2 min, não mando de novo: {texto[:80]!r}", flush=True)
             return {"id": None, "repetida": True}
+    if proteger and not str(chat).endswith("@g.us") and vazou_raciocinio(texto, pt=False) and len(str(texto)) > 150:
+        print(f"enviar: 🛑 bloqueada (raciocínio interno da IA, não é mensagem para cliente): {str(texto)[:160]!r}", flush=True)
+        return {"id": None, "bloqueada": "raciocinio"}
     if proteger and not str(chat).endswith("@g.us"):
         try:  # ✍️ o mesmo texto de novo (para qualquer cliente, em 24 h) é reescrito: o WhatsApp suspende número repetitivo
             import variar
@@ -2763,6 +2833,41 @@ def _pedido_imagem():
             "nesta imagem. Se a tela não bate com nenhum app do guia, diga “app não identificado” (não force um nome)." + g)
 
 
+_LOGIN_OCR = re.compile(r"\b(?:usu[aá]rio|username|user|login|conta)\s*[:：=]?\s*((?=[A-Za-z0-9._@-]*\d{3})[A-Za-z0-9._@-]{4,40})",
+                        re.I)
+
+
+def login_ocr(texto_ocr):
+    """O login escrito ao lado de Usuário/Login/User no texto do OCR (nunca senha, MAC ou versão)."""
+    for m in _LOGIN_OCR.finditer(str(texto_ocr or "")):
+        antes = texto_ocr[max(0, m.start() - 12):m.start()].lower()
+        lo = m.group(1).strip(".,;:-_")
+        if "senha" in antes or "mac" in antes or re.fullmatch(r"\d{1,2}[./]\d{1,2}[./]\d{2,4}|v?\d+(\.\d+)+", lo, re.I):
+            continue
+        if len(lo) >= 4:
+            return lo
+    return ""
+
+
+def _com_login_ocr(desc, imgs):
+    """Põe na descrição o login que o OCR leu no print (LOGIN_NA_TELA). Se a IA leu outro, os dois ficam (o do OCR
+    primeiro quando é só número: o fluxo usa o que EXISTE no painel)."""
+    try:
+        lo = login_ocr(_ocr(imgs))
+    except Exception as x:  # noqa: BLE001
+        print("atendimento: OCR do login:", type(x).__name__, flush=True)
+        return desc
+    if not lo:
+        return desc
+    ja = [x.strip(".,;").lower() for x in re.findall(r"LOGIN_NA_TELA:\s*([^\s|]{3,40})", desc or "")]
+    if lo.lower() in ja:
+        return desc
+    _CAMINHO["imagem"] = (_CAMINHO.get("imagem") or "") + " · login pelo OCR"
+    if ja and lo.isdigit():
+        return re.sub(r"(?m)^(.*LOGIN_NA_TELA:)", f"LOGIN_NA_TELA: {lo}\n\\1", desc, count=1)
+    return (desc or "").rstrip() + f"\nLOGIN_NA_TELA: {lo}"
+
+
 def _segunda_olhada_login(imagens):
     """Segunda opinião só para achar o login no print (Gemini; sem ele, o modelo forte do gateway)."""
     r = ""
@@ -3197,6 +3302,9 @@ def ler_midia(dados, chat, guardar=None, para_coach=False):
             e_comprovante = bool(re.search(r"TIPO:\s*COMPROVANTE|COMPROVANTE_LIDO", desc or "", re.I))
             if e_comprovante:  # comprovante não tem login de app: números dele (conta, ID PIX) nunca viram login
                 desc = re.sub(r"(?im)^.*LOGIN_NA_TELA:.*$", "", desc).strip()
+            if not figurinha and not e_comprovante and re.search(r"TELA DE APLICATIVO|usu[aá]rio|username|login|perfil|conta",
+                                                                  desc or "", re.I):
+                desc = _com_login_ocr(desc, imgs)  # 🔤 o OCR lê “Usuário: 538563” letra por letra (a IA às vezes não põe)
             if not figurinha and not e_comprovante and "LOGIN_NA_TELA" not in desc and re.search(r"usu[aá]rio|username|\buser\b|login|perfil|conta|"
                                                                           r"c[oó]digo|aplicativo|\bapp\b|iptv|tela", desc, re.I):
                 desc += _segunda_olhada_login(imgs)  # 👀 tela de app sem login achado: outra IA procura só o usuário
@@ -3578,10 +3686,33 @@ def _responder(chat, nome, minha):
                 bruto = _perguntar_modelo(historico, ler_faq() + regras, aviso)
                 _bruto_ia = bruto
                 _TURNO.modelo_resposta = getattr(_TURNO, "modelo_usado", "")
+                resposta, ficha_n = separar_saida(bruto, ficha)
+                motivo_r = "vazou" if vazou_raciocinio(resposta) else ("repetiu" if _repetiu_ia(chat, resposta) else "")
+                if motivo_r:  # ♻️ uma segunda tentativa (com o aviso do que deu errado)
+                    usado = (_TURNO.modelo_resposta or "").split(" ")[0]
+                    print(f"atendimento: ♻️ resposta refeita ({motivo_r}, {usado}): {resposta[:120]!r}", flush=True)
+                    _TURNO.mudancas = getattr(_TURNO, "mudancas", []) + [
+                        "♻️ a IA mandou o RACIOCÍNIO (texto interno) no lugar da resposta: refeita com outro modelo"
+                        if motivo_r == "vazou" else "♻️ a IA repetiu uma resposta que já tinha mandado: refeita"]
+                    _TURNO.pular = {usado} if motivo_r == "vazou" and usado else set()
+                    extra = (" ATENÇÃO: escreva SÓ no formato pedido (<ficha> e <resposta>), em português, sem raciocinar "
+                             "fora de <pensar>." if motivo_r == "vazou" else
+                             " ATENÇÃO: a resposta que você ia mandar é IGUAL a uma que você JÁ mandou nesta conversa. "
+                             "Responda o que o cliente disse AGORA (leia a última mensagem dele) e avance: use o que ele já "
+                             "mandou, não peça de novo o que já está na conversa; se não tiver como avançar, chame o Paulo "
+                             "([[PAULO: motivo]]).")
+                    bruto2 = _perguntar_modelo(historico, ler_faq() + regras, (aviso + extra).strip())
+                    r2, f2 = separar_saida(bruto2, ficha)
+                    if vazou_raciocinio(r2):
+                        raise ErroModelo("o modelo mandou o raciocínio (texto interno) no lugar da resposta, 2 vezes")
+                    if r2.strip() and (motivo_r == "vazou" or not _repetiu_ia(chat, r2)):
+                        resposta, ficha_n, bruto, _bruto_ia = r2, f2, bruto2, bruto2
+                        _TURNO.modelo_resposta = getattr(_TURNO, "modelo_usado", "")
+                ficha = ficha_n
             finally:
                 _TURNO.forte = False
                 _TURNO.perfil = None
-            resposta, ficha = separar_saida(bruto, ficha)
+                _TURNO.pular = set()
             if not resposta.replace("[[HUMANO]]", "").strip() and "[[" not in resposta:
                 raise ErroModelo("resposta vazia depois do raciocínio")
         except Exception as x:  # noqa: BLE001
@@ -3781,6 +3912,13 @@ def _responder(chat, nome, minha):
             resposta = oficiais.corrigir(resposta)
             if resposta != antes_o:
                 _TURNO.mudancas = getattr(_TURNO, "mudancas", []) + ["📌 app/link trocado pelo oficial"]
+            lk_o = oficiais.ler().get("link_pagamento") or ""
+            if erro is None and not pend and lk_o and pede_link(texto) and "http" not in resposta.lower() \
+                    and lk_o.split("//")[-1].split("/")[0].lower() not in resposta.lower():
+                # 🔗 o cliente PEDIU o link de pagamento e a resposta veio sem link (comprovante de 2024 no laboratório:
+                # 5 respostas sem o link): o link oficial vai junto, sempre
+                resposta = resposta.rstrip() + f"\n\nLink para pagamento: {lk_o}"
+                _TURNO.mudancas = getattr(_TURNO, "mudancas", []) + ["🔗 o cliente pediu o link e a resposta não tinha: link oficial incluído"]
         except Exception as e_o:  # noqa: BLE001
             print("atendimento: oficiais:", e_o, flush=True)
         em_audio = erro is None and _responder_em_audio(e, chat, texto)

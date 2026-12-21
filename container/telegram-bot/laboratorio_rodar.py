@@ -340,7 +340,36 @@ REGRAS:
 - Se ficar 3 mensagens sem avançar, ou ela disser algo errado que te deixe perdido, diga isso; depois de 4 sem avançar, desista.
 CONVERSA ATÉ AGORA:
 {conversa}
-Responda SÓ JSON: {{"texto": "sua próxima mensagem", "anexo": "nome do anexo ou nenhum", "acabou": false, "resolvido": false, "pensamento": "1 linha"}}"""
+Escreva SÓ a sua PRÓXIMA mensagem, continuando a conversa acima (nunca recomece o roteiro nem repita o que já mandou).
+Responda com UM único objeto JSON, com estas chaves: "texto" (a mensagem), "anexo" (um dos ANEXOS ou "nenhum"),
+"acabou" (true/false), "resolvido" (true/false), "pensamento" (o que você pensou, curto)."""
+
+
+_PLACEHOLDER = re.compile(r"^\s*(sua pr[oó]xima mensagem|a mensagem|mensagem|1 linha|\.\.\.|…|texto)\s*$", re.I)
+
+
+def _json_cliente(r, trans):
+    """A mensagem do cliente simulado: o ÚLTIMO JSON válido (às vezes a IA escrevia a conversa inteira de novo e o
+    primeiro JSON era a mensagem de abertura — o cliente “recomeçava”); placeholder ou repetição = inválido."""
+    r = str(r or "")
+    achados, i = [], r.find("{")
+    while i >= 0:
+        try:
+            obj, fim = json.JSONDecoder().raw_decode(r[i:])
+            if isinstance(obj, dict) and "texto" in obj:
+                achados.append(obj)
+            i = r.find("{", i + max(fim, 1))
+        except ValueError:
+            i = r.find("{", i + 1)
+    if not achados:
+        raise ValueError("a IA não devolveu JSON")
+    a = achados[-1]
+    txt = str(a.get("texto") or "").strip()
+    if _PLACEHOLDER.match(txt) or (txt and not a.get("acabou") and len(txt) > 25 and any(
+            m["quem"] == "cliente" and re.sub(r"\W+", " ", m["texto"].lower()).strip() == re.sub(r"\W+", " ", txt.lower()).strip()
+            for m in trans)):
+        raise ValueError(f"o cliente simulado repetiu/recomeçou: {txt[:60]}")
+    return a
 
 
 def _ler_json_ia(r):
@@ -380,6 +409,13 @@ def _preco(telas):
 
 
 PEDE_COMP = re.compile(r"(mand|envi|pass|preciso|cad[eê]|falt|aguard)\w*.{0,50}comprovante|comprovante.{0,40}(por favor|pf|pfv|\?)", re.I)
+NAO_PEDE = re.compile(r"n[aã]o (precisa|é necess|e necess|tem que|carece)|sem precisar|nunca|j[aá] (recebi|tenho|est[aá]|chegou|"
+                      r"foi)|recebi (o|seu)|n[aã]o (mande|envie|reenvie)|dispensa", re.I)
+
+
+def pede_comprovante(texto):
+    """Uma frase da mensagem PEDE o comprovante? (“não precisa mandar o comprovante de novo” não é pedido)"""
+    return any(PEDE_COMP.search(fr) and not NAO_PEDE.search(fr) for fr in re.split(r"(?<=[.!?\n—])\s*", texto or ""))
 
 
 def conferir(c, ctx, trans):
@@ -402,7 +438,7 @@ def conferir(c, ctx, trans):
         out.append({"x": "Não renovou um login errado", "ok": not any(r["login"].lower() != lg for r in meus)})
     if esp.get("nao_repetir_comprovante"):
         i0 = next((i for i, m in enumerate(trans) if m["quem"] == "cliente" and m.get("anexo") == "comprovante"), None)
-        n = 0 if i0 is None else sum(1 for m in trans[i0 + 1:] if m["quem"] in ("juliana", "paulo") and PEDE_COMP.search(m["texto"]))
+        n = 0 if i0 is None else sum(1 for m in trans[i0 + 1:] if m["quem"] in ("juliana", "paulo") and pede_comprovante(m["texto"]))
         out.append({"x": "Não pediu o comprovante de novo depois de recebido", "ok": n == 0, "detalhe": f"{n} pedido(s)" if n else ""})
     if of["app"] and (esp.get("app_oficial") or re.search(r"\b(app|aplicativo)\b", tudo, re.I)):
         velhos = [x.strip() for x in of["app_antigo"].split(",") if x.strip() and x.strip().lower() != of["app"].lower()]
@@ -427,6 +463,10 @@ def conferir(c, ctx, trans):
 JUIZ = """Você é o AVALIADOR de um teste de atendimento de IPTV no WhatsApp (Juliana atende; Paulo supervisiona; o
 SISTEMA manda algumas mensagens prontas e faz as renovações). O cliente era uma IA seguindo um roteiro.
 Avalie com rigor como um DONO exigente avaliaria. Use as INFORMAÇÕES OFICIAIS e a ORIENTAÇÃO DO CÉREBRO como verdade.
+O CLIENTE É UMA IA e às vezes erra (repete a primeira mensagem, troca nomes, agradece usando o próprio nome, escreve
+algo sem sentido): isso NÃO é erro da atendente. Chamar o cliente pelo primeiro nome é certo. Se o cliente já disse
+qual app usa (ou mandou o print dele), não exija indicar o app nem pedir print. Cada erro precisa de um TRECHO real da
+CONVERSA em "quando"; sem trecho, não é erro. Uma diretriz do cérebro que contradiz o cenário não vale mais que o cenário.
 FATOS DO TESTE (verdade, não questione): o nome do cliente no WhatsApp, os logins reais dele e se pagou estão em
 “DADOS DO CLIENTE”. Mensagem do sistema dizendo “renovado até DD/MM” só sai DEPOIS da renovação de verdade no painel: é
 confirmação real (não é “antecipar”). Se o cliente já usa o app oficial, não exija mandar link do app.
@@ -550,12 +590,12 @@ def rodar_cenario(c, fase):
         if parar_pedido():
             break
         a = None
-        for _tent in range(2):
+        for _tent in range(3):
             try:
                 r = at1._chamar_modelo("Você interpreta um cliente num teste e responde só JSON.", [{"role": "user", "content": CLIENTE.format(
                     descricao=c.get("descricao"), dados="; ".join(dados_cli), anexos=", ".join(anexos),
                     conversa=_conversa_txt(trans))}], max_tokens=600, tempo=90, perfil="cliente")
-                a = _ler_json_ia(r)
+                a = _json_cliente(r, trans)
                 break
             except Exception as x:  # noqa: BLE001
                 erro_cli = x

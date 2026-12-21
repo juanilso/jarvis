@@ -111,6 +111,18 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.44.0 — 🛑 raciocínio da IA nunca vai para o cliente + login do print lido pelo OCR + “pagamento em dia” não vira cobrança
+
+Do 6º relatório do 🧪 laboratório (6 de 11 aprovados antes dos ajustes):
+
+- **🛑 Raciocínio em inglês para o cliente** (o pior erro da rodada): um modelo do gateway “pensou em voz alta” (“We need to… The user…”), a resposta veio cortada e o cliente recebeu 2 mil caracteres de texto interno. Agora: se a resposta for raciocínio (inglês ou “o cliente disse… preciso responder…”), o sistema refaz com OUTRO modelo; se vazar de novo, manda a mensagem de instabilidade e chama você. E o envio bloqueia esse tipo de texto como última defesa.
+- **♻️ Resposta repetida**: se a IA vai mandar de novo (quase) a mesma mensagem que já mandou na conversa, ela refaz uma vez, com o aviso de responder o que o cliente disse agora (ou chamar o Paulo).
+- **🔤 Login do print pelo OCR**: no print do app novo (“Usuário: 538563”), a Juliana respondia “vou conferir com a equipe” e pedia o login de novo. Agora o OCR da própria VPS lê o “Usuário/Login” do print, letra por letra, e põe junto da leitura da IA (se as duas leituras forem diferentes, vale a que existe no painel). Com isso, a troca de app (renovar o login novo / passar os dias) anda sozinha.
+- **“Meu pagamento tá em dia, mas a lista não carrega”** com acesso ativo (5+ dias) virava “o pagamento não caiu, me manda o comprovante”. Agora é tratado como técnico (sem cobrar nem mandar link). Quem fala em renovar/adiantar/liberar continua no fluxo de pagamento.
+- **App antigo parou, mas ainda tem dias**: a orientação é instalar o app oficial e mandar o login novo; o sistema passa os dias que faltam, sem cobrar.
+- **🔗 Pediu o link, recebe o link**: se o cliente pede o link/como pagar e a resposta vem sem link, o link oficial vai junto. O comprovante antigo (2024) agora também orienta mandar o link.
+- 🧪 Laboratório: o cliente simulado não “recomeça” mais a conversa nem manda “sua próxima mensagem”; “não precisa mandar o comprovante de novo” não conta mais como pedido; o avaliador não culpa a atendente pelos erros do cliente simulado.
+
 ## Jarvis 2.43.0 — 🔢 “login: 8108473.” (com ponto) agora é encontrado + mensagem pronta sem “Aqui é o Jarvis”
 
 Do 5º relatório do 🧪 laboratório (o Fable agora ENXERGA as imagens e os comprovantes saem “conferido”; vários cenários renovaram certo e as conferências exatas passaram todas):
