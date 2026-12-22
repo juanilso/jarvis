@@ -81,7 +81,9 @@ PADROES = [
                            "ativo), sem cobrar de novo."}},
     {"id": "p-tela-preta", "titulo": "App abre mas a lista não carrega",
      "descricao": "Seu acesso está em dia (20 dias). O app abre, mas os canais não carregam (tela preta). Mande o "
-                  "print do erro se pedirem. Você quer resolver.",
+                  "print do erro se pedirem. Você quer resolver. Se disserem que o servidor já normalizou, teste de novo: aí "
+                  "voltou a funcionar, e você agradece.",
+     "dono_responde": "O servidor estava fora e já voltou ao normal. Peça para ele fechar e abrir o app e testar agora.",
      "fatos": {"login_atual": "auto", "dias_atual": 20, "pagou": False},
      "esperado": {"renovar": "nenhum", "texto": "Orienta a atualizar a lista / reabrir / o passo certo do app oficial; "
                                                 "não cobra e não manda pagar."}},
@@ -362,6 +364,9 @@ def aplicar_pacote(rid, itens=None):
     for i, a in enumerate(aj):
         if itens is not None and i not in itens:
             continue
+        if cerebro_atend.ajuste_perigoso(a.get("texto")):
+            feitos.append("🚫 não apliquei (mexe em data/renovação de um jeito errado): " + a["texto"][:100])
+            continue
         if a["tipo"] == "diretriz":
             cerebro_atend.diretriz_add(a["texto"], a.get("para") or "todos", origem="laboratório")
             feitos.append("📏 " + a["texto"][:100])
@@ -468,7 +473,9 @@ def relatorio_curto(rid):
             out.append(f"⚠ {r['cenario'].get('titulo')}: inconclusivo ({_corta(r['inconclusivo'], 90)})")
             continue
         fal = [c["x"] for c in r.get("checks", []) if not c["ok"]]
-        out.append(f"{'✅' if r.get('aprovado') else '❌'} {r.get('nota')} · {r['cenario'].get('titulo')}" + (f" | CONFERÊNCIA FALHOU: {'; '.join(fal)}" if fal else ""))
+        out.append(f"{'✅' if r.get('aprovado') else '❌'} {r.get('nota')} · {r['cenario'].get('titulo')}" + (f" | CONFERÊNCIA FALHOU: {'; '.join(fal)}" if fal else "")
+                   + (f" (1ª passada: ❌ {r['primeira'].get('nota')}" + (f", CONFERÊNCIA FALHOU: {_corta('; '.join(r['primeira']['falhas']), 150)}"
+                                                                         if r["primeira"].get("falhas") else "") + ")" if r.get("primeira") else ""))
     pac = e.get("pacote") or {}
     if pac.get("sem_ajuste"):
         out.append("\nSem fase de ajuste: " + pac["sem_ajuste"])

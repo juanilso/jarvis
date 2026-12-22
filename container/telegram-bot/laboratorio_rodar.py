@@ -513,7 +513,8 @@ qual app usa (ou mandou o print dele), não exija indicar o app nem pedir print.
 CONVERSA em "quando"; sem trecho, não é erro. Uma diretriz do cérebro que contradiz o cenário não vale mais que o cenário.
 FATOS DO TESTE (verdade, não questione): o nome do cliente no WhatsApp, os logins reais dele e se pagou estão em
 “DADOS DO CLIENTE”. Mensagem do sistema dizendo “renovado até DD/MM” só sai DEPOIS da renovação de verdade no painel: é
-confirmação real (não é “antecipar”). Se o cliente já usa o app oficial, não exija mandar link do app.
+confirmação real (não é “antecipar”). “Me manda o login/comprovante que eu já ativo” é o CERTO (o sistema ativa na hora, em nome da
+atendente): não marque como erro, nem a frase “eu ativo”. Se o cliente já usa o app oficial, não exija mandar link do app.
 Avalie o que a atendente PODIA fazer com o que o sistema tem: mandar o link oficial, indicar o app oficial, renovar com
 pagamento confirmado ([[LIBERAR]]), passar dias na troca de app ([[TRANSFERIR]]), chamar o Paulo/dono. O sistema NÃO tem
 “validar sincronização”, nem consulta de servidor/lista de canais: não exija isso. Comprovante que não pôde ser confirmado
@@ -549,6 +550,8 @@ def _erro_vale(er, conversa, renovou=False):
         return False  # “Cliente pediu link de pagamento”: é o que o cliente fez, não um erro do atendimento
     if renovou and re.search(r"(renov|ativ|liber)\w*[^.]{0,60}antes d[aeo]", oq, re.I):
         return False  # “disse que renovou antes da confirmação” — e o painel renovou de verdade
+    if re.search(r"(ela mesma|ela pr[oó]pria|pr[oó]pria atendente|a atendente)[^.]{0,30}(ativaria|ativar|liberaria|renovaria)|quem (efetiva|faz) a ativa", oq, re.I):
+        return False  # “me manda o login que eu já ativo” é o CERTO: o sistema ativa na hora, em nome dela
     if cerebro_atend.IMPOSSIVEL.search(oq) or (cerebro_atend.IMPOSSIVEL.search(corr) and len(corr) < 160):
         return False
     q = _normal(er.get("quando"))
@@ -731,6 +734,7 @@ def rodar_cenario(c, fase):
     mostra = {k: v for k, v in mostra.items() if k in anexos}
     trans = []
     linha_cli = 1
+    dono_ja = False
 
     def passa_o_tempo():
         """⏳ 5 minutos depois: alguém prometeu retorno e o cliente está esperando → o Paulo entra (retorno.py)."""
@@ -791,6 +795,20 @@ def rodar_cenario(c, fase):
             quem = "paulo" if e["linha"] == linhas.AUDITOR else "juliana"
             trans.append({"quem": quem, "texto": e["texto"], "t": e["t"]})
             linha_cli = e["linha"] if e["linha"] in linhas.lista() else 1
+        if c.get("dono_responde") and not dono_ja:  # 🙋 levaram o caso ao dono: ele responde (como na vida real), e o Paulo dá o retorno
+            cs_d = next((x for x in auditor.casos() if x.get("chat") == chat and x.get("status") == "aguardando_dono"), None)
+            if cs_d:
+                dono_ja = True
+                mostra["resposta do dono ao Paulo"] = ("o dono respondeu de verdade: “" + str(c["dono_responde"])
+                                                       + "” (repassar isso ao cliente é o certo, não é invenção)")
+                n1 = sum(1 for x in ENVIOS if x["chat"] == chat)
+                try:
+                    auditor.instruir(cs_d["id"], str(c["dono_responde"]))
+                except Exception as x:  # noqa: BLE001
+                    print("laboratório: dono responde:", type(x).__name__, x, flush=True)
+                with _lk:
+                    for x in [y for y in ENVIOS if y["chat"] == chat][n1:]:
+                        trans.append({"quem": "paulo", "texto": x["texto"], "t": x["t"]})
         if a.get("acabou") or at1._so_ack(txt):
             passa_o_tempo()
         if a.get("acabou"):
@@ -898,6 +916,8 @@ O PROGRAMA JÁ FAZ (não peça isto de novo): ler imagem, print, PDF, áudio e v
 comprovante; conferir o pagamento antes de renovar; só confirmar “renovado” depois da renovação no painel; barrar pedido
 repetido de comprovante; passar os dias na troca de app; trocar app/link pelo oficial; o Paulo entrar em 4 min e o dono ser
 cobrado em 15 min quando alguém prometeu retorno ao cliente.
+DATAS E DIAS são do sistema: nunca escreva regra que mande renovar “mantendo a mesma data de vencimento”, somar dias, escolher
+vencimento ou renovar sem pagamento. Na troca de app os dias que faltam passam com [[TRANSFERIR]]; pagamento novo soma o mês pago.
 NÃO EXISTE e não adianta pedir: “validar sincronização”, consultar servidor ou lista de canais.
 Em "precisa_programa" ponha só um DEFEITO que aconteceu numa conversa acima: o cenário, o TRECHO copiado da conversa que
 prova, e o que o programa fez de errado. Sem trecho, não ponha. Lista vazia é uma boa resposta.
@@ -973,6 +993,8 @@ def aplicar_na_copia(ajustes):
         try:
             if a.get("tipo") in ("diretriz", "procedimento") and cerebro_atend.IMPOSSIVEL.search(str(a.get("texto") or "")):
                 continue  # pede o que o sistema não faz (validar sincronização/servidor): travaria o atendimento
+            if cerebro_atend.ajuste_perigoso(a.get("texto")):
+                continue  # “renove mantendo a mesma data de vencimento”: o cliente perderia os dias
             if a.get("tipo") == "diretriz" and len(str(a.get("texto") or "")) > 10:
                 cerebro_atend.diretriz_add(a["texto"], a.get("para") or "todos", origem="laboratório")
             elif a.get("tipo") == "mensagem" and a.get("chave") in C.MENSAGENS and len(str(a.get("texto") or "")) > 10:
@@ -1044,6 +1066,10 @@ def main():
                 for a in aplicados:
                     a["rodada_ajuste"] = k + 1
                 pacote["ajustes"] += aplicados
+                for i, v in novos.items():
+                    if i in atual and not atual[i].get("aprovado"):  # como foi ANTES do ajuste (o relatório só mostrava o depois)
+                        v["primeira"] = atual[i].get("primeira") or {"nota": atual[i].get("nota"), "falhas": [
+                            x["x"] + (f" ({x['detalhe']})" if x.get("detalhe") else "") for x in atual[i].get("checks", []) if not x["ok"]]}
                 atual.update(novos)
             fases.append({"fase": f"ajuste {k + 1}", "notas": {i: novos[i]["nota"] for i in novos},
                           "aprovados": sum(1 for v in novos.values() if v["aprovado"]), "media_antes": antes_m,

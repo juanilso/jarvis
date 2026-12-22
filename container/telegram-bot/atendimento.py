@@ -1441,8 +1441,10 @@ def _falta_o_link(chat, texto, link):
     return not any(link in str(m.get("x", "")) for m in ult)
 
 
-INSTAVEL = re.compile(r"instabilidade|lentid[aã]o|j[aá] (avisei|chamei|passei)( pro| o| ao)? atendente|atendente j[aá] foi avisado",
-                      re.I)
+# “tive uma instabilidade aqui” = a IA caiu e o cliente já foi avisado. (Só a palavra “instabilidade” não basta: “era instabilidade no
+# servidor, testa de novo” é atendimento normal, e com ela o cliente ficava 15 min sem resposta se a IA falhasse na mensagem seguinte.)
+INSTAVEL = re.compile(r"\b(tive|estou com) uma (instabilidade|lentid[aã]o)|j[aá] (avisei|chamei|passei)( pro| o| ao)? atendente|"
+                      r"atendente j[aá] foi avisado", re.I)
 
 
 def _repetiu_ia(chat, resposta, n=6):
@@ -2655,7 +2657,9 @@ _REPASSA_ATIVAR = re.compile(_REPASSA + r"\s*(?:para |pra )?(?:ele )?" + _ATIVAR
 _PARA_FULANO_ATIVAR = re.compile(r"\b(?:para|pra|pro)\s*" + _QUEM_ATIVA + r"\s+(" + _ATIVAR + r")\b", re.I)
 # “assim que você pagar e mandar o login, eu repasso pro fulano.” (sem dizer para quê: é para ativar)
 _REPASSA_SECO = re.compile(_REPASSA + r"(?=\s*(?:[.!,;😉👍🙌]|$))", re.I)
-_QUANDO_PAGAR = re.compile(r"\b(assim que|depois que|quando|logo que|ap[oó]s)\b[^.!?\n]*\b(pag\w+|envi\w+|mand\w+|cair|login|comprovante)\b", re.I)
+_FULANO_ATIVA = re.compile(r"\b(?:que|e)\s+(?:o |a )?(?:Juanilson|dono|respons[aá]vel|atendente|suporte|t[eé]cnico)\s+(?:j[aá]\s+)?(?:vai\s+)?"
+                           r"(?:libera|ativa|renova)r?\b(?!\s+(?:o app|a tela))", re.I)
+_QUANDO_PAGAR = re.compile(r"\b(assim que|depois (?:que|de)|quando|logo que|ap[oó]s)\b[^.!?\n]*\b(pag\w+|envi\w+|mand\w+|cair|login|comprovante)\b", re.I)
 
 
 def sem_repasse(resposta):
@@ -2672,6 +2676,8 @@ def sem_repasse(resposta):
                r"(?:ele )?(?:poder )?(" + _ATIVAR + r")\b", r"\1 eu \2", str(resposta or ""), flags=re.I)
     t = _REPASSA_ATIVAR.sub("eu já ativo", t)
     t = _PARA_FULANO_ATIVAR.sub(lambda m: f"para eu {m.group(1)}", t)
+    # “quando pagar, me manda o login que o Juanilson libera seu acesso”
+    t = "".join(_FULANO_ATIVA.sub("que eu já ativo", f) if _QUANDO_PAGAR.search(f) else f for f in re.split(r"(?<=[.!?\n])", t))
     return "".join(_REPASSA_SECO.sub("eu já ativo", f) if _QUANDO_PAGAR.search(f) else f
                    for f in re.split(r"(?<=[.!?\n])", t))
 

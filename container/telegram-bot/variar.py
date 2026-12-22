@@ -67,6 +67,33 @@ def _inventou(original, novo):
     return bool(_IDENTIDADE.search(novo)) and not _IDENTIDADE.search(original)
 
 
+# o que a mensagem DIZ: se o original fala disto, a versão nova tem de falar também (e não pode trazer assunto novo)
+_ASSUNTOS = {
+    "comprovante": r"comprovante|recibo", "login": r"\blogin|usu[aá]rio|\{login\}", "pagar": r"\bpag|\bpix\b", "senha": r"\bsenha",
+    "ativar": r"renov|ativ[aeio]|liber|v[aá]lid|vale at[eé]|vence|em dia", "estorno": r"estorn|reembols|devolu", "cancelar": r"cancel",
+    "antigo": r"antig|n[aã]o (vale|serve)|outro m[eê]s|passad|vencid", "dias": r"\bdias?\b", "app": r"\bapps?\b|aplicativo",
+    "sem_cobrar": r"sem (cobrar|custo|pagar)|gr[aá]tis|n[aã]o precisa pagar"}
+_NEGA = re.compile(r"\b(n[aã]o|nem|sem|nunca|falta|ainda)\b", re.I)
+
+
+def mesmo_sentido(original, novo):
+    """A reescrita ainda diz a mesma coisa? “Esse comprovante é de 10/05/2024 e não vale” virou “O login é 10/05/2024. Acesse aqui: …”:
+    a data e o link estavam lá, e o sentido não. Na dúvida, não: sai a mensagem original, com a variação local."""
+    o, n = str(original or ""), str(novo or "")
+    for k, rx in _ASSUNTOS.items():
+        tem_o, tem_n = bool(re.search(rx, o, re.I)), bool(re.search(rx, n, re.I))
+        if tem_o and not tem_n:
+            return False
+        if tem_n and not tem_o and k in ("comprovante", "login", "pagar", "senha", "estorno", "cancelar", "ativar"):
+            return False
+    if _NEGA.search(o) and not _NEGA.search(n):
+        return False
+    if re.search(r"\b(login|usu[aá]rio|acesso)\b\W{0,4}(?:[eé]|:)?\W{0,4}\d{1,2}/\d{1,2}", n, re.I) and not re.search(
+            r"\b(login|usu[aá]rio|acesso)\b\W{0,4}(?:[eé]|:)?\W{0,4}\d{1,2}/\d{1,2}", o, re.I):
+        return False  # “o login é 10/05/2024”
+    return len(n) >= 0.45 * len(o)
+
+
 PRAZO_IA = 15  # segundos
 
 
@@ -102,7 +129,7 @@ def _personalizar(texto, fatos=(), nome="", usar_ia=True):
             r = ajudantes.perguntar(pedido, ia="auto", maximo=500)
             novo = (r.get("texto") or "").strip().strip('"').strip()
             if r.get("ok") and novo and len(novo) < 700 and _fatos_ok(novo, fatos) and _norm(novo) != _norm(texto) \
-                    and not _inventou(texto, novo) and not (ABERTA.search(texto) and DESPEDE.search(novo)):
+                    and mesmo_sentido(texto, novo) and not _inventou(texto, novo) and not (ABERTA.search(texto) and DESPEDE.search(novo)):
                 return novo
         except Exception as x:  # noqa: BLE001
             print("variar: IA indisponível:", str(x)[:120], flush=True)

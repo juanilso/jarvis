@@ -951,6 +951,16 @@ def consolidar(forcar=False):
     return f"{len(criadas)} diretriz(es) nova(s)"
 
 
+_AJUSTE_PERIGOSO = re.compile(r"(renov|ativ|liber)\w*[^.\n]{0,80}(mant\w+|com|na|para)( a)? mesma (data|validade)|mantendo (a mesma|o mesmo) (data|vencimento|validade)|"
+                              r"(renov|ativ|liber)\w*[^.\n]{0,30}(sem (o |ter |confirmar |conferir )*(pagamento|comprovante)|antes do pagamento)", re.I)
+_PROIBE = re.compile(r"\b(n[aã]o|nunca|jamais|nem)\b", re.I)
+
+
+def ajuste_perigoso(texto):
+    """Ajuste sugerido que mexeria em data/renovação de um jeito que o sistema não faz (o cliente perderia os dias ou ganharia de graça)."""
+    return any(_AJUSTE_PERIGOSO.search(f) and not _PROIBE.search(f) for f in re.split(r"[.\n;]", str(texto or "")))
+
+
 IMPOSSIVEL = re.compile(r"sincroniz|valid\w* (no |a |o )?(servidor|playlist|lista de canais|dns)|"
                         r"(checar|verificar|consultar) (o )?(servidor|playlist|dns)|valida[cç][aã]o t[eé]cnica", re.I)
 

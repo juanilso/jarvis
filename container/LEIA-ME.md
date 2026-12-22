@@ -111,6 +111,16 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.58.0 — 🧾 mensagem pronta que perdia o sentido ao ser reescrita
+
+Rodada do laboratório 115031: 12/14, nenhuma “CONFERÊNCIA FALHOU”. O que ela ainda mostrou, corrigido:
+
+- **“O login é 10/05/2024. Acesse aqui: …”**: era a mensagem “esse comprovante é antigo”, reescrita pela IA para variar. A data e o link estavam lá, o sentido não. Agora a versão nova só vale se falar dos mesmos assuntos do original (comprovante, login, pagamento, renovação, estorno, “não”…); senão sai o original. Vale também para as variações já guardadas.
+- **“…que o Juanilson libera seu acesso”** vira “que eu já ativo o seu acesso”.
+- **Silêncio depois de “instabilidade”**: se a IA falhasse logo depois de uma mensagem comum com a palavra “instabilidade”, o cliente ficava sem aviso. Só conta a mensagem de falha de verdade.
+- **Ajuste perigoso do laboratório**: “renove o novo login mantendo a mesma data de vencimento”, “renove antes do pagamento” e parecidos não são aplicados, mesmo marcados.
+- **🧪 Laboratório**: no cenário “a lista não carrega” o dono responde ao Paulo (antes ninguém respondia e a conversa não tinha como terminar); “eu já ativo” não conta como erro; o relatório mostra como cada cenário foi na 1ª passada, com as conferências que falharam.
+
 ## Jarvis 2.57.0 — 🙅 nome de outro cliente, comprovante já usado, cancelamento ≠ estorno
 
 Rodada do laboratório 102645 (6/14 na 1ª fase, 6 “CONFERÊNCIA FALHOU”). Erros de verdade, reproduzidos e corrigidos:

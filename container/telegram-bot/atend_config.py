@@ -292,7 +292,13 @@ def variacoes(chave, modelos):
 def msg(chave, **v):
     """Escolhe uma das versões (as suas, separadas por ||, e as criadas pelo Jarvis) e preenche as variáveis."""
     modelos = [m.strip() for m in carregar()["mensagens"].get(chave, MENSAGENS.get(chave, "")).split("||") if m.strip()]
-    todas = modelos + [x for x in variacoes(chave, modelos) if x not in modelos]
+    try:
+        import variar
+        extras = [x for x in variacoes(chave, modelos) if x not in modelos and any(variar.mesmo_sentido(m, x) for m in modelos)]
+    except Exception as x:  # noqa: BLE001
+        print("variações: conferir sentido:", type(x).__name__, flush=True)
+        extras = []
+    todas = modelos + extras
     texto = random.choice(todas) if todas else ""
     texto = texto.format_map(_Seguro({k: ("" if x is None else x) for k, x in v.items()})) if "{" in texto else texto
     texto = re.sub(r"\s+([,!?.])", r"\1", texto)       # "Olá !" -> "Olá!" quando {nome} está vazio
