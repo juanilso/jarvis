@@ -512,8 +512,8 @@ main{grid-template-columns:260px minmax(0,1fr) 290px}
     <label>IP do servidor do painel (vazio = pelo DNS/Cloudflare; preencha para ir direto no servidor)<input id="cfgIP" placeholder="ex.: 203.0.113.10"></label>
     <label>Valor pago = meses[:telas]<input id="cfgPlanos" placeholder="25=1,30=1,70=3:2,130=6:3"></label>
     <div class="vazio" style="font-size:12px;margin:2px 0 8px">Ex.: <code>70=3:2</code> = R$ 70 renova 3 meses com 2 telas; <code>35=30d</code> = 30 dias (sem “:telas”, mantém as telas que o login já tem).</div>
-    <label>Ao receber o pagamento<select id="cfgAvisar"><option value="nao">📴 Só renovar e esperar o cliente chamar (recomendado: menos risco de bloqueio)</option><option value="sim">📤 Renovar e mandar mensagem ao cliente</option></select></label>
-    <label>Mensagem sai pelo<select id="cfgLinhaAviso"><option value="1">Número 1</option><option value="2">Número 2</option><option value="4">Número 4</option><option value="5">Número 5</option><option value="alternar">Alternando entre os números de atendimento ligados</option></select></label>
+    <label>Ao receber o pagamento<select id="cfgAvisar"><option value="sim">📤 Avisar todo cliente que pagar (recebido e renovado, ou pedindo o login)</option><option value="nao">📴 Não avisar: esperar o cliente chamar (menos risco de bloqueio)</option></select></label>
+    <label>Mensagem sai pelo (quem já conversa com um número recebe por ele)<select id="cfgLinhaAviso"><option value="1">Número 1</option><option value="2">Número 2</option><option value="4">Número 4</option><option value="5">Número 5</option><option value="alternar">Alternando entre os números de atendimento ligados</option></select></label>
     <div class="vazio" style="font-size:12px;margin:2px 0 8px">Nos dois modos a renovação é automática quando o pagamento traz o login. No modo “esperar”, quando o cliente mandar “paguei”/comprovante, o robô confere pelo telefone ou login e responde (já renovado → login e validade; sem login → pede o login e renova). Toda mensagem é reescrita para não repetir o mesmo texto.</div>
     <label>Cliente manda o comprovante e o pagamento não está no Telegram<select id="cfgComp"><option value="sim">🧾 Conferir o comprovante e renovar (valor de plano, até 3 dias, recebedor certo, nunca usado antes)</option><option value="nao">Não renovar: me avisar no resumo</option></select></label>
     <label>Seus PIX (nomes/chaves, separados por vírgula) — para separar o que é seu do que foi pago a outro revendedor<input id="cfgRecebedor" placeholder="Juanilson Silva, seu@email.com, 11999999999"></label>
@@ -1134,7 +1134,8 @@ main{grid-template-columns:260px minmax(0,1fr) 290px}
   <details><summary>Como funcionam os avisos de pagamento e o autoatendimento?</summary>
    Quando chega "Pagamento recebido" no Telegram (pelo leitor da conversa com o seu bot de pagamentos, grupo/canal
    com o bot do Jarvis, ou mensagem encaminhada a ele), a linha <b>Status</b> decide: <b>renovado</b> = o seu sistema já renovou, o Jarvis
-   não renova de novo, só anota para responder o cliente; <b>não renovado</b> = o Jarvis confere o login no painel e renova (ou te avisa);
+   não renova de novo e avisa o cliente que o pagamento chegou e o app está renovado; <b>não renovado</b> = avisa que recebeu, mas não ativou
+   porque faltou o login, e ativa quando o cliente mandar (se o login veio e existe no painel, já renova e avisa);
    Status que ele não entende = não renova sozinho, confere no painel em 10 minutos e te chama. Se não veio o login, pergunta ao cliente e conclui quando ele responder. No WhatsApp, o cliente também pode perguntar
    "quando vence?" e pedir teste grátis (1 a cada 30 dias por telefone). Configure em 📱 → <b>Painel (API) e regras</b>; o leitor de pagamentos liga com <code>./pagamentos-configurar.sh</code> e troca de bot com <code>./pagamentos-configurar.sh bot @usuario</code>.
    Quem chama a API é código com regras fixas: a IA só entende o pedido.</details>

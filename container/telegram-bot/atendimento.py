@@ -1339,7 +1339,13 @@ def _quase_igual(a, b):
     return a == b or (len(a) > 20 and difflib.SequenceMatcher(None, a, b).ratio() >= 0.9)
 
 
-def enviar(chat, texto, proteger=True):
+def _outro_pagamento(a, b):
+    """Duas confirmações quase iguais, mas de logins/valores diferentes (o cliente pagou dois acessos): não é repetição."""
+    n = lambda t: {w for w in str(t).split() if re.search(r"\d", w) and len(w) >= 4}  # noqa: E731
+    return n(a) != n(b)
+
+
+def enviar(chat, texto, proteger=True, da_fila=False):
     if not str(chat).endswith("@g.us"):  # 🔁 a MESMA mensagem para o mesmo cliente em 2 min (dois caminhos responderam): 1 só
         norm = re.sub(r"\W+", " ", str(texto or "").lower()).strip()[:400]
         try:  # só conta repetida se o cliente NÃO escreveu nada entre uma e outra (aí são dois caminhos respondendo igual)
@@ -1349,7 +1355,7 @@ def enviar(chat, texto, proteger=True):
         with _lock:
             rec = [h for h in (_ler_estado().get("enviadas", {}).get(chat) or [])
                    if len(h) > 2 and h[1] > max(time.time() - 120, t_cli)]
-        if norm and any(_quase_igual(h[2], norm) for h in rec):
+        if norm and any(_quase_igual(h[2], norm) and not (da_fila and _outro_pagamento(h[2], norm)) for h in rec):
             print(f"enviar: repetida para {chat} em 2 min, não mando de novo: {texto[:80]!r}", flush=True)
             return {"id": None, "repetida": True}
     if proteger and not str(chat).endswith("@g.us") and vazou_raciocinio(texto, pt=False) and len(str(texto)) > 150:
@@ -1506,8 +1512,10 @@ def _evento(e, chat, motivo, texto=""):
 def chat_do_telefone(telefone):
     """Telefone -> chatId do WhatsApp (o WAHA resolve o nono dígito e o ID interno)."""
     tel = re.sub(r"\D", "", str(telefone or ""))
+    existe = None
     try:
         r = waha(f"/api/contacts/check-exists?phone={tel}&session={SESSAO}")
+        existe = r.get("numberExists")
         if r.get("numberExists") and r.get("chatId"):
             chat = r["chatId"]
         else:
@@ -1517,6 +1525,11 @@ def chat_do_telefone(telefone):
     with _lock:
         e = _ler_estado()
         e.setdefault("telefones", {})[chat] = tel
+        if existe is False:
+            e.setdefault("sem_zap", {})[tel] = time.time()
+            e["sem_zap"] = dict(list(e["sem_zap"].items())[-500:])
+        else:
+            e.get("sem_zap", {}).pop(tel, None)
         _salvar_estado(e)
     return chat
 
@@ -1597,11 +1610,15 @@ def _trabalhar_fila():
             if not item:
                 time.sleep(5)
                 continue
+            if status_whatsapp().get("status") in ("SCAN_QR_CODE", "STOPPED", "FAILED", "STARTING", "SEM_SESSAO", "ERRO") \
+                    and agora - item["ts"] < 86400:
+                time.sleep(30)  # o número caiu: a mensagem espera ele voltar (até 24 h), em vez de se perder em 3 tentativas
+                continue
             try:
                 if _ja_soube(item):
                     print(f"fila do WhatsApp: {item['chat'].split('@')[0]} já soube na conversa: não mando de novo", flush=True)
                 else:
-                    enviar(item["chat"], item["texto"])
+                    enviar(item["chat"], item["texto"], da_fila=True)
                     with _lock:
                         e = _ler_estado()
                         _guardar(item["chat"], "bot", item["texto"])
@@ -1619,6 +1636,13 @@ def _trabalhar_fila():
                     if not ok and x.get("tentativas", 0) < 3:  # tenta de novo mais tarde, no fim da fila
                         x["tentativas"] = x.get("tentativas", 0) + 1
                         f["itens"].append(x)
+                    elif not ok:
+                        try:
+                            import resumo_atend
+                            resumo_atend.registrar(f"💬 não consegui entregar no WhatsApp de +{_numero(_ler_estado(), x['chat'])}: "
+                                                   f"“{x['texto'][:160]}”", "precisa", f"fila-{x['chat']}")
+                        except Exception as x_r:  # noqa: BLE001
+                            print("fila do WhatsApp: resumo:", x_r, flush=True)
                 f.setdefault("enviadas", []).append(time.time())
                 _salvar_fila(f)
         except Exception as erro:  # noqa: BLE001
@@ -3739,6 +3763,11 @@ def atender(dados):
         if not e.get("ligado", True):
             _evento(e, chat, "⏸ não respondeu: robô pausado", texto)
             _salvar_estado(e)
+            try:
+                import pagamentos
+                threading.Thread(target=pagamentos.robo_pausado, args=(chat, texto), daemon=True).start()
+            except Exception as e_r:  # noqa: BLE001
+                print("atendimento: pausado:", e_r, flush=True)
             return {"responder": False, "motivo": "atendimento desligado"}
         if time.time() - ts > 300:
             return {"responder": False, "motivo": "mensagem antiga (reconexão)"}

@@ -31,7 +31,8 @@ PADRAO = {"url": os.environ.get("PAINEL_API_URL", "https://pg.tvdc.site/api.php"
           "teste_horas": os.environ.get("PAINEL_TESTE_HORAS", "4"),
           "testes_dia": os.environ.get("PAINEL_TESTES_DIA", "20"),
           "planos": os.environ.get("PAINEL_PLANOS", "25=1,30=1"),  # valor=meses[:telas] (ex.: 70=3:2, 35=30d:1)
-          "avisar_cliente": os.environ.get("PAINEL_AVISAR_CLIENTE", "nao"),  # sim = manda mensagem ao receber o pagamento
+          "avisar_cliente": os.environ.get("PAINEL_AVISAR_CLIENTE", "sim"),  # sim = manda mensagem ao receber o pagamento
+          "avisar_v": "",  # "2" = escolha feita depois de o dono pedir “todo pagamento avisa o cliente” (22/12/2026)
           "linha_aviso": os.environ.get("PAINEL_LINHA_AVISO", "1"),  # 1 | 2 | alternar (de qual número sai o aviso)
           "minutos_humano": os.environ.get("ATENDIMENTO_MINUTOS_HUMANO", "30"),
           "comprovante_renovar": os.environ.get("PAINEL_COMPROVANTE_RENOVAR", "sim"),  # sim = renova pelo comprovante válido
@@ -52,6 +53,8 @@ def config():
         c.update({k: v for k, v in salvo.items() if k in PADRAO and v not in (None,)})
     except (OSError, json.JSONDecodeError):
         pass
+    if not c.get("avisar_v"):  # o “só esperar o cliente chamar” guardado de antes não vale mais: ele pediu para avisar todos
+        c["avisar_cliente"] = PADRAO["avisar_cliente"]
     sob = _SOBREPOR.get("c")  # 🔀 teste do domínio novo: config só nesta chamada (nada é salvo)
     if sob:
         c.update(sob)
@@ -67,6 +70,8 @@ def salvar_config(novos):
             if k == "token" and not v:
                 continue
             c[k] = v
+    if novos.get("avisar_cliente") is not None:
+        c["avisar_v"] = "2"  # escolheu agora no painel: passa a valer a escolha
     if not re.match(r"^https?://", c["url"]):
         raise ValueError("o endereço da API precisa começar com https://")
     c["url"] = url_api(c["url"])

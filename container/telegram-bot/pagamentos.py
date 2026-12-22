@@ -91,6 +91,99 @@ def _modulo_aviso():
     return linhas.modulos(n)[0], n
 
 
+_ESTADO_LINHA = {}
+
+
+def _linha_caiu(n):
+    """O WhatsApp do número n está desconectado (bloqueado, pedindo QR)? Guarda a resposta por 1 min."""
+    import linhas
+    t, caiu = _ESTADO_LINHA.get(n, (0, False))
+    if time.time() - t > 60:
+        try:
+            caiu = linhas.modulos(n)[0].status_whatsapp().get("status") in ("SCAN_QR_CODE", "STOPPED", "FAILED", "SEM_SESSAO", "ERRO", "DESLIGADO")
+        except Exception:  # noqa: BLE001
+            caiu = False
+        _ESTADO_LINHA[n] = (time.time(), caiu)
+    return caiu
+
+
+def _linha_para(tel, precisa_resposta=False):
+    """De qual número sai a mensagem deste pagamento: (módulo, n, chat). Prefere o número onde o cliente JÁ conversa (menos risco
+    de bloqueio, e a resposta dele cai na conversa certa); senão, o escolhido no painel. Nunca um que caiu, se houver outro; e, se
+    precisa da resposta dele (falta o login), um com o robô ligado."""
+    import linhas
+    alvo = _tel(tel)
+    escolhido = _modulo_aviso()[1]
+    op = []
+    for n in linhas.atendimento_lista() or [1]:
+        mod = linhas.modulos(n)[0]
+        chat, t = "", 0
+        try:
+            e = mod._ler_estado()
+            ligado = bool(e.get("ligado", True))
+            for c in mod.caixa_lista(1500):
+                if alvo and _tel(mod._numero(e, c["chat"])) == alvo:
+                    chat, t = c["chat"], float(c.get("t") or 0)
+                    break
+        except Exception as x:  # noqa: BLE001
+            print("pagamentos: conversa do cliente:", type(x).__name__, flush=True)
+            ligado = True
+        op.append(((_linha_caiu(n), precisa_resposta and not ligado, not chat, n != escolhido, -t), n, mod, chat))
+    _k, n, mod, chat = min(op, key=lambda x: x[0])
+    return mod, n, chat or mod.chat_do_telefone(tel)
+
+
+def _numero_da_conversa(chat):
+    """O número em que esta conversa acontece (a mais recente): (módulo, n)."""
+    import linhas
+    op = []
+    for n in linhas.lista():
+        mod = linhas.modulos(n)[0]
+        try:
+            h = mod._historico(chat)
+        except Exception:  # noqa: BLE001
+            h = []
+        if h:
+            op.append((h[-1].get("t", 0), n, mod))
+    if op:
+        _t, n, mod = max(op, key=lambda x: x[0])
+        return mod, n
+    return linhas.modulos(1)[0], 1
+
+
+def _avisar_cliente(msg, tel="", chat="", agora=False, linha=None):
+    """Manda ao cliente a mensagem do pagamento. Devolve (situação, chat)."""
+    try:
+        if linha:
+            mod, n, chat = linha
+        elif chat:
+            mod, n = _numero_da_conversa(chat)
+        elif tel:
+            mod, n, chat = _linha_para(tel)
+        else:
+            return "⚠️ cliente não avisado: o aviso veio sem telefone", ""
+        if time.time() - mod._ler_estado().get("sem_zap", {}).get(chat.split("@")[0], 0) < 86400:
+            return f"⚠️ cliente não avisado: o número +{chat.split('@')[0]} não tem WhatsApp", ""
+        return mod.enviar_sistema(chat, msg, agora=agora) + f" (número {n})", chat
+    except Exception as x:  # noqa: BLE001
+        return f"⚠️ WhatsApp não enviado ({type(x).__name__})", chat
+
+
+def robo_pausado(chat, texto):
+    """⏸ O robô está pausado e o cliente respondeu com o login que pedimos: ninguém ativaria. Te avisa, com o comando pronto."""
+    p = pendente(chat)
+    cand = next((x for x in _candidatos_login(_sem_midia(texto or "")) if re.search(r"\d", x)), "") if p else ""
+    if cand:
+        _relatar(f"⏸ #{p['id']} · {p.get('pagador') or '-'} · R$ {p.get('valor')}: o cliente mandou o login {cand}, mas o robô está "
+                 f"pausado. Para ativar: /pagamentos login {p['id']} {cand}", "precisa", f"ren-{p['id']}")
+
+
+def _calado(pag, fonte=""):
+    """Primeira leitura de um bot de pagamentos: os avisos das últimas 24 h já foram resolvidos por você. Só anota, sem mandar
+    mensagem atrasada a todo mundo (o de agora há pouco é avisado normalmente)."""
+    return "primeira" in str(fonte) and not _pagou_agora(pag, 30)
+
+
 def _texto(chave, pag=None, nome="", **v):
     """Mensagem ao cliente, sempre personalizada (fatos exatos preservados)."""
     try:  # 📌 {app} e {aparelhos} das mensagens prontas vêm das informações oficiais e do 🧠 cérebro
@@ -172,6 +265,10 @@ def _pagou_agora(pag, minutos=60):
 def ler_med(texto):
     """Alerta “MED FASTFLOW” (o banco do pagador abriu/decidiu uma contestação de um PIX). None se não for um."""
     t = str(texto or "")
+    import aviso_pagamento
+    novo = aviso_pagamento.ler_med(t)
+    if novo and not re.search(r"\bMED\s*:?\s*#\s*\d+", t):
+        return novo
     if "FASTFLOW" not in t.upper() or not re.search(r"\bMED\b", t):
         return None
     med = re.search(r"\bMED\s*:?\s*#\s*(\d+)", t, re.I)
@@ -200,15 +297,19 @@ def processar_med(m, fonte="telegram"):
         rec = d.get("recebidos", {}).get(m["cobranca"]) or {}
         pag = ler_mensagem(d.get("textos", {}).get(m["cobranca"]) or "") or {}
         anterior = next((v for k, v in meds.items() if k.startswith(m["med"] + "-")), {})
-    tel = rec.get("telefone") or pag.get("telefone") or anterior.get("telefone") or ""
+        # a mesma contestação avisada pelos dois bots (o novo e o antigo), com números diferentes: um caso só
+        if m["cobranca"] and any(v.get("cobranca") == m["cobranca"] and v.get("situacao") == m["situacao"] for v in meds.values()):
+            return {"ok": True, "repetido": True, "id": "MED" + m["med"]}
+    tel = rec.get("telefone") or pag.get("telefone") or anterior.get("telefone") or m.get("telefone") or ""
     login = rec.get("login") or pag.get("login") or anterior.get("login") or ""
-    nome = rec.get("pagador") or pag.get("pagador") or anterior.get("nome") or ""
+    if not login and LOGIN_RE.match(m.get("login") or "") and re.search(r"\d", m["login"]):
+        login = m["login"]
+    nome = rec.get("pagador") or pag.get("pagador") or anterior.get("nome") or m.get("pagador") or ""
     linha_n, chat = 1, anterior.get("chat") or ""
     if tel and not chat:
         try:
             import atendimento
-            mod_med, linha_n = _modulo_aviso() if avisar_ativo() else (atendimento, 1)
-            chat = mod_med.chat_do_telefone(tel)
+            _mod_med, linha_n, chat = _linha_para(tel, precisa_resposta=True)
         except Exception as x:  # noqa: BLE001
             print("pagamentos: MED sem chat:", x, flush=True)
             chat = re.sub(r"\D", "", tel) + "@c.us"
@@ -274,6 +375,19 @@ def simular(texto):
     import painel_api
     import atend_config as Cfg
     linhas = ["🧪 TESTE (nada foi renovado nem enviado)"]
+    med = ler_med(texto)
+    if med:
+        with _lock:
+            achou = med["cobranca"] in _ler().get("recebidos", {})
+        return "\n".join(linhas + [
+            f"🧾 É uma contestação (MED) #{med['med']} · {med.get('gateway') or 'FastFlow'} · situação: {med['situacao']}",
+            f"• Pagamento contestado: #{med['cobranca'] or '(não veio)'} " + ("✅ achei este pagamento aqui" if achou else
+                                                                              "(não achei este id entre os pagamentos recebidos)"),
+            f"• Cliente: {med.get('pagador') or '-'} · {'+' + med['telefone'] if med.get('telefone') else 'sem telefone na mensagem'} · "
+            f"login {med.get('login') or '-'} · R$ {med.get('valor') or '?'}",
+            f"• Motivo: {med.get('motivo') or '-'} · prazo: {med.get('prazo') or '-'}",
+            "• Faria: abrir o caso na 🕵️ auditoria, te avisar e o Paulo procurar o cliente (se marcado)" if med["situacao"] == "aberta" else
+            "• Faria: registrar no caso e te avisar"])
     pag = ler_mensagem(texto)
     if not pag:
         return ("🧪 Não reconheci como aviso de pagamento. Ele precisa começar com “Pagamento recebido” e ter as linhas "
@@ -298,6 +412,7 @@ def simular(texto):
                   if meses else f"• ⚠️ R$ {pag.get('valor')} NÃO está na tabela de planos ({painel_api.config()['planos']}): "
                                 "ele não renovaria (avisaria para renovar manualmente).")
     cand = pag.get("login") or pag["nome_informado"]
+    login_ok = None
     if not cand:
         linhas.append("• Login: não veio na mensagem → " + ("pediria o login no WhatsApp" if avisar_ativo()
                                                               else "esperaria o cliente chamar e pediria o login"))
@@ -307,7 +422,7 @@ def simular(texto):
         linhas.append("• ⚠️ API do painel não configurada: não dá para conferir nem renovar.")
     else:
         try:
-            info = painel_api.consultar(cand)
+            info = login_ok = painel_api.consultar(cand)
             linhas.append(f"• Login {cand}: ✅ existe · vence {info.get('vencimento')} · {info.get('telas') or '?'} tela(s)")
             if meses and pag.get("renovou") in ("", None, "nao"):
                 linhas.append(f"• Faria: renovar {cand} por {round(meses * 30)} dias"
@@ -318,8 +433,18 @@ def simular(texto):
             linhas.append(f"• Login “{cand}”: ❌ {e}" + (" → trataria como sem login" if e.nao_encontrado else ""))
     if pag.get("renovou") in ("pendente", "?"):
         return "\n".join(linhas)
-    linhas.append("• Cliente: " + ("receberia mensagem (" + str(painel_api.config().get('linha_aviso', '1')) + ")"
-                                  if avisar_ativo() else "📴 não recebe nada agora; o robô responde quando ele chamar"))
+    if not avisar_ativo():
+        linhas.append("• Cliente: 📴 não recebe nada agora; o robô responde quando ele chamar")
+    elif not pag["telefone"]:
+        linhas.append("• Cliente: ⚠️ o aviso veio sem telefone: não dá para mandar mensagem")
+    else:
+        v_t = f"R$ {pag['valor']:.2f}".replace(".", ",") if pag.get("valor") else "seu pagamento"
+        existe = login_ok is not None
+        k = ("pag_renovado" if existe else "pag_app_renovado") if pag.get("renovou") == "renovado" else "pag_renovado" if existe else (
+            ("pag_nao_ativou_errado" if cand and LOGIN_RE.match(cand) and re.search(r"\d", cand) else "pag_nao_ativou")
+            if pag.get("renovou") == "nao" else "pag_pedir_login")
+        venc = (login_ok or {}).get("vencimento") if pag.get("renovou") == "renovado" else "(novo vencimento)"
+        linhas.append("• Cliente receberia: “" + Cfg.msg(k, nome=_primeiro_nome(pag["pagador"]), valor=v_t, login=cand, vencimento=venc) + "”")
     return "\n".join(linhas)
 
 
@@ -380,14 +505,10 @@ def pendentes_texto():
 def _avisar_cliente_recebido(r, msg):
     """Depois de completar um pagamento pelo Telegram: avisa o cliente na conversa em que ele chamou."""
     chat = r.get("chat")
-    if not chat or not msg:
+    tel = (r.get("telefone") or "") if avisar_ativo() else ""
+    if not msg or not (chat or tel):
         return "cliente não avisado (ele ainda não chamou no WhatsApp)"
-    try:
-        import atendimento
-        atendimento.caixa_registrar(chat, "sistema", msg)
-        return atendimento.enviar_sistema(chat, msg)
-    except Exception as e:  # noqa: BLE001
-        return f"⚠️ WhatsApp não enviado ({type(e).__name__})"
+    return _avisar_cliente(msg, tel=tel, chat=chat or "")[0]
 
 
 def completar_login(pid, login):
@@ -587,6 +708,10 @@ def _tel_do_chat(chat):
     try:
         import atendimento
         numero = atendimento._numero(atendimento._ler_estado(), chat)
+        if str(chat).endswith("@lid") and numero == chat.split("@")[0]:  # conversa de outro número seu (2, 4, 5)
+            import linhas
+            for n in linhas.lista():
+                numero = linhas.modulos(n)[0]._ler_estado().get("telefones", {}).get(chat) or numero
     except Exception:  # noqa: BLE001
         numero = chat.split("@")[0]
     return _tel(numero) if re.fullmatch(r"\+?\d{10,15}", str(numero or "")) else ""
@@ -2421,8 +2546,21 @@ def atender_cliente(chat, texto):
 
 
 def pendente(chat):
-    p = _ler().get("pendentes", {}).get(chat)
-    return p if p and time.time() - p.get("ts", 0) < 3 * 86400 else None
+    vale = lambda p: p and time.time() - p.get("ts", 0) < 3 * 86400  # noqa: E731
+    pend = _ler().get("pendentes", {})
+    p = pend.get(chat)
+    if vale(p):
+        return p
+    tel = _tel_do_chat(chat)
+    k = next((k for k, x in pend.items() if tel and vale(x) and _tel(x.get("telefone")) == tel), None)
+    if not k:
+        return None
+    with _lock:  # perguntei pelo telefone, ele respondeu por outra identificação do WhatsApp: é a mesma pessoa
+        d = _ler()
+        if k in d.get("pendentes", {}):
+            d["pendentes"][chat] = d["pendentes"].pop(k)
+            _salvar(d)
+    return pend[k]
 
 
 def _primeiro_nome(nome):
@@ -2449,17 +2587,18 @@ def _retentar(login, pag, chat, exp_antes, passo=0):
                 _relatar(f"#{pag['id']} · {login}: já estava renovado por fora até {info['vencimento']}; não renovei de novo.",
                          "info", f"ren-{pag['id']}")
                 return
+            if exp_antes is None and _cobre(pag, info.get("exp")):  # não sei como estava antes, e o painel já mostra estes dias
+                _registrar(pag, login, "conferir", info.get("vencimento"))
+                _relatar(f"❓ #{pag['id']} · {login}: o painel voltou e já mostra vencimento em {info['vencimento']}. Não renovei para não dar "
+                         f"dias em dobro. Se faltou: /pagamentos login {pag['id']} {login}", "precisa", f"ren-{pag['id']}")
+                return
             msg, resumo, ok = liberar(login, pag, info, chat=chat, retentativa=True)
         except painel_api.ErroPainel as e:
             msg, resumo, ok = None, str(e), False
         if ok:
             enviado = ""
             if chat and msg and avisar_ativo():
-                try:
-                    import atendimento
-                    enviado = " · " + str(atendimento.enviar_sistema(chat, msg))
-                except Exception as x:  # noqa: BLE001
-                    enviado = f" · ⚠️ WhatsApp não enviado ({type(x).__name__})"
+                enviado = " · " + _avisar_cliente(msg, tel=pag.get("telefone") or "", chat=chat)[0]
             _relatar(f"#{pag['id']} · {login}: deu certo na nova tentativa — {resumo}{enviado}", "ok", f"ren-{pag['id']}")
             return
         print(f"pagamentos: nova tentativa {passo + 1} falhou ({login}): {resumo[:160]}", flush=True)
@@ -2602,22 +2741,35 @@ def processar(texto, fonte="telegram", forcar=False):
     if pag.get("renovou") == "renovado":
         return _sistema_renovou(pag, fonte)
     if pag.get("renovou") in ("pendente", "?"):
-        return _status_incerto(pag)
-    ativo = avisar_ativo()
-    mod_aviso, n_linha = _modulo_aviso() if ativo else (atendimento, 1)
-    ativo = ativo and bool(pag["telefone"])  # aviso sem telefone: não há para quem escrever
-    chat = (mod_aviso.chat_do_telefone(pag["telefone"]) if ativo else re.sub(r"\D", "", pag["telefone"]) + "@c.us"
-            if pag["telefone"] else "")
+        return _status_incerto(pag, fonte)
+    ativo = avisar_ativo() and bool(pag["telefone"]) and not _calado(pag, fonte)  # sem telefone: não há para quem escrever
+    linha_c = _linha_para(pag["telefone"], precisa_resposta=True) if ativo else None
+    chat = linha_c[2] if ativo else (re.sub(r"\D", "", pag["telefone"]) + "@c.us" if pag["telefone"] else "")
     nome = _primeiro_nome(pag["pagador"])
     login, info = None, None
+    errado = fora = ""  # o login que veio e não existe · o login que o painel, fora do ar, não conseguiu conferir
     for cand in [c for c in (pag.get("login"), pag["nome_informado"]) if c]:  # linha “Login:” primeiro
         if LOGIN_RE.match(cand) and painel_api.configurado():
             try:
                 info = painel_api.consultar(cand)
                 login = cand
                 break
-            except painel_api.ErroPainel:
+            except painel_api.ErroPainel as e_p:
+                if not e_p.nao_encontrado:
+                    fora = fora or cand
+                elif re.search(r"\d", cand):
+                    errado = errado or cand
                 login = None  # "Nome informado" era um nome, não um login
+    if fora and not login:  # o painel não respondeu: tenta de novo sozinho; não diz ao cliente que o login faltou
+        _registrar(pag, fora, "falhou")
+        with _lock:
+            d = _ler()
+            d["recebidos"][str(pag["id"])]["chat"] = chat if ativo else None
+            _salvar(d)
+        _retentar(fora, pag, chat if ativo else None, None)
+        _relatar(f"#{pag['id']} · {pag['pagador']} · R$ {pag.get('valor') or '?'} · login {fora}: o painel não respondeu. Tento de novo em "
+                 f"{', '.join(str(m) for m in RETENTAR_MIN)} min.", "info", f"ren-{pag['id']}")
+        return {"ok": True, "id": pag["id"], "login": fora, "resumo": "painel fora do ar: tento de novo sozinho", "whatsapp": "-"}
     chat_ag = None
     if not login:  # alguém já mandou o login esperando este pagamento?
         chat_ag, ag = _casar_aguardando(pag)
@@ -2669,11 +2821,7 @@ def processar(texto, fonte="telegram", forcar=False):
                 if str(pag["id"]) in d.get("recebidos", {}):
                     d["recebidos"][str(pag["id"])]["avisado"] = True
                     _salvar(d)
-            try:
-                atendimento.caixa_registrar(chat_ag, "sistema", msg)
-                resumo += " · " + atendimento.enviar_sistema(chat_ag, msg)
-            except Exception as e:  # noqa: BLE001
-                resumo += f" · ⚠️ WhatsApp não enviado ({type(e).__name__})"
+            ja_foi = _avisar_cliente(msg, chat=chat_ag, agora=_pagou_agora(pag))[0]
     else:
         _registrar(pag, None, "sem_login")
         if ativo:
@@ -2682,16 +2830,26 @@ def processar(texto, fonte="telegram", forcar=False):
                 d["pendentes"][chat] = dict(pag, ts=time.time(), tentativas=0)
                 _salvar(d)
         valor = f"R$ {pag['valor']:.2f}".replace(".", ",") if pag.get("valor") else "seu pagamento"
-        msg = _texto("pag_pedir_login", pag, nome, valor=valor) if ativo else ""
-        resumo, ok = ("pedi o login no WhatsApp" if ativo else "sem login: espero o cliente chamar"), True
-    if not ativo:
-        enviado = "📴 cliente não avisado (modo passivo: respondo quando ele chamar)"
+        chave = ("pag_nao_ativou_errado" if errado else "pag_nao_ativou") if pag.get("renovou") == "nao" else "pag_pedir_login"
+        msg = _texto(chave, pag, nome, valor=valor, login=errado) if ativo else ""
+        resumo, ok = ((f"o login “{errado}” não existe no painel: " if errado else "") +
+                      ("pedi o login no WhatsApp" if ativo else "sem login: espero o cliente chamar")), True
+    if login and chat_ag:
+        enviado, ok = ja_foi, ok and not ja_foi.startswith("⚠️")
+    elif not ativo:
+        enviado = ("📴 cliente não avisado (" + ("o aviso veio sem telefone" if not pag["telefone"] else "pagamento de antes de ligar o "
+                   "leitor" if _calado(pag, fonte) else "modo passivo: respondo quando ele chamar") + ")")
     else:
-        try:
-            # acabou de pagar (mesmo de madrugada): a confirmação sai agora, não às 8h
-            enviado = mod_aviso.enviar_sistema(chat, msg, agora=_pagou_agora(pag)) + f" (número {n_linha})"  # fila protegida
-        except Exception as e:  # noqa: BLE001
-            enviado, ok = f"⚠️ WhatsApp não enviado ({type(e).__name__})", False
+        # acabou de pagar (mesmo de madrugada): a confirmação sai agora, não às 8h
+        enviado = _avisar_cliente(msg, agora=_pagou_agora(pag), linha=linha_c)[0]
+        if enviado.startswith("⚠️"):
+            ok, resumo = False, resumo.replace("pedi o login no WhatsApp", "falta o login")
+        if login and ok:
+            with _lock:
+                d = _ler()
+                if str(pag["id"]) in d.get("recebidos", {}):
+                    d["recebidos"][str(pag["id"])].update(avisado=True, chat=chat)
+                    _salvar(d)
     _relatar(f"#{pag['id']} · {pag['pagador']} · +{pag['telefone']} · R$ {pag.get('valor') or '?'} · login: "
              f"{login or '(não informado)'} · {resumo} · {enviado}", "ok" if ok and login else "info" if ok else "precisa")
     rotinas.registrar({"id": f"pag-{pag['id']}", "rotina": f"Pagamento {pag.get('gateway') or 'FastFlow'} #{pag['id']}", "acao": "pagamento",
@@ -2747,6 +2905,29 @@ def _em_dobro(login, info, comp=None, venc_antes=None):
     return exp > max(base, t) + ((plano_para_valor((comp or {}).get("valor"))[0] or 1) * 30 + 5) * 86400
 
 
+def _avisar_renovado(pag, login, info, chat=""):
+    """📤 “Recebemos o pagamento e o seu app está renovado” (com login e validade, quando dá para confirmar no painel)."""
+    valor = f"R$ {pag['valor']:.2f}".replace(".", ",") if pag.get("valor") else "seu pagamento"
+    nome = _primeiro_nome(pag.get("pagador"))
+    if login and (info or {}).get("vencimento"):
+        msg = _texto("pag_renovado", None, nome, valor=valor, login=login, vencimento=info["vencimento"])
+    else:
+        msg = _texto("pag_app_renovado", None, nome, valor=valor)
+    enviado, alvo = _avisar_cliente(msg, tel=pag.get("telefone") or "", chat=chat, agora=_pagou_agora(pag))
+    if alvo and not enviado.startswith("⚠️"):
+        with _lock:
+            d = _ler()
+            if str(pag["id"]) in d.get("recebidos", {}):
+                d["recebidos"][str(pag["id"])].update(avisado=True, chat=alvo)
+            d.get("aguardando", {}).pop(alvo, None)
+            d.get("pendentes", {}).pop(alvo, None)
+            _salvar(d)
+        if login:
+            import atendimento
+            atendimento.lembrar_login(alvo, login, pag.get("telefone"))
+    return enviado
+
+
 def _sistema_renovou(pag, fonte=""):
     """✅ O aviso diz que o SEU sistema já renovou: o Jarvis não renova. Guarda, para responder o cliente quando ele chamar e
     para o comprovante deste mesmo pagamento não renovar de novo."""
@@ -2774,36 +2955,24 @@ def _sistema_renovou(pag, fonte=""):
     if _pediu_o_dinheiro(chat_ag or re.sub(r"\D", "", pag["telefone"]) + "@c.us"):
         _relatar(f"💸 {quem}: este cliente pediu ESTORNO e o seu sistema renovou. Decida no caso da 🕵️ auditoria.", "precisa",
                  f"est-{pag['id']}")
-    elif login and info.get("vencimento") and not comp and (
-            chat_ag or (avisar_ativo() and pag["telefone"] and not _aviso_velho(pag, fonte))):
-        try:
-            valor = f"R$ {pag['valor']:.2f}".replace(".", ",") if pag.get("valor") else "seu pagamento"
-            msg = _texto("pag_renovado", None, _primeiro_nome(pag["pagador"]), valor=valor, login=login,
-                         vencimento=info["vencimento"])
-            mod, _n = (atendimento, 1) if chat_ag else _modulo_aviso()
-            alvo = chat_ag or mod.chat_do_telefone(pag["telefone"])
-            atendimento.caixa_registrar(alvo, "sistema", msg)
-            enviado = mod.enviar_sistema(alvo, msg, agora=_pagou_agora(pag))
-            with _lock:
-                d = _ler()
-                d["recebidos"][pag["id"]].update(avisado=True, chat=alvo)
-                d.get("aguardando", {}).pop(alvo, None)
-                d.get("pendentes", {}).pop(alvo, None)
-                _salvar(d)
-        except Exception as x:  # noqa: BLE001
-            enviado = f"⚠️ WhatsApp não enviado ({type(x).__name__})"
+    elif not comp and not _calado(pag, fonte) and (chat_ag or avisar_ativo()):  # 📤 todo pagamento avisa o cliente
+        enviado = _avisar_renovado(pag, login, info, chat_ag or "")
     _relatar(f"{quem} · {resumo}" + (f" · {enviado}" if enviado != "-" else ""), "ok" if login else "info")
     rotinas.registrar({"id": f"pag-{pag['id']}", "rotina": f"Pagamento {pag.get('gateway')} #{pag['id']}", "acao": "pagamento",
                        "projeto": "", "ok": True, "resultado": resumo})
     return {"ok": True, "id": pag["id"], "login": login, "resumo": resumo, "whatsapp": enviado}
 
 
-def _status_incerto(pag):
+def _status_incerto(pag, fonte=""):
     """❓ Status pendente ou que não dá para entender: não renova (poderia ser em dobro). `resolver_incertos` volta nele."""
     login, info = _login_do_aviso(pag)
     if login and _cobre(pag, info.get("exp")):
-        return _sistema_renovou(pag)
+        return _sistema_renovou(pag, fonte)
     _registrar(pag, login, "conferir", info.get("vencimento"))
+    with _lock:
+        d = _ler()
+        d["recebidos"][pag["id"]]["fonte"] = str(fonte)[:60]
+        _salvar(d)
     return {"ok": True, "id": pag["id"], "login": login, "whatsapp": "-",
             "resumo": f"o Status veio como “{pag.get('status') or '(vazio)'}”: não renovei; confiro no painel em 10 min"}
 
@@ -2880,6 +3049,8 @@ def resolver_incertos():
             else:
                 x["conferir_avisado"] = time.time()
             _salvar(d)
+        if aplicado and avisar_ativo() and not r.get("avisado") and not _calado(r, r.get("fonte")):
+            _avisar_renovado(r, r.get("login"), info, r.get("chat") or "")
         if not aplicado:
             _relatar(f"❓ #{r['id']} · {r.get('gateway') or ''} · {r.get('pagador') or '-'} · R$ {r.get('valor')} · login "
                      f"{r.get('login') or '(não informado)'}: o Status do aviso veio como “{r.get('status') or '(vazio)'}” e o painel não "
@@ -3061,7 +3232,19 @@ def concluir_pendente(chat, texto):
     for cand in candidatos[:3]:
         try:
             info = painel_api.consultar(cand)
-        except painel_api.ErroPainel:
+        except painel_api.ErroPainel as e:
+            if not e.nao_encontrado:  # o painel não respondeu: não é culpa do login dele
+                _retentar(cand, p, chat, None)
+                with _lock:
+                    d = _ler()
+                    d["pendentes"].pop(chat, None)
+                    _salvar(d)
+                _registrar(p, cand, "falhou")
+                with _lock:
+                    d = _ler()
+                    d["recebidos"][str(p["id"])]["chat"] = chat
+                    _salvar(d)
+                return _texto("pag_liberando", None, _primeiro_nome(p.get("pagador")), login=cand)
             continue
         msg, resumo, ok = liberar(cand, p, info, chat=chat)
         with _lock:
@@ -3072,6 +3255,13 @@ def concluir_pendente(chat, texto):
         atendimento.lembrar_login(chat, cand, p.get("telefone"))  # RLock: seguro mesmo chamado de dentro do atendimento
         _relatar(f"#{p['id']} · login informado no WhatsApp: {cand} · {resumo}", "ok" if ok else "precisa")
         return msg
+    if not any(re.search(r"\d", x) or re.search(rf"(login|usu[aá]rio|user|acesso)\W+(?:\w+\W+){{0,2}}{re.escape(x)}", sem_img, re.I)
+               for x in candidatos):
+        # “ok”, “obrigado”, “onde vejo?”: ele não tentou mandar um login (antes ouvia “não encontrei esse login”)
+        valor = f"R$ {p['valor']:.2f}".replace(".", ",") if p.get("valor") else "do cliente"
+        _fato(chat, f"PAGAMENTO JÁ RECEBIDO ({valor}): NÃO peça pagamento nem comprovante. Falta SÓ o login (usuário) do aplicativo para "
+                    "ativar; ajude o cliente a achar (tela de conta/perfil do app, ou um print). Quando ele mandar, o sistema ativa sozinho.")
+        return None
     with _lock:
         d = _ler()
         if chat in d["pendentes"]:

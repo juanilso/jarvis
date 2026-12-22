@@ -111,6 +111,32 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.53.0 — 📤 todo pagamento avisa o cliente + “não renovado” pede o login + MED no bot novo
+
+Pedido do dono: todo pagamento que chega manda mensagem ao cliente; quando o aviso diz “não renovado”, explicar que faltou o login; e o MED também vai chegar pelo bot novo.
+
+- **Renovado** → “recebemos o seu pagamento e o acesso *login* está renovado até …” (sem login reconhecido: “o seu app já está renovado”).
+- **Não renovado** → “recebemos o pagamento, mas a ativação automática não aconteceu porque o login não chegou; me manda o login”. Se veio um login que não existe, diz isso. Quando o cliente responde, ativa sozinho e confirma. Se o login veio e existe no painel (falha do sistema), renova na hora e avisa.
+- O “só esperar o cliente chamar” guardado antes deixa de valer; dá para voltar em 📱 → Painel (API) e regras → “Ao receber o pagamento”. Os textos ficam em 📱 → Mensagens automáticas.
+- **De qual número sai**: do número onde o cliente já conversa; senão, do escolhido no painel. Número que caiu não é usado se houver outro ligado; se o login precisa de resposta, prefere um com o robô ligado. Se o número cair com mensagem na fila, ela espera até 24 h em vez de se perder; se não der para entregar (ou o telefone não tiver WhatsApp), você é avisado.
+- Pagamento de madrugada é avisado na hora. Na **primeira** leitura de um bot, os avisos das últimas 24 h são só anotados (nada de mensagem atrasada para todo mundo).
+- “ok”, “obrigado”, “onde vejo?” depois do pedido do login não ouvem mais “não encontrei esse login”. Robô pausado e o cliente mandou o login: você recebe o comando pronto. Painel fora do ar não vira “faltou o login”: tenta de novo sozinho.
+- Quem pediu estorno não recebe a confirmação: vai para você decidir.
+- **🧾 MED no bot novo** (qualquer gateway). Modelo que ele já entende; teste em 📱 → 💰 Testar um pagamento:
+
+```
+MED aberto
+79 Nome do Gateway
+Id do pagamento: 172685
+Pagador: …
+Nome informado: …
+Telefone: …
+Valor: R$ 30,00
+Motivo: …
+Prazo: …
+Status: Aberto        (Aberto, Cancelado, Rejeitado ou Aceito)
+```
+
 ## Jarvis 2.52.0 — 💰 avisos de pagamento do bot novo, de qualquer gateway, respeitando o Status
 
 O dono criou um bot próprio que reúne todos os gateways e já diz se o sistema renovou. Antes o Jarvis só reconhecia “FASTFLOW”, ignorava o Status e renovaria de novo o que o sistema já tinha renovado.

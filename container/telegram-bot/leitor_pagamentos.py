@@ -137,6 +137,22 @@ async def achar_bot(cli):
     return candidatos[0][1]
 
 
+def _primeira_vez(ent):
+    """Nunca li esta conversa antes? Os avisos das últimas 24 h são só anotados (sem mensagem atrasada a cada cliente)."""
+    arq = SESSAO + ".lidos.json"
+    try:
+        lidos = json.load(open(arq, encoding="utf-8"))
+    except (OSError, ValueError):
+        lidos = []
+    if ent.id in lidos:
+        return False
+    try:
+        json.dump(lidos + [ent.id], open(arq, "w", encoding="utf-8"))
+    except OSError as e:
+        print("não consegui guardar a marca de leitura:", e, flush=True)
+    return True
+
+
 def _nome(ent):
     u = getattr(ent, "username", None)
     return "@" + u if u else f"“{getattr(ent, 'title', None) or getattr(ent, 'first_name', None) or ent.id}”"
@@ -192,12 +208,13 @@ async def principal(login):
     limite = time.time() - 24 * 3600  # recupera o que chegou enquanto estava desligado
     achei = estranhas = 0
     for ent in [bot] + ([med] if med else []):
+        origem = "recuperada" + (" primeira" if _primeira_vez(ent) else "")
         antigas = [m async for m in cli.iter_messages(ent, limit=150) if m.date.timestamp() > limite]
         for m in reversed(antigas):
             if ent is bot:
                 achei += eh_pagamento(m.raw_text)
                 estranhas += bool(not eh_pagamento(m.raw_text) and re.search(r"pagador|pagamento.{0,12}recebid", m.raw_text or "", re.I))
-            await tratar(m, "recuperada", ent)
+            await tratar(m, origem, ent)
     print(f"📥 Últimas 24 h: {achei} aviso(s) de pagamento reconhecido(s)"
           + (f" · ⚠️ {estranhas} parecem pagamento, mas não reconheci o formato (cole um no 🧪 Testar um pagamento do painel)"
              if estranhas else ""), flush=True)

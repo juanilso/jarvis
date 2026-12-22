@@ -19,7 +19,7 @@ import re
 import time
 import unicodedata
 
-_ROT = re.compile(r"^(id|gateway|pagador|nome informado|login|usuario|telefone|celular|whatsapp|valor|data|status|situacao)\b"
+_ROT = re.compile(r"^(id d[aeo] (?:pagamento|cobranca)|cobranca|pagamento(?=\s*:)|motivo|prazo|id|gateway|pagador|nome informado|login|usuario|telefone|celular|whatsapp|valor|data|status|situacao)\b"
                   r"[^:]{0,18}:\s*(.*)$", re.I)
 _TITULO = re.compile(r"\bpagamento\b.{0,30}\b(recebid|aprovad|confirmad)|\b(recebid|aprovad|confirmad)\w*\b.{0,12}\bpagamento\b", re.I)
 
@@ -50,20 +50,30 @@ def _campos(linhas):
         rot, sep, val = ln.partition(":")
         m = _ROT.match(_sa(rot) + ":") if sep else None
         if m:
-            k = {"usuario": "login", "celular": "telefone", "whatsapp": "telefone", "situacao": "status"}.get(m.group(1).lower(),
-                                                                                                          m.group(1).lower())
+            k = {"usuario": "login", "celular": "telefone", "whatsapp": "telefone", "situacao": "status",
+                 "pagamento": "cobranca"}.get(m.group(1).lower(), "cobranca" if m.group(1).lower().startswith("id d") else m.group(1).lower())
             c.setdefault(k, _limpa(val))
     return c
 
 
+_TITULO_MED = re.compile(r"\bmed\b|\bcontestacao\b")
+
+
 def eh_med(texto):
+    """Contestação do PIX no banco (MED): formato novo (qualquer gateway) ou o antigo do FastFlow."""
     t = (texto or "").upper()
-    return "FASTFLOW" in t and ("MED" in t.split() or "MED:" in t or "MED FASTFLOW" in t)
+    if "FASTFLOW" in t and ("MED" in t.split() or "MED:" in t or "MED FASTFLOW" in t):
+        return True
+    ls = _linhas(texto)
+    c = _campos(ls)
+    return any(_TITULO_MED.search(_sa(x)) for x in ls[:2]) and "valor" in c and bool({"cobranca", "pagador", "telefone", "motivo"} & set(c))
 
 
 def eh_pagamento(texto):
     """É um aviso de pagamento recebido (formato novo ou antigo)? Conversa comum sobre pagamento não é."""
     t = str(texto or "")
+    if eh_med(t):
+        return False
     if "FASTFLOW" in t.upper() and "RECEBIDO" in t.upper():
         return True
     ls = _linhas(t)
@@ -147,6 +157,46 @@ def _id_gateway(ls, c):
     return pid, _limpa(c.get("gateway") or gw)[:40]
 
 
+def chave(pid, gw):
+    """A chave única: “172685” (FastFlow, como sempre foi) ou “mercadopago-881”."""
+    slug = re.sub(r"[^a-z0-9]", "", _sa(gw))
+    return pid if (pid.isdigit() and (not slug or "fastflow" in slug)) else f"{slug or 'pix'}-{pid}"
+
+
+def ler_med(texto):
+    """🧾 MED no formato novo, ou None. Modelo:
+       MED aberto
+       79 FastFlow                 (id do MED e nome do gateway)
+       Id do pagamento: 172685     (o mesmo id que veio no aviso do pagamento)
+       Pagador / Nome informado / Telefone / Valor / Motivo / Prazo
+       Status: Aberto              (aberto, cancelado, rejeitado ou aceito)"""
+    if not eh_med(texto):
+        return None
+    ls = _linhas(texto)
+    c = _campos(ls)
+    if not (c.get("valor") and ({"pagador", "telefone", "nome informado"} & set(c) or c.get("cobranca"))):
+        return None
+    i = next((n for n, x in enumerate(ls[:2]) if _TITULO_MED.search(_sa(x))), 0)
+    titulo = re.sub(r"(?i)\b(med|contesta[cç][aã]o|abert[oa]|aceit[oa]|rejeitad[oa]|cancelad[oa]|nov[oa])\b", " ", ls[i])
+    pid, gw = _id_gateway([titulo] + ls[i + 1:], c)
+    m = re.search(r"#?\s*([A-Za-z0-9][\w.-]*\d[\w.-]*|\d+)", c.get("cobranca", ""))
+    cob = m.group(1).strip(".-") if m else ""
+    gw_c = re.sub(r"[^\w\s]", " ", c.get("cobranca", "").replace(cob, " ")).strip() if cob else ""
+    tel = re.sub(r"\D", "", c.get("telefone", ""))
+    tel = "" if len(tel) < 10 else ("55" + tel if len(tel) in (10, 11) else tel)
+    s = _sa(c.get("status") or ls[i])
+    situacao = ("cancelada" if "cancel" in s else "rejeitada" if re.search(r"rejeit|negad|improced|recus", s) else
+                "aceita" if re.search(r"aceit|proced|devolvid|estornad|perdid", s) else
+                "aberta" if re.search(r"abert|abriu|nov[oa]|recebid|analise|pendent|\bmed\b|contestacao", s) else "atualizada")
+    v = valor(c.get("valor"))
+    if not pid:
+        pid = cob or "h" + hashlib.sha1(f"{_sa(c.get('pagador'))}|{tel}|{v}|{_sa(c.get('data'))}".encode()).hexdigest()[:10]
+    return {"med": chave(pid, gw), "cobranca": chave(cob, gw_c or gw) if cob else "", "valor": v, "motivo": c.get("motivo", ""),
+            "prazo": c.get("prazo", ""), "situacao": situacao, "texto": str(texto)[:2000], "gateway": gw or "FastFlow", "telefone": tel,
+            "pagador": re.sub(r"\s*\(an[oô]nimo\)\s*$", "", c.get("pagador", ""), flags=re.I),
+            "login": (c.get("login") or c.get("nome informado") or "").strip()}
+
+
 def ler(texto):
     """Os dados do aviso, ou None. `id` é a chave única (o mesmo número em dois gateways não se confunde)."""
     if not eh_pagamento(texto):
@@ -163,11 +213,9 @@ def ler(texto):
     pagador = re.sub(r"\s*\(an[oô]nimo\)\s*$", "", c.get("pagador", ""), flags=re.I)
     dt = data_br(c.get("data", ""))
     v = valor(c.get("valor", ""))
-    slug = re.sub(r"[^a-z0-9]", "", _sa(gw))
     if not pid:  # sem número: a própria mensagem identifica o pagamento (a data tem a hora)
         pid = "h" + hashlib.sha1(f"{_sa(pagador)}|{tel}|{v}|{dt}|{_sa(c.get('nome informado'))}".encode()).hexdigest()[:10]
-    chave = pid if (pid.isdigit() and (not slug or "fastflow" in slug)) else f"{slug or 'pix'}-{pid}"
-    return {"id": chave, "telefone": tel, "pagador": pagador, "nome_informado": c.get("nome informado", ""),
+    return {"id": chave(pid, gw), "telefone": tel, "pagador": pagador, "nome_informado": c.get("nome informado", ""),
             "login": (c.get("login") or "").split(" ")[0], "valor": v, "data": dt, "gateway": gw or "FastFlow",
             "status": c.get("status", ""),
             # no formato novo sem Status dá na mesma que Status ilegível: não dá para saber se o sistema já renovou
