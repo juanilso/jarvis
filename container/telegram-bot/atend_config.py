@@ -29,14 +29,21 @@ MENSAGENS = {
                         "para eu liberar?"),
     "pag_nao_ativou": ("Olá {nome}! ✅ Recebemos o seu pagamento de {valor}. Só não consegui fazer a ativação automática porque o "
                        "seu *login* não chegou junto com o pagamento. Me manda o *login (usuário)* que aparece no aplicativo (pode ser "
-                       "um print da tela) que eu ativo na hora. 🙏"
+                       "um print da tela) que eu ativo na hora. Não precisa da senha. 🙏"
                        " || Oi {nome}, tudo bem? Seu pagamento de {valor} chegou! ✅ A ativação automática não aconteceu porque o "
-                       "pagamento veio sem o *login*. Me passa o *usuário* que aparece no app (ou um print) que eu já ativo."),
+                       "pagamento veio sem o *login*. Me passa o *usuário* que aparece no app (ou um print), sem a senha, que eu já ativo."),
     "pag_nao_ativou_errado": ("Olá {nome}! ✅ Recebemos o seu pagamento de {valor}. Só não consegui fazer a ativação automática porque "
                               "não encontrei o login *{login}*, que veio no pagamento. Confere no aplicativo e me manda o *login "
                               "(usuário)* certinho (pode ser um print da tela) que eu ativo na hora. 🙏"),
-    "pag_app_renovado": ("Olá {nome}! ✅ Recebemos o seu pagamento de {valor} e o seu app já está renovado. Obrigado! 🙌"
-                         " || Oi {nome}! Seu pagamento de {valor} chegou ✅ e o seu app já está renovado. Obrigado pela confiança! 🙌"),
+    "pag_aviso_renovado": ("Olá {nome}! ✅ Recebemos o seu pagamento de {valor} e o seu acesso *{login}* já está renovado até "
+                           "*{vencimento}*. Pode abrir o aplicativo e usar normalmente, não precisa fazer mais nada. Se algo não "
+                           "abrir, é só me responder aqui. 🙌"
+                           " || Oi {nome}! Deu tudo certo com o seu pagamento de {valor} ✅ O acesso *{login}* foi renovado e vale até "
+                           "*{vencimento}*. É só abrir o aplicativo. Qualquer problema, me chama aqui mesmo que eu resolvo. 🙌"),
+    "pag_app_renovado": ("Olá {nome}! ✅ Recebemos o seu pagamento de {valor} e o seu app já está renovado. Pode abrir e usar "
+                         "normalmente, não precisa fazer mais nada. Se algo não abrir, é só me responder aqui. 🙌"
+                         " || Oi {nome}! Seu pagamento de {valor} chegou ✅ e o seu app já está renovado. É só abrir e usar. "
+                         "Qualquer problema, me chama aqui mesmo que eu resolvo. 🙌"),
     "pag_login_nao_achado": ("Não encontrei esse login. 🤔 No aplicativo (Android), toque em *Perfil*: o seu login "
                              "aparece lá — me manda exatamente como está escrito. Não sabe o login ou o seu app não "
                              "tem onde ver? É só me dizer que eu resolvo."),
@@ -92,6 +99,7 @@ NOMES_MENSAGENS = {
     "pag_pedir_login": "Pagamento recebido sem login: pedir o login",
     "pag_nao_ativou": "Aviso “não renovado”: recebemos, mas faltou o login para ativar",
     "pag_nao_ativou_errado": "Aviso “não renovado”: recebemos, mas o login informado não existe",
+    "pag_aviso_renovado": "Todo pagamento renovado: avisar o cliente que não chamou",
     "pag_app_renovado": "Aviso “renovado” sem dar para mostrar login e validade",
     "pag_ja_renovado": "Cliente avisa que pagou e o Jarvis já tinha renovado",
     "pag_login_nao_achado": "Login do pagamento não existe: ensinar a achar no app (Perfil)",

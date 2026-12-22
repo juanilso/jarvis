@@ -111,6 +111,15 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.54.0 — ⚖️ os avisos de pagamento divididos entre os números + mensagem que tranquiliza quem paga e não fala
+
+O motivo do dono: muita gente paga, não chama, fica sem saber se ativou, acha que caiu num golpe e pede a devolução no banco.
+
+- **Equilíbrio entre os números**: quem nunca conversou recebia sempre pelo Número 1. Agora sai pelo número **menos carregado na hora** (mensagens recebidas e enviadas na última hora + fila, em relação ao que cada número aguenta). Quem já conversa com um número continua nele. Para fixar um número: 📱 → Painel (API) e regras → “Mensagem sai pelo”.
+- **Sem rajada**: no pico, quem passava do limite por minuto esperava e saía tudo junto no mesmo segundo. Agora as respostas saem espaçadas (1,5 a 4 s entre uma e outra, e o limite por minuto vale de verdade).
+- **A mensagem se explica sozinha**: diz que o pagamento chegou, o login, até quando vale, que não precisa fazer mais nada e que pode responder ali. Na primeira mensagem de um número para o cliente, diz que é do atendimento da assinatura de TV. Ao pedir o login, avisa que não precisa da senha.
+- Texto novo em 📱 → Mensagens automáticas: “Todo pagamento renovado: avisar o cliente que não chamou”.
+
 ## Jarvis 2.53.0 — 📤 todo pagamento avisa o cliente + “não renovado” pede o login + MED no bot novo
 
 Pedido do dono: todo pagamento que chega manda mensagem ao cliente; quando o aviso diz “não renovado”, explicar que faltou o login; e o MED também vai chegar pelo bot novo.

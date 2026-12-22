@@ -15,6 +15,7 @@ Regras fixas (nada aqui é decidido pelo modelo de IA):
 """
 import json
 import os
+import random
 import re
 import threading
 import time
@@ -76,8 +77,8 @@ _alterna = {"n": 0}
 
 
 def _modulo_aviso():
-    """De qual número sai o aviso ao cliente: um número fixo (1, 2, 4, 5) ou alternando entre os de atendimento ligados
-    (configurado no painel). Número escolhido desligado → o 1."""
+    """O número escolhido no painel para o aviso: fixo (1, 2, 4, 5) ou alternando entre os ligados. Desligado → o 1. Em "auto" quem
+    escolhe é `_linha_para` (o menos carregado)."""
     import linhas
     import painel_api
     escolha = str(painel_api.config().get("linha_aviso", "1"))
@@ -92,6 +93,7 @@ def _modulo_aviso():
 
 
 _ESTADO_LINHA = {}
+_VEZES = {}
 
 
 def _linha_caiu(n):
@@ -109,11 +111,13 @@ def _linha_caiu(n):
 
 def _linha_para(tel, precisa_resposta=False):
     """De qual número sai a mensagem deste pagamento: (módulo, n, chat). Prefere o número onde o cliente JÁ conversa (menos risco
-    de bloqueio, e a resposta dele cai na conversa certa); senão, o escolhido no painel. Nunca um que caiu, se houver outro; e, se
+    de bloqueio, e a resposta dele cai na conversa certa); senão, ⚖️ o menos carregado (ou o escolhido no painel). Nunca um que caiu, se houver outro; e, se
     precisa da resposta dele (falta o login), um com o robô ligado."""
     import linhas
+    import painel_api
     alvo = _tel(tel)
-    escolhido = _modulo_aviso()[1]
+    auto = str(painel_api.config().get("linha_aviso", "auto")) == "auto"
+    escolhido = 0 if auto else _modulo_aviso()[1]
     op = []
     for n in linhas.atendimento_lista() or [1]:
         mod = linhas.modulos(n)[0]
@@ -128,8 +132,13 @@ def _linha_para(tel, precisa_resposta=False):
         except Exception as x:  # noqa: BLE001
             print("pagamentos: conversa do cliente:", type(x).__name__, flush=True)
             ligado = True
-        op.append(((_linha_caiu(n), precisa_resposta and not ligado, not chat, n != escolhido, -t), n, mod, chat))
+        try:
+            peso = round(mod.carga() + _VEZES.get(n, 0) / 1000, 3) if auto else int(n != escolhido)  # empate: quem mandou menos
+        except Exception:  # noqa: BLE001
+            peso = 0
+        op.append(((_linha_caiu(n), precisa_resposta and not ligado, not chat, peso, -t), n, mod, chat))
     _k, n, mod, chat = min(op, key=lambda x: x[0])
+    _VEZES[n] = _VEZES.get(n, 0) + 1
     return mod, n, chat or mod.chat_do_telefone(tel)
 
 
@@ -162,6 +171,8 @@ def _avisar_cliente(msg, tel="", chat="", agora=False, linha=None):
             mod, n, chat = _linha_para(tel)
         else:
             return "⚠️ cliente não avisado: o aviso veio sem telefone", ""
+        if not mod._historico(chat):  # 1ª mensagem deste número para ele: diz quem é (de um número desconhecido parecia golpe)
+            msg = random.choice(APRESENTA) + "\n\n" + msg
         if time.time() - mod._ler_estado().get("sem_zap", {}).get(chat.split("@")[0], 0) < 86400:
             return f"⚠️ cliente não avisado: o número +{chat.split('@')[0]} não tem WhatsApp", ""
         return mod.enviar_sistema(chat, msg, agora=agora) + f" (número {n})", chat
@@ -176,6 +187,10 @@ def robo_pausado(chat, texto):
     if cand:
         _relatar(f"⏸ #{p['id']} · {p.get('pagador') or '-'} · R$ {p.get('valor')}: o cliente mandou o login {cand}, mas o robô está "
                  f"pausado. Para ativar: /pagamentos login {p['id']} {cand}", "precisa", f"ren-{p['id']}")
+
+
+APRESENTA = ("Aqui é do atendimento da sua assinatura de TV 📺", "📺 Atendimento da sua assinatura de TV",
+             "Aqui é do atendimento do seu aplicativo de TV 📺", "📺 Atendimento do seu app de TV")
 
 
 def _calado(pag, fonte=""):
@@ -440,7 +455,7 @@ def simular(texto):
     else:
         v_t = f"R$ {pag['valor']:.2f}".replace(".", ",") if pag.get("valor") else "seu pagamento"
         existe = login_ok is not None
-        k = ("pag_renovado" if existe else "pag_app_renovado") if pag.get("renovou") == "renovado" else "pag_renovado" if existe else (
+        k = ("pag_aviso_renovado" if existe else "pag_app_renovado") if pag.get("renovou") == "renovado" else "pag_aviso_renovado" if existe else (
             ("pag_nao_ativou_errado" if cand and LOGIN_RE.match(cand) and re.search(r"\d", cand) else "pag_nao_ativou")
             if pag.get("renovou") == "nao" else "pag_pedir_login")
         venc = (login_ok or {}).get("vencimento") if pag.get("renovou") == "renovado" else "(novo vencimento)"
@@ -2840,6 +2855,12 @@ def processar(texto, fonte="telegram", forcar=False):
         enviado = ("📴 cliente não avisado (" + ("o aviso veio sem telefone" if not pag["telefone"] else "pagamento de antes de ligar o "
                    "leitor" if _calado(pag, fonte) else "modo passivo: respondo quando ele chamar") + ")")
     else:
+        if login and "renovado pela API" in resumo:  # ele não chamou: a mensagem precisa se explicar sozinha
+            with _lock:
+                venc_n = (_ler().get("recebidos", {}).get(str(pag["id"])) or {}).get("vencimento")
+            if venc_n:
+                msg = _texto("pag_aviso_renovado", None, nome, login=login, vencimento=venc_n,
+                             valor=f"R$ {pag['valor']:.2f}".replace(".", ",") if pag.get("valor") else "seu pagamento")
         # acabou de pagar (mesmo de madrugada): a confirmação sai agora, não às 8h
         enviado = _avisar_cliente(msg, agora=_pagou_agora(pag), linha=linha_c)[0]
         if enviado.startswith("⚠️"):
@@ -2910,7 +2931,7 @@ def _avisar_renovado(pag, login, info, chat=""):
     valor = f"R$ {pag['valor']:.2f}".replace(".", ",") if pag.get("valor") else "seu pagamento"
     nome = _primeiro_nome(pag.get("pagador"))
     if login and (info or {}).get("vencimento"):
-        msg = _texto("pag_renovado", None, nome, valor=valor, login=login, vencimento=info["vencimento"])
+        msg = _texto("pag_aviso_renovado", None, nome, valor=valor, login=login, vencimento=info["vencimento"])
     else:
         msg = _texto("pag_app_renovado", None, nome, valor=valor)
     enviado, alvo = _avisar_cliente(msg, tel=pag.get("telefone") or "", chat=chat, agora=_pagou_agora(pag))

@@ -1221,6 +1221,34 @@ def _id_msg(j):
 
 _envios = []          # horários das últimas respostas do robô (limite por minuto)
 _envio_lock = threading.Lock()
+_mov = []             # horários das mensagens deste número (recebidas e enviadas): mede o quanto ele está carregado
+
+
+def _movimento():
+    with _envio_lock:
+        _mov.append(time.time())
+        if len(_mov) > 4000:
+            del _mov[:1000]
+
+
+def carga():
+    """⚖️ O quanto este número está carregado: mensagens recebidas e enviadas na última hora + as que esperam na fila, em relação ao
+    ritmo que ele aguenta (número novo aguenta menos)."""
+    with _envio_lock:
+        n = sum(1 for t in _mov if t > time.time() - 3600)
+    return (n + 2 * len(_ler_fila().get("itens", []))) / max(1, int(C.protecao().get("max_por_minuto") or 12))
+
+
+def _vaga(agora, limite):
+    """Quando esta mensagem pode sair: no máximo `limite` por minuto e nunca duas coladas. (Antes, quem passava do limite esperava
+    e saía TUDO junto no mesmo segundo: num pico de mensagens era justamente a rajada que derruba o número.)"""
+    fila = sorted(_envios)
+    t = agora
+    if len(fila) >= limite:
+        t = max(t, fila[-limite] + 60)
+    if fila and limite < 100:  # (o laboratório usa 1000: lá não há número para proteger)
+        t = max(t, fila[-1] + random.uniform(1.5, 4.0))
+    return t
 
 
 def _como_pessoa(chat, texto):
@@ -1230,10 +1258,10 @@ def _como_pessoa(chat, texto):
         agora = time.time()
         _envios[:] = [t for t in _envios if t > agora - 60]
         limite = max(1, int(p.get("max_por_minuto") or 12))
-        espera = (_envios[0] + 60 - agora) if len(_envios) >= limite else 0
-        _envios.append(agora + max(0, espera))
-    if espera > 0:
-        time.sleep(min(espera, 60))
+        vaga = _vaga(agora, limite)
+        _envios.append(vaga)
+    if vaga > agora:
+        time.sleep(min(vaga - agora, 300))
     if not p.get("digitando", True):
         return
     for caminho in ("/api/sendSeen", "/api/startTyping"):
@@ -1383,6 +1411,7 @@ def enviar(chat, texto, proteger=True, da_fila=False):
         _salvar_estado(e)
     r = waha("/api/sendText", {"session": SESSAO, "chatId": chat, "text": texto})
     _marcar_id_robo(r)
+    _movimento()
     return r
 
 
@@ -3708,6 +3737,8 @@ def atender(dados):
         return {"responder": False, "motivo": "ignorado (grupo, status ou canal)"}
     if time.time() - ts > 300:  # histórico reenviado na reconexão: não é conversa de agora (vale para você também)
         return {"responder": False, "motivo": "mensagem antiga (reconexão)"}
+    if not de_mim:
+        _movimento()
     if PAPEL == "auditor" and e_dono(chat, telefone):  # 🕵️ você no número da auditoria: ordens e perguntas
         if de_mim or not texto:
             return {"responder": False, "motivo": "eco do auditor"}
