@@ -36,6 +36,10 @@ MENSAGENS = {
     "pag_pedir_comprovante": ("Achei o seu login *{login}* aqui. 👍 O pagamento ainda não apareceu no sistema: se você "
                               "já pagou, me manda o *comprovante* (print ou PDF do PIX) que eu libero na hora. Se ainda "
                               "não pagou, me avisa que eu te passo como fazer."),
+    "pag_login_anotado": ("Anotei o seu login *{login}* ✅ Quando fizer o pagamento{link}, me manda o *comprovante* por aqui "
+                          "que eu ativo na hora."),
+    "pag_troca_pedir_antigo": ("Achei o seu login novo *{login}* ✅ Agora me manda o *login do aplicativo antigo* (ou um print "
+                               "da tela dele): os dias que ainda faltam lá eu passo para este, sem cobrar nada."),
     "pag_comprovante_pedir_login": ("Recebi o seu comprovante. ✅ Agora me manda o seu *login (usuário)* que aparece no "
                                     "aplicativo {app} (pode ser um print da tela) que eu já renovo."),
     "pag_comprovante_app_novo": ("Recebi o seu pagamento ✅ Agora instale o aplicativo {app}{aparelhos}, abra e me "
@@ -71,6 +75,8 @@ NOMES_MENSAGENS = {
     "pag_login_desisto": "Login inválido 3 vezes: chamar o atendente",
     "pag_aguardando": "Cliente mandou o login, mas o pagamento ainda não apareceu",
     "pag_pedir_comprovante": "Cliente mandou o login, pagamento não apareceu: pedir o comprovante",
+    "pag_login_anotado": "Cliente só mandou o login (ainda não disse que pagou): anotar e esperar",
+    "pag_troca_pedir_antigo": "Troca de app sem pagamento: pedir o login antigo para passar os dias",
     "pag_comprovante_pedir_login": "Comprovante válido, falta o login: pedir o login",
     "pag_comprovante_conferir": "Comprovante não passou nas regras: dizer que vai conferir",
     "pag_comprovante_app_novo": "Pagamento ok, cliente trocando de app: pedir o login do app novo",

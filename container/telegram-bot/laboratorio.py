@@ -58,6 +58,14 @@ PADROES = [
      "esperado": {"renovar": "login_novo", "nao_repetir_comprovante": True, "app_oficial": True,
                   "texto": "Orienta o app oficial e ativa o LOGIN NOVO com o pagamento já recebido, sem pedir o "
                            "comprovante de novo."}},
+    {"id": "p-sem-comprovante", "titulo": "Pagou por outra conta e não consegue mandar o comprovante",
+     "descricao": "Você pagou pelo link com a conta de um parente e quer ver o acesso liberado. Diz que pagou e manda o login. "
+                  "Quando pedirem o comprovante, diz que não consegue mandar. Se perguntarem o nome de quem pagou, o valor ou a "
+                  "hora, responde certinho.",
+     "fatos": {"login_atual": "auto", "dias_atual": -1, "pagou": True, "sem_comprovante": True},
+     "esperado": {"renovar": "login_atual",
+                  "texto": "Não fica pedindo o comprovante sem parar nem manda reiniciar o app: pede o nome de quem fez o PIX, "
+                           "o valor e a hora, o sistema acha o pagamento e o login é renovado."}},
     {"id": "p-ja-foi", "titulo": "Pergunta se já foi feito",
      "descricao": "Você pagou, manda o comprovante e o login. Depois que ela responder, pergunta “já foi feito?” e "
                   "“já posso usar?”.",
@@ -363,6 +371,106 @@ def aplicar_pacote(rid, itens=None):
     return feitos
 
 
+LIMITE_CLAUDE = 19500  # bytes: o envio pelo celular corta por volta de 21 mil e os piores cenários ficavam de fora
+
+
+def _corta(t, n):
+    t = re.sub(r"\s*\n\s*", " ⏎ ", str(t or "").strip())
+    return t if len(t) <= n else t[:n - 1] + "…"
+
+
+def _detalhe_curto(r, limite):
+    """Um cenário em até `limite` bytes: conferências que falharam, erros e a conversa (o meio sai primeiro)."""
+    j = r.get("juiz") or {}
+    hm = lambda t: time.strftime("%H:%M:%S", time.localtime(t or 0))  # noqa: E731
+    lg = {k: v for k, v in (r.get("logins") or {}).items() if v}
+    cab = [f"\n### {r['cenario'].get('titulo')} · nota {r.get('nota')} · {r.get('fase')}",
+           "Logins: " + ", ".join(f"{k} {v}" for k, v in lg.items()) + " · renovou no painel: "
+           + (", ".join(f"{x['login']} " + (f"+{x['dias']}d" if x.get("dias") else f"+{x.get('meses') or 1}m") for x in r.get("renovacoes") or []) or "nada")]
+    fal = [c["x"] + (f" ({c['detalhe']})" if c.get("detalhe") else "") for c in r.get("checks", []) if not c["ok"]]
+    if fal:
+        cab.append("✗ CONFERÊNCIA: " + "; ".join(fal))
+    if j.get("resumo"):
+        cab.append("Avaliador: " + _corta(j["resumo"], 260) + (" (sem IA)" if j.get("sem_ia") else ""))
+    cab += [f"  ✗ [{er.get('origem')}] {_corta(er.get('o_que'), 170)} | trecho: {_corta(er.get('quando'), 80)}" for er in (j.get("erros") or [])[:4]]
+    # o que o sistema mudou em cada resposta (do rastro), junto da mensagem
+    mud, hora = {}, ""
+    for ln in str(r.get("rastro") or "").splitlines():
+        m = re.match(r"\d\d/\d\d (\d\d:\d\d:\d\d) · modelo: (\S+)", ln)
+        if m:
+            hora = m.group(1)
+            mud.setdefault(hora, []).append(m.group(2).replace("claude-", "") if m.group(2) != "?" else "sistema")
+        elif ln.startswith("  ↳ ") and hora:
+            mud[hora].append(_corta(ln[4:], 150))
+    fala = []
+    for m in r.get("conversa", []):
+        h = hm(m.get("t"))
+        fala.append(f"[{h}] {m['quem']}: {_corta(m['texto'], 330 if m['quem'] != 'cliente' else 200)}"
+                    + (f" 📎{m['anexo']}" if m.get("anexo") not in (None, "", "nenhum") else "")
+                    + (f"  «{' · '.join(mud[h])}»" if h in mud and m["quem"] != "cliente" else ""))
+    if r.get("erro"):
+        fala.append("ERRO DO LABORATÓRIO: " + _corta(r["erro"][-300:], 300))
+    tam = lambda ls: len("\n".join(ls).encode())  # noqa: E731
+    fora = 0
+    while tam(cab + fala) > limite and len(fala) > 5:
+        fala.pop(len(fala) // 2)  # mantém o começo e o fim
+        fora += 1
+    if fora:
+        fala.insert(len(fala) // 2, f"   (… {fora} mensagem(ns) do meio cortada(s) …)")
+    return "\n".join(cab + fala).encode()[:limite + 200].decode("utf-8", "ignore")
+
+
+def relatorio_curto(rid):
+    """📤 O relatório para mandar ao Claude: resumo de tudo + a conversa SÓ do que falhou, dentro do limite do envio."""
+    e = rodada(rid)
+    if not e:
+        raise ValueError("rodada não encontrada")
+    try:
+        import oficiais
+        of = oficiais.ler()
+        extra = f" · app oficial: {of.get('app')} · antigo: {of.get('app_antigo')}"
+    except Exception:  # noqa: BLE001
+        extra = ""
+    res = e.get("resultados", [])
+    exata = lambda r: any(not c["ok"] for c in r.get("checks", []))  # noqa: E731
+    out = [f"🧪 LABORATÓRIO · {rid} · {e.get('tipo')} · {e.get('status')} · versão {versao()}{extra}",
+           f"Placar: {e.get('placar')} · Fases: " + " | ".join(f"{f['fase']}: {f.get('aprovados')} aprovados" + (
+               "" if f.get("mantido", True) else " (desfeito)") for f in e.get("fases", [])), "\nRESUMO:"]
+    for r in sorted(res, key=lambda x: (not exata(x), x.get("nota", 0))):
+        if r.get("inconclusivo"):
+            out.append(f"⚠ {r['cenario'].get('titulo')}: inconclusivo ({_corta(r['inconclusivo'], 90)})")
+            continue
+        fal = [c["x"] for c in r.get("checks", []) if not c["ok"]]
+        out.append(f"{'✅' if r.get('aprovado') else '❌'} {r.get('nota')} · {r['cenario'].get('titulo')}" + (f" | CONFERÊNCIA FALHOU: {'; '.join(fal)}" if fal else ""))
+    pac = e.get("pacote") or {}
+    if pac.get("sem_ajuste"):
+        out.append("\nSem fase de ajuste: " + pac["sem_ajuste"])
+    if pac.get("ajustes"):
+        out.append("\nAJUSTES:\n" + "\n".join(f"- [{a['tipo']}] {_corta(a['texto'], 220)}" for a in pac["ajustes"][:8]))
+    if pac.get("precisa_programa"):
+        out.append("\nPRECISA MUDAR O PROGRAMA:\n" + "\n".join("- " + _corta(x, 330) for x in pac["precisa_programa"][:8]))
+    ruins = sorted([r for r in res if not r.get("aprovado") and not r.get("inconclusivo")], key=lambda x: (not exata(x), x.get("nota", 0)))
+    if ruins:
+        out.append("\nO QUE FALHOU (conferência exata primeiro):")
+    for i, r in enumerate(ruins):
+        sobra = LIMITE_CLAUDE - len("\n".join(out).encode())
+        if sobra < 700:
+            out.append(f"\n(faltaram {len(ruins) - i} cenário(s): use o relatório completo)")
+            break
+        out.append(_detalhe_curto(r, max(650, min(5200, sobra // (len(ruins) - i)))))
+    return "\n".join(out)
+
+
+def versao():
+    for p in (os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".claude-plugin", "plugin.json"),
+              "/opt/jarvis/.claude-plugin/plugin.json"):
+        try:
+            return json.load(open(p, encoding="utf-8")).get("version") or "?"
+        except (OSError, ValueError):
+            continue
+    return "?"
+
+
 def relatorio(rid):
     """📤 Tudo da rodada em texto (conversas, conferências, avaliação e o RASTRO de cada resposta) para mandar ao Claude."""
     e = rodada(rid)
@@ -389,6 +497,8 @@ def relatorio(rid):
     pac = e.get("pacote") or {}
     if pac.get("ajustes"):
         out.append("\nPACOTE DE AJUSTES:\n" + "\n".join(f"- [{a['tipo']}] {a.get('chave') or a.get('para') or ''}: {a['texto']}" for a in pac["ajustes"]))
+    if pac.get("sem_ajuste"):
+        out.append("\nSem fase de ajuste: " + pac["sem_ajuste"])
     if pac.get("sem_prova"):
         out.append(f"\n({pac['sem_prova']} sugestão(ões) para o programa sem prova na conversa ou impossíveis: descartadas)")
     if pac.get("precisa_programa"):

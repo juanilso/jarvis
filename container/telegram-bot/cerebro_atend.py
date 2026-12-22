@@ -419,7 +419,11 @@ def bloco(papel="atendimento", texto_cliente=""):
     dz = [x for x in d["diretrizes"] if x.get("estado") == "ativa" and x.get("para", "todos") in ("todos", para)
           and not (x.get("origem") != "dono" and IMPOSSIVEL.search(x.get("x", "")))]
     if dz:
-        partes.append("DIRETRIZES (siga sempre):\n" + "\n".join(f"- {x['x']}" for x in dz[-15:]))
+        # “valide a sincronização antes de confirmar” (diretriz do dono): o sistema já confere sozinho — explica, para a
+        # Juliana não segurar o cliente fazendo algo que ela não tem como fazer
+        partes.append("DIRETRIZES (siga sempre):\n" + "\n".join(
+            f"- {x['x']}" + (" [o SISTEMA já faz essa conferência sozinho antes de confirmar: não segure a resposta nem diga ao "
+                             "cliente que está validando]" if IMPOSSIVEL.search(x.get("x", "")) else "") for x in dz[-15:]))
     if papel == "auditor":
         partes.append(PAPEL_PAULO)
     pal = _palavras(texto_cliente)

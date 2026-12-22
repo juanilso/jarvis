@@ -953,7 +953,8 @@ def vazou_raciocinio(texto, pt=True):
     if len(_RACIOCINIO_EN.findall(t)) >= 2 or (pt and len(_RACIOCINIO_PT.findall(t)) >= 2):
         return True
     palavras = re.findall(r"[a-záéíóúâêôãõç']+", t.lower())
-    if len(palavras) >= 15 and sum(p in _EN_PALAVRAS for p in palavras) / len(palavras) >= 0.12:
+    en = sum(p in _EN_PALAVRAS for p in palavras)
+    if (len(palavras) >= 15 and en / len(palavras) >= 0.12) or (len(palavras) >= 4 and en / len(palavras) >= 0.4):
         return True
     return False
 
@@ -1026,7 +1027,7 @@ def _chamar_modelo(sistema, msgs, max_tokens=450, temperatura=None, forte=None, 
     for modelo in lista_m:
         # com esforço ALTO o modelo pensa antes de escrever: com pouco espaço, a resposta vinha VAZIA (o avaliador do
         # laboratório, a revisão do cérebro e o Paulo forte falhavam em todos os modelos)
-        piso = {"high": 8000, "medium": 1500}.get(esforco, 900) if esforco else 0
+        piso = {"high": 8000, "medium": 3500}.get(esforco, 900) if esforco else 0
         corpo = {"model": modelo, "max_tokens": max(max_tokens, piso) if esforco else max_tokens, "system": sistema,
                  "messages": msgs}
         if temperatura is not None and not esforco:
@@ -1112,24 +1113,42 @@ def gerar_variacoes(texto, n=6):
 CAMPOS_FICHA = ("caso", "login", "aparelho", "app", "resumo", "ja_recebido", "ja_feito", "etapa", "falta")
 
 
+_RESP_FECHADA = re.compile(r"<resposta>((?:(?!</?resposta>).)*)</resposta>", re.S)
+
+
+def _bloco_resposta(bruto):
+    """A mensagem ao cliente: a ÚLTIMA <resposta>…</resposta>. (Pegar a primeira ocorrência de “<resposta>” levava o
+    raciocínio: o modelo pensa em voz alta “the <resposta> is the only thing the user sees…” e só depois escreve a
+    resposta de verdade — que era jogada fora.)"""
+    fechadas = [m.group(1).strip() for m in _RESP_FECHADA.finditer(bruto)]
+    for t in reversed(fechadas):
+        if t and not vazou_raciocinio(t) and not re.match(r"\W*(só a mensagem que vai|\.\.\.\W*$|…\W*$)", t, re.I):
+            return t
+    if not fechadas and "<resposta>" in bruto:  # sem fechar (acabou o espaço): o que veio depois da última marca
+        i = bruto.rfind("<resposta>")
+        antes = bruto[:i].rstrip(" \t")
+        if antes and not antes.endswith(("\n", ">")):
+            return bruto  # citou “<resposta>” no meio de uma frase: é o modelo pensando (a trava do raciocínio pega)
+        return bruto[i + len("<resposta>"):]
+    return fechadas[-1] if fechadas else None
+
+
 def separar_saida(bruto, ficha_antiga=None):
     """Da saída do modelo (<pensar>, <ficha>, <resposta>) tira só a mensagem do cliente e a ficha atualizada.
     Se o modelo não seguir o formato, usa o texto sem as marcas (nunca manda o raciocínio para o cliente)."""
     ficha = dict(ficha_antiga or {})
-    m = re.search(r"<ficha>\s*(\{.*?\})\s*</ficha>", bruto, re.S)
-    if m:
-        try:
+    for m in reversed(list(re.finditer(r"<ficha>\s*(\{(?:(?!<ficha>).)*?\})\s*</ficha>", bruto, re.S))):
+        try:  # a última ficha válida (as primeiras podem ser o modelo pensando no formato)
             nova = json.loads(m.group(1))
             for k in CAMPOS_FICHA:
                 v = str(nova.get(k) or "").strip()[:300]
                 if v:
                     ficha[k] = v
+            break
         except (ValueError, AttributeError):
             pass
-    r = re.search(r"<resposta>\s*(.*?)\s*(?:</resposta>|$)", bruto, re.S)
-    if r:
-        resposta = r.group(1)
-    else:
+    resposta = _bloco_resposta(bruto)
+    if resposta is None:
         resposta = re.sub(r"<pensar>.*?(</pensar>|$)", "", bruto, flags=re.S)
         resposta = re.sub(r"<ficha>.*?(</ficha>|$)", "", resposta, flags=re.S)
     resposta = re.sub(r"</?(pensar|ficha|resposta)>", "", resposta).strip()
@@ -2432,11 +2451,16 @@ def _quem_continua():
     return "o atendente"
 
 
-_QUEM_ATIVA = r"(o |a |ao )?(Juanilson|dono|respons[aá]vel|atendente|suporte|t[eé]cnico|setor)"
-_REPASSA_ATIVAR = re.compile(r"\b(eu )?(j[aá] )?(vou )?(repasso|repassar|repassarei|passo|passar|encaminho|encaminhar|envio|enviar|mando|mandar|aviso|avisar)"
-                             r"( ele| isso| seu login| o login)?\s+(para|pra|pro|ao)\s*" + _QUEM_ATIVA +
-                             r"\s*(para |pra )?(ele )?(ativar|liberar|renovar)\b", re.I)
-_PARA_FULANO_ATIVAR = re.compile(r"\b(para|pra|pro)\s*" + _QUEM_ATIVA + r"\s+(ativar|liberar|renovar)\b", re.I)
+_QUEM_ATIVA = r"(?:o |a |ao )?(?:Juanilson|dono|respons[aá]vel|atendente|suporte|t[eé]cnico|setor)"
+_ATIVAR = (r"(?:ativar|liberar|renovar|(?:fazer|finalizar|concluir|terminar|dar)(?: a| o)?(?: sua| seu)? "
+           r"(?:renova[cç][aã]o|ativa[cç][aã]o|libera[cç][aã]o|acesso))(?: (?:d[aeo]s?|para as|com as) \d+ telas| d[eo] (?:seu )?(?:acesso|login))?")
+_REPASSA = (r"\b(?:eu )?(?:j[aá] )?(?:vou )?(?:repasso|repassar|repassarei|passo|passar|encaminho|encaminhar|envio|enviar|mando|"
+            r"mandar|aviso|avisar)(?: ele| isso| seu login| o login)?\s+(?:para|pra|pro|ao)\s*" + _QUEM_ATIVA)
+_REPASSA_ATIVAR = re.compile(_REPASSA + r"\s*(?:para |pra )?(?:ele )?" + _ATIVAR + r"\b", re.I)
+_PARA_FULANO_ATIVAR = re.compile(r"\b(?:para|pra|pro)\s*" + _QUEM_ATIVA + r"\s+(" + _ATIVAR + r")\b", re.I)
+# “assim que você pagar e mandar o login, eu repasso pro fulano.” (sem dizer para quê: é para ativar)
+_REPASSA_SECO = re.compile(_REPASSA + r"(?=\s*(?:[.!,;😉👍🙌]|$))", re.I)
+_QUANDO_PAGAR = re.compile(r"\b(assim que|depois que|quando|logo que|ap[oó]s)\b[^.!?\n]*\b(pag\w+|envi\w+|mand\w+|cair|login|comprovante)\b", re.I)
 
 
 def sem_repasse(resposta):
@@ -2449,7 +2473,9 @@ def sem_repasse(resposta):
     except Exception:  # noqa: BLE001
         return resposta
     t = _REPASSA_ATIVAR.sub("eu já ativo", str(resposta or ""))
-    return _PARA_FULANO_ATIVAR.sub(lambda m: f"para eu {m.group(4)}", t)
+    t = _PARA_FULANO_ATIVAR.sub(lambda m: f"para eu {m.group(1)}", t)
+    return "".join(_REPASSA_SECO.sub("eu já ativo", f) if _QUANDO_PAGAR.search(f) else f
+                   for f in re.split(r"(?<=[.!?\n])", t))
 
 
 def _chamar_dono(e, chat, nome, motivo):
@@ -3894,6 +3920,7 @@ def _responder(chat, nome, minha):
                     print(f"atendimento: ♻️ resposta refeita ({motivo_r}, {usado}): {resposta[:120]!r}", flush=True)
                     _TURNO.mudancas = getattr(_TURNO, "mudancas", []) + [
                         "♻️ a IA mandou o RACIOCÍNIO (texto interno) no lugar da resposta: refeita com outro modelo"
+                        + f" (veio: “{re.sub(chr(10), ' ', bruto)[:110]} … {re.sub(chr(10), ' ', bruto)[-110:]}”)"
                         if motivo_r == "vazou" else "♻️ a IA repetiu uma resposta que já tinha mandado: refeita"]
                     _TURNO.pular = {usado} if motivo_r == "vazou" and usado else set()
                     extra = (" ATENÇÃO: escreva SÓ no formato pedido (<ficha> e <resposta>), em português, sem raciocinar "

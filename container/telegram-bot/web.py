@@ -1400,7 +1400,8 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/laboratorio/relatorio":  # 📤 relatório completo (texto) de uma rodada
             import laboratorio
             try:
-                txt_r = laboratorio.relatorio(urllib.parse.parse_qs(url.query).get("id", [""])[0]).encode("utf-8")
+                q_r = urllib.parse.parse_qs(url.query)
+                txt_r = (laboratorio.relatorio if q_r.get("completo") else laboratorio.relatorio_curto)(q_r.get("id", [""])[0]).encode("utf-8")
             except ValueError as e_r:
                 return self._json({"erro": str(e_r)}, 404)
             self.send_response(200)

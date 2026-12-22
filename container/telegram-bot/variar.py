@@ -34,14 +34,21 @@ def repetida(linha, texto, janela=86400):
     return ja
 
 
+ABERTA = re.compile(r"\?|\bme (manda|mande|envia|envie|passa|passe|avisa|avise|diz|diga)\b|\b(instale|baixe|quando fizer|assim que|"
+                    r"ainda n[aã]o|preciso|falta|n[aã]o encontrei|n[aã]o consegui|conferir|instantes)\b", re.I)
+DESPEDE = re.compile(r"bom proveito|aproveite|at[eé] (mais|logo|a pr[oó]xima)|bom divertimento", re.I)
+
+
 def _local(texto, nome=""):
     """Variação sem IA: troca saudação, emoji e fecho; às vezes quebra linha."""
     n = f" {nome}" if nome else ""
+    # mensagem que PEDE algo ou que ainda não resolveu: sem “Bom proveito!”/“Até mais!” (parecia que tinha acabado)
+    aberta = bool(ABERTA.search(texto))
     corpo = re.sub(r"^(oi|ol[aá]|opa)\b[^!?.\n]*[!?.]?\s*", "", texto.strip(), flags=re.I)
     corpo = re.sub(r"\s*(obrigad[oa]!?|valeu!?)\s*[🙌🙏👍😉]*\s*$", "", corpo, flags=re.I)
     sau = random.choice(SAUDACOES).format(n=n)
-    fim = random.choice(FECHOS)
-    emo = random.choice(EMOJIS)
+    fim = "" if aberta else random.choice(FECHOS)
+    emo = "" if re.search(r"[^\w\s,.!?]$", sau) or re.search(r"[✅👍🙌😉✔🎉🙂🙏🤔😕]", corpo) else random.choice(EMOJIS)
     corpo = re.sub(r"^[✅👍🙌😉✔️🎉🙂]\s*", "", corpo)
     partes = [p for p in (sau, (emo + " " if emo else "") + corpo, fim) if p]
     return ("\n" if random.random() < 0.4 else " ").join(partes).strip()
@@ -70,6 +77,7 @@ def personalizar(texto, fatos=(), nome="", usar_ia=True):
                       "Brasil, como uma pessoa escreveria (pode mudar a ordem, as palavras, a saudação e o emoji; 1 a 3 "
                       "frases curtas). Mantenha EXATAMENTE, sem mudar nenhum caractere, estes dados: "
                       + "; ".join(fatos) + (f". Pode chamar o cliente de {nome}." if nome else ".")
+                      + (" A mensagem ainda espera algo do cliente: NÃO se despeça nem deseje “bom proveito”." if ABERTA.search(texto) else "")
                       + " Não invente informação nova, promessa, link ou preço. NÃO se apresente nem diga quem está "
                         "escrevendo (nada de “aqui é o…”, nome de atendente, robô ou IA) e não use outro nome de cliente. "
                         "Responda SÓ com a mensagem.\n\nMensagem: "
@@ -77,7 +85,7 @@ def personalizar(texto, fatos=(), nome="", usar_ia=True):
             r = ajudantes.perguntar(pedido, ia="auto", maximo=500)
             novo = (r.get("texto") or "").strip().strip('"').strip()
             if r.get("ok") and novo and len(novo) < 700 and _fatos_ok(novo, fatos) and _norm(novo) != _norm(texto) \
-                    and not _inventou(texto, novo):
+                    and not _inventou(texto, novo) and not (ABERTA.search(texto) and DESPEDE.search(novo)):
                 return novo
         except Exception as x:  # noqa: BLE001
             print("variar: IA indisponível:", str(x)[:120], flush=True)

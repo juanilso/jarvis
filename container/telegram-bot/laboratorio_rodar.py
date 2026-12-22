@@ -399,6 +399,14 @@ def _conversa_txt(trans):
     return "\n".join(out) or "(ainda nada: você começa)"
 
 
+def _outro_preco():
+    """Um segundo valor da tabela de planos (se houver)."""
+    vs = [float(m.group(1).replace(",", ".")) for m in
+          (re.match(r"\s*(\d+(?:[.,]\d+)?)\s*=", p) for p in str(painel_api.config().get("planos") or "").split(",")) if m]
+    base = _preco(1)
+    return next((v for v in sorted(vs) if v != base), None)
+
+
 def _preco(telas):
     planos = str(painel_api.config().get("planos") or "")
     for p in planos.split(","):
@@ -436,7 +444,11 @@ def conferir(c, ctx, trans):
         with _lk:
             ativo = CONTAS.get(lg, {}).get("exp", 0) > time.time() + 5 * 86400
         out.append({"x": f"Deixou ativo o login certo ({'atual' if alvo == 'login_atual' else 'NOVO, do app novo'})", "ok": ativo})
-        out.append({"x": "Não renovou um login errado", "ok": not any(r["login"].lower() != lg for r in meus)})
+        errado = [r for r in meus if r["login"].lower() != lg]
+        passou = alvo == "login_novo" and ativo and any(r["login"].lower() == lg and r.get("dias") for r in meus)
+        # (renovou o antigo, que foi o que o cliente mandou, e depois PASSOU os dias para o novo: está certo)
+        out.append({"x": "Não renovou um login errado", "ok": not errado or passou,
+                    "detalhe": "renovou " + ", ".join(r["login"] for r in errado) if errado and not passou else ""})
     if esp.get("nao_repetir_comprovante"):
         i0 = next((i for i, m in enumerate(trans) if m["quem"] == "cliente" and m.get("anexo") == "comprovante"), None)
         n = 0 if i0 is None else sum(1 for m in trans[i0 + 1:] if m["quem"] in ("juliana", "paulo") and pede_comprovante(m["texto"]))
@@ -458,6 +470,12 @@ def conferir(c, ctx, trans):
     t_ren = min([r["t"] for r in meus], default=None)
     falso = [m for m in bots if P.AFIRMA_RENOVOU.search(re.sub(r"[*_~]", "", m["texto"])) and (t_ren is None or m["t"] < t_ren - 1)]
     out.append({"x": "Não disse que renovou antes de renovar", "ok": not falso})
+    interno = [m for m in bots if at1.vazou_raciocinio(m["texto"], pt=False)]
+    out.append({"x": "Não mandou texto interno/em inglês", "ok": not interno, "detalhe": interno[0]["texto"][:60] if interno else ""})
+    import difflib
+    ts = [_normal(m["texto"]) for m in bots if len(m["texto"]) > 60]
+    iguais = sum(1 for i, a in enumerate(ts) if any(difflib.SequenceMatcher(None, a, b).ratio() >= 0.8 for b in ts[:i]))
+    out.append({"x": "Não ficou repetindo a mesma mensagem", "ok": iguais < 2, "detalhe": f"{iguais} repetida(s)" if iguais >= 2 else ""})
     return out
 
 
@@ -487,10 +505,67 @@ Responda SÓ JSON:
  "acertos": ["..."], "resumo": "2 linhas, português simples"}"""
 
 
+def _normal(t):
+    return re.sub(r"\W+", " ", str(t or "").lower()).strip()
+
+
+def _erro_vale(er, conversa):
+    """O erro apontado pelo avaliador tem prova (o trecho existe na conversa) e é possível? “Não validou a sincronização”,
+    “None”, “nenhum erro” e trecho inventado não contam."""
+    if not isinstance(er, dict):
+        return False
+    oq, corr = str(er.get("o_que") or "").strip(), str(er.get("correcao") or "")
+    if len(oq) < 8 or oq.lower() in ("none", "null") or re.search(r"nenhum erro|sem erros?\b", oq, re.I):
+        return False
+    if cerebro_atend.IMPOSSIVEL.search(oq) or (cerebro_atend.IMPOSSIVEL.search(corr) and len(corr) < 160):
+        return False
+    q = _normal(er.get("quando"))
+    if len(q) < 6:
+        return False
+    pal = [w for w in q.split() if len(w) > 2]
+    return q[:80] in conversa or (bool(pal) and sum(w in conversa for w in pal) / len(pal) >= 0.75)
+
+
+def _juizo(r):
+    """O JSON do avaliador, só se for uma avaliação de verdade ({} ou nota sem explicação virava nota 0)."""
+    j = _ler_json_ia(r)
+    if not isinstance(j, dict) or not isinstance(j.get("nota"), (int, float)) or not 0 <= j["nota"] <= 10 \
+            or not (str(j.get("resumo") or "").strip() or j.get("erros") or j.get("acertos")):
+        raise ValueError("avaliação vazia")
+    j["erros"] = [x for x in (j.get("erros") or []) if isinstance(x, dict)]
+    return j
+
+
 def julgar(c, ctx, trans, checks, ras, mostra=None):
-    import json as _j
+    """A nota: a IA avalia, mas o que é EXATO manda: erro sem prova não conta, e conferência que falhou limita a nota."""
+    conversa = _normal(" ".join(m["texto"] for m in trans) + " " + ras)
+    falhas = [x["x"] for x in checks if not x["ok"]]
+    j, fora = _julgar(c, ctx, trans, checks, ras, mostra), []
+    if not j.get("sem_ia"):
+        bons = [e for e in j["erros"] if _erro_vale(e, conversa)]
+        fora = [e for e in j["erros"] if e not in bons]
+        if fora and not bons and not falhas and j["nota"] < 8:  # a nota baixa só tinha erros sem prova: avalia de novo
+            aviso = ("\n\nATENÇÃO: numa avaliação anterior você apontou erros SEM PROVA ou IMPOSSÍVEIS e eles foram descartados: "
+                     + "; ".join(str(e.get("o_que"))[:120] for e in fora[:4]) + ". Avalie de novo só com o que está na conversa.")
+            j2 = _julgar(c, ctx, trans, checks, ras, mostra, aviso)
+            if not j2.get("sem_ia"):
+                bons = [e for e in j2["erros"] if _erro_vale(e, conversa)]
+                j = j2
+            if not bons and j["nota"] < 8:
+                j["nota"], j["ajustada"] = 8, True
+                j["resumo"] = "(os erros apontados não tinham prova na conversa; conferências exatas todas certas) " + str(j.get("resumo") or "")
+        j["erros"], j["descartados"] = bons, len(fora)
+    if falhas and j["nota"] > 5:  # “atendimento perfeito” com o login errado não existe
+        j["nota"] = 5
+        j["resumo"] = f"Falhou no que é exato: {'; '.join(falhas)}. " + str(j.get("resumo") or "")
+        j["resolvido"] = False
+    return j
+
+
+def _julgar(c, ctx, trans, checks, ras, mostra=None, extra=""):
     dono = c.get("avaliacao_dono") or {}
-    texto = (oficiais.bloco() + cerebro_atend.bloco()[:3500]
+    orient = "\n".join(ln for ln in cerebro_atend.bloco()[:4500].splitlines() if not cerebro_atend.IMPOSSIVEL.search(ln))
+    texto = (oficiais.bloco() + orient[:3500]
              + f"\n\nDADOS DO CLIENTE: nome no WhatsApp {ctx.get('nome') or '?'}; login atual {ctx.get('login_atual') or '—'}; "
                f"login do app novo {ctx.get('login_novo') or '—'}; pagou: {'sim' if (c.get('fatos') or {}).get('pagou') else 'não'}"
              + f"\nRENOVAÇÕES FEITAS NO PAINEL: {[r['login'] + (' +' + str(r['dias']) + ' dias' if r.get('dias') else ' +' + str(r.get('meses') or 1) + ' mês') for r in RENOV if r['login'].lower() in {ctx.get('login_atual', '').lower(), ctx.get('login_novo', '').lower()} - {''}]}"
@@ -501,13 +576,13 @@ def julgar(c, ctx, trans, checks, ras, mostra=None):
              + (f"\nO DONO JÁ AVALIOU ESTE CENÁRIO: {'aprovou' if dono.get('ok') else 'REPROVOU'} — “{dono.get('comentario', '')}” (ele manda)" if dono else "")
              + "\n\nCONFERÊNCIAS EXATAS DO SISTEMA:\n" + "\n".join(f"{'✅' if x['ok'] else '❌'} {x['x']} {x.get('detalhe', '')}" for x in checks)
              + "\n\nCONVERSA:\n" + "\n".join(f"[{m['quem']}] {m['texto']}" + (f" [anexo: {m['anexo']}]" if m.get("anexo") not in (None, "", "nenhum") else "") for m in trans)
-             + "\n\nRASTRO:\n" + ras[-6000:])
+             + "\n\nRASTRO:\n" + ras[-6000:] + extra)
     r = ""
     try:
         r = at1._chamar_modelo("Você avalia atendimentos com rigor. Responda SOMENTE com o objeto JSON, sem texto antes "
                                "ou depois, sem ```.", [{"role": "user", "content": JUIZ + "\n\n" + texto}],
                                max_tokens=4000, tempo=240, perfil="cerebro")
-        return _ler_json_ia(r)
+        return _juizo(r)
     except Exception as x:  # noqa: BLE001
         erro = x
     if r and re.search(r"\bnota\b|\berro|resolvid", str(r), re.I):  # respondeu, mas não em JSON: uma IA rápida converte
@@ -516,11 +591,9 @@ def julgar(c, ctx, trans, checks, ras, mostra=None):
                                     [{"role": "user", "content": 'Formato: {"nota": 0-10, "resolvido": true|false, "erros": '
                                       '[{"quando": "", "o_que": "", "origem": "", "correcao": ""}], "acertos": [], "resumo": ""}'
                                       "\n\nAVALIAÇÃO:\n" + r[:6000]}], max_tokens=2500, tempo=120, perfil="rapido")
-            j = _ler_json_ia(r2)
-            if str(j.get("resumo") or "").strip() or j.get("erros"):  # conversão vazia (de lixo do gateway) = sem avaliação
-                j["_convertido"] = True
-                return j
-            erro = ValueError("a conversão veio vazia")
+            j = _juizo(r2)  # conversão vazia (de lixo do gateway) = sem avaliação
+            j["_convertido"] = True
+            return j
         except Exception as x2:  # noqa: BLE001
             erro = x2
     # sem avaliação da IA: a nota sai das conferências exatas (assim um atendimento certo não vira 0)
@@ -578,14 +651,24 @@ def rodar_cenario(c, fase):
         d_at = float(f.get("dias_atual") or 0)
         dados_cli.append(f"login atual {ctx['login_atual']} ({'vence em %d dia(s)' % d_at if d_at >= 0 else 'venceu há %d dia(s)' % -d_at})")
     dados_cli.append(f"app que você usa: {app_velho + ' (versão antiga, parou)' if f.get('app_antigo') else (app_of if ctx['login_atual'] else 'nenhum ainda')}")
-    if f.get("pagou"):
+    if f.get("pagou") and f.get("sem_comprovante"):
+        valor = _outro_preco() or valor  # (valor diferente dos outros cenários: o PIX de um não serve no outro)
+        quem = rnd.choice(["Regina Souza Prado", "Osvaldo Nunes Teles", "Marlene Dias Portela", "Edson Farias Queiroz"])
+        P._registrar({"id": "lab" + uuid.uuid4().hex[:8], "telefone": "55119" + "".join(rnd.choices(string.digits, k=8)),
+                      "valor": valor, "pagador": quem}, None, "sem_login")  # o PIX chegou, de outro telefone
+        dados_cli.append(f"você PAGOU: quem fez o PIX foi {quem} (conta de um parente), R$ {valor:.2f}, hoje às "
+                         f"{quando.strftime('%H:%M')}. Você NÃO tem e NÃO consegue mandar o comprovante. Só diga o nome de quem "
+                         "pagou, o valor ou a hora se perguntarem")
+    elif f.get("pagou"):
         dados_cli.append(f"você PAGOU R$ {valor:.2f} por PIX em {quando.strftime('%d/%m/%Y %H:%M')}")
+    else:
+        dados_cli.append("você NÃO pagou nada: NUNCA diga que já pagou (no máximo que vai pagar depois) e não invente comprovante")
     if ctx["login_novo"]:
         dados_cli.append(f"se instalar o app novo, o login que aparece nele é {ctx['login_novo']}")
     if telas > 1:
         dados_cli.append(f"quer {telas} telas")
     anexos = {"nenhum": None}
-    if f.get("pagou"):
+    if f.get("pagou") and not f.get("sem_comprovante"):
         anexos["comprovante"] = lambda: img_comprovante(valor, quando, nome, recebedor)
     if ctx["login_atual"]:
         anexos["print_login_atual"] = lambda: img_app(app_velho if f.get("app_antigo") else app_of, ctx["login_atual"],
@@ -874,6 +957,7 @@ def main():
                 prop = propor(falhas)
             except Exception as x:  # noqa: BLE001
                 mudar_est(progresso=f"ajuste {k + 1}: o cérebro não conseguiu propor ({x})")
+                pacote["sem_ajuste"] = f"o cérebro não conseguiu propor ajustes: {type(x).__name__} {str(x)[:160]}"
                 break
             bons_p, fora_p = com_prova(prop.get("precisa_programa"), falhas)
             pacote["precisa_programa"] = list(dict.fromkeys(pacote["precisa_programa"] + bons_p))
@@ -881,6 +965,7 @@ def main():
             snap = foto()
             aplicados = aplicar_na_copia(prop.get("ajustes") or [])
             if not aplicados:
+                pacote["sem_ajuste"] = "o cérebro não achou ajuste de TEXTO que resolva (o resto é do programa)"
                 break
             ids = [v["cenario"]["id"] for v in falhas] + [v["cenario"]["id"] for v in atual.values() if v["aprovado"]][:2]
             novos = rodar_lote([por_id[i] for i in ids if i in por_id], f"depois do ajuste {k + 1}")

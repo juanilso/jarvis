@@ -111,6 +111,21 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.47.0 — 🎯 a resposta certa do modelo não é mais jogada fora + troca de app nas duas ordens + comprovante sem repetir
+
+Do 8º relatório do 🧪 laboratório (6 de 11):
+
+- **♻️ Raciocínio vazado: causa encontrada.** O modelo às vezes pensa em voz alta sobre o formato (“the <resposta> is the only thing…”) e depois escreve a resposta certa. O sistema pegava a PRIMEIRA vez que “<resposta>” aparecia (o rascunho) e jogava a certa fora; a trava de 2.44 refazia com outro modelo, dobrando a espera. Agora vale a última resposta fechada, e o esforço médio tem mais espaço para terminar.
+- **🧾 “Me manda o *comprovante*” repetido.** O negrito (asteriscos) da mensagem pronta impedia o sistema de ver que já tinha pedido: repetia o mesmo pedido a cada mensagem do cliente. Corrigido também na trava que impede pedir de novo o que já chegou.
+- **Pagou e não consegue mandar o comprovante** (pagou pela conta de outra pessoa…): a Juliana ensina a pegar o comprovante no banco ou pede o nome completo de quem fez o PIX, valor e hora; o sistema acha o PIX no FastFlow e renova com o login que o cliente já mandou. Não manda mais reabrir o app enquanto está “aguardando ativação”. Na 3ª mensagem sem avançar, o Paulo entra e você é avisado.
+- **📲 Troca de app com dias, em qualquer ordem**: se o login NOVO chega antes, ela pede o antigo e passa os dias (antes respondia “o pagamento não apareceu”). Se a Juliana pede LIBERAR sem pagamento e há dias no login antigo, passa os dias. Vale também com menos de 5 dias. Dois logins com dias: pergunta qual. Os dias arredondam (11,9 = 12).
+- **Depois de renovar**, se não sabemos qual app o cliente usa, uma linha: “se o seu aplicativo não for o Xcloud e parar de abrir, baixe ele e me manda o login que aparece: eu passo os seus dias”. Uma vez por conversa.
+- **Só mandou o login (vai pagar depois)**: “Anotei o seu login ✅ Quando fizer o pagamento…” em vez de “o pagamento não apareceu”. Mensagens que esperam algo do cliente não terminam mais em “Bom proveito!”.
+- “Repasso pro Juanilson fazer a renovação / finalizar / …” também vira “eu já ativo”.
+- Diretriz sua que pede “validar sincronização” ganha uma explicação para a Juliana (o sistema já confere sozinho), para ela não segurar o cliente.
+- 🧪 **Avaliador**: avaliação vazia não vira nota 0; erro sem trecho da conversa, ou impossível, não conta; conferência exata que falhou limita a nota a 5 (“atendimento perfeito” com o login errado não existe). Conferências novas: texto interno e mensagem repetida. Cenário novo: pagou por outra conta e não consegue mandar o comprovante. O cliente simulado que não pagou não diz mais que pagou.
+- 📤 **Relatório para o Claude**: cabe no envio pelo celular (até 19 KB), com a conversa só do que falhou; o completo continua no botão ao lado. Diz também por que não houve fase de ajuste.
+
 ## Jarvis 2.46.0 — ⏳ ninguém fica esperando (Paulo em 4 min, você em 15) + leitura de imagem não joga fora a leitura certa
 
 Da lista “precisa mudar o programa” do 🧪 laboratório:
