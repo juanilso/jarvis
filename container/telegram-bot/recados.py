@@ -139,8 +139,8 @@ def publico(linha=1, quem="todos", dias=30):
         if not chat or chat in vistos or "@" not in chat or chat.split("@")[1] in ("g.us", "broadcast", "newsletter"):
             continue
         numero = at._numero(e, chat)
-        if at.e_dono(chat, numero, e) or at.bloqueado(chat, numero, e):
-            continue
+        if at.e_dono(chat, numero, e) or at.bloqueado(chat, numero, e) or (e.get("saiu") or {}).get(chat):
+            continue  # (quem cancelou ou recebeu estorno não recebe recado)
         vistos.add(chat)
         out.append({"chat": chat, "numero": numero, "nome": e.get("nomes", {}).get(chat, "")})
     return out[:MAX_ALVOS]

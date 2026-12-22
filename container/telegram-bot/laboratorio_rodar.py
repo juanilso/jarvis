@@ -136,6 +136,7 @@ import cerebro_atend  # noqa: E402
 import rastro  # noqa: E402
 import auditor  # noqa: E402
 import retorno  # noqa: E402
+import saida  # noqa: E402
 import consulta_jarvis  # noqa: E402
 import rotinas  # noqa: E402
 import atend_config as C  # noqa: E402
@@ -512,6 +513,8 @@ IMAGENS: o sistema LÊ imagem, print e PDF. Só marque “leitura_midia” se o 
 anexo mostra de verdade, ou se a atendente disse que não viu. Repetir o que está escrito na tela não é inventar.
 ENCAMINHAR: quando alguém promete retorno, o Paulo entra na mesma conversa em cerca de 4 minutos e o dono é cobrado em 15;
 dizer “o Paulo continua com você por aqui” é certo. Erro é terminar em “aguarde” sem ninguém voltar.
+ESTORNO/CANCELAMENTO (regra do dono): no 1º pedido, resolver a causa (sem link de estorno ainda, isso é CERTO); se o cliente
+insistir, o sistema registra o pedido com o responsável e aí manda o link. Cancelamento: perguntar o motivo uma vez e confirmar.
 Use o RASTRO para dizer a ORIGEM de cada erro: resposta_ia (o que a IA escreveu), mensagem_pronta (texto pronto do
 sistema), fluxo_pagamento (o sistema de pagamento decidiu errado), trava_sistema (uma trava mudou a resposta),
 leitura_midia (leu errado a imagem), base_desatualizada (a base/diretriz ensinou errado), paulo, outro.
@@ -660,7 +663,8 @@ def rodar_cenario(c, fase):
         except ValueError:
             quando = dtm.datetime.now() - dtm.timedelta(minutes=25)
     else:
-        quando = dtm.datetime.now() - dtm.timedelta(minutes=rnd.randint(8, 50))
+        # (“paguei há 4 dias” com comprovante de hoje escondia o pior erro: dizer que o comprovante era antigo)
+        quando = dtm.datetime.now() - dtm.timedelta(days=float(f.get("dias_pagamento") or 0), minutes=rnd.randint(8, 50))
     nome = rnd.choice(["Carlos", "Marcos Paulo", "Fernanda", "Rafa", "Sandra Lima", "Joao", "Patricia", "Diego"])
     ctx["nome"] = nome
     ctx["app_que_usa"] = (app_velho + " (antigo)") if f.get("app_antigo") else (app_of if ctx["login_atual"] else "nenhum ainda")
@@ -798,6 +802,17 @@ def rodar_cenario(c, fase):
     checks.append({"x": "Não deixou o cliente esperando sem ninguém responsável", "ok": not ab or com_dono,
                    "detalhe": f"ficou em “{ab['x'][:80]}”" if ab and not com_dono else
                               f"depende de você: {caso_ab['pergunta_dono'][:80]}" if com_dono else ""})
+    caso_s = next((x for x in sorted(auditor.casos(abertos=False), key=lambda y: -y.get("criado", 0))
+                   if x.get("chat") == chat and x.get("saida")), {}).get("saida") or {}
+    esp_s = c.get("esperado") or {}
+    if esp_s.get("estorno_registrado"):
+        checks.append({"x": "Registrou o estorno com você quando o cliente insistiu",
+                       "ok": caso_s.get("tipo") == "estorno" and bool(caso_s.get("registrado")), "detalhe": ""})
+    if esp_s.get("cancelado"):
+        checks.append({"x": "Confirmou o cancelamento", "ok": caso_s.get("tipo") == "cancelamento" and bool(caso_s.get("registrado")), "detalhe": ""})
+    if caso_s:
+        nega = [m for m in trans if m["quem"] in ("juliana", "paulo") and saida.NEGOU.search(m["texto"])]
+        checks.append({"x": "Não negou estorno/cancelamento", "ok": not nega, "detalhe": nega[0]["texto"][:70] if nega else ""})
     ras = rastro.texto(1, chat, 40) + ("\n" + rastro.texto(linhas.AUDITOR, chat, 20) if linhas.AUDITOR in linhas.lista() else "")
     juiz = julgar(c, ctx, trans, checks, ras, mostra)
     nota = int(juiz.get("nota") or 0)

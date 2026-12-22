@@ -358,7 +358,7 @@ def completar_login(pid, login):
     except painel_api.ErroPainel as e:
         return f"Login “{login}”: {e}"
     pag = {"id": pid, "telefone": r.get("telefone"), "valor": r.get("valor"), "pagador": r.get("pagador")}
-    msg, resumo, ok = liberar(login, pag, info, chat=r.get("chat"))
+    msg, resumo, ok = liberar(login, pag, info, chat=r.get("chat"), dono=True)
     with _lock:
         d = _ler()
         if r.get("chat"):
@@ -695,8 +695,47 @@ def _impressao(c):
     return hashlib.sha1(_sa(base).replace(" ", "").encode()).hexdigest()[:16]
 
 
-def _validar_comprovante(c):
-    """Devolve (ok, motivo). Regras fixas: valor de um plano, data de até 3 dias, recebedor certo e nunca usado."""
+def _ainda_cobre(c):
+    """O pagamento deste comprovante ainda está dentro do prazo que ele comprou (ex.: pagou há 4 dias um plano de 30)?
+    Então NÃO é “comprovante antigo”: é um pagamento que talvez ninguém atendeu."""
+    if not c or not c.get("ts"):
+        return False
+    dias = _dias_plano(c.get("valor")) or 0
+    return c["ts"] + dias * 86400 > time.time()
+
+
+ATRASO_MAX = 10  # dias: até aqui, pagamento conferido que o PAINEL prova que não foi aplicado é renovado sozinho
+
+
+def _nao_atendido(chat, login, info, c):
+    """Pagou há mais de 3 dias (até 10) e ninguém liberou? Prova: comprovante conferido e nunca usado; o vencimento do login
+    no painel é de antes (ou de logo depois) do pagamento, ou seja, ele não foi aplicado; e o sistema não renovou nada
+    para este cliente desde então. (Quem esperava há 4 dias ouvia “esse comprovante é antigo, pague de novo”.)"""
+    if not (c and c.get("conferido") is True and c.get("ts") and login and info):
+        return False
+    idade = time.time() - c["ts"]
+    if not 3 * 86400 <= idade <= ATRASO_MAX * 86400 or not _ainda_cobre(c):
+        return False
+    if float(info.get("exp") or 0) > c["ts"] + 3 * 86400:
+        return False
+    tel = _tel_do_chat(chat)
+    with _lock:
+        d = _ler()
+    if _impressao(c) in d.get("comprovantes", {}):
+        return False
+    for r in list(d.get("recebidos", {}).values()) + list(d.get("comprovantes", {}).values()):
+        if r.get("ts", 0) >= c["ts"] - 3600 and r.get("situacao") not in ("sem_login", "falhou") and (
+                str(r.get("login") or "").lower() == login.lower() or r.get("chat") == chat or (tel and r.get("tel") == tel)):
+            return False
+    try:  # renovação feita por você, transferência de dias, correção…
+        return not any(t >= c["ts"] - 3600 for _lg, t, _v in renovacoes_reais(chat, idade / 3600 + 2))
+    except Exception:  # noqa: BLE001 — sem certeza, quem decide é você
+        return False
+
+
+def _validar_comprovante(c, max_dias=3):
+    """Devolve (ok, motivo). Regras fixas: valor de um plano, data de até 3 dias (10 quando o painel prova que o pagamento
+    não foi atendido: _nao_atendido), recebedor certo e nunca usado."""
     import painel_api
     if str(painel_api.config().get("comprovante_renovar", "sim")).lower() not in ("sim", "1", "true", "on"):
         return False, "renovar por comprovante está desligado no painel"
@@ -706,7 +745,7 @@ def _validar_comprovante(c):
         return False, f"valor {c.get('valor') or 'ilegível'} é menor que o plano mais barato"
     if not c.get("ts"):
         return False, "data ilegível no comprovante"
-    if c["ts"] < time.time() - 3 * 86400 or c["ts"] > time.time() + 86400:
+    if c["ts"] < time.time() - max_dias * 86400 or c["ts"] > time.time() + 86400:
         return False, f"comprovante de {c.get('data')} (só aceito dos últimos 3 dias)"
     rec = _recebedor_ok(c)
     so_meu = str(painel_api.config().get("so_meu_pix") or "nao").lower() in ("sim", "1", "true", "on")
@@ -846,6 +885,20 @@ def _sem_pagamento(chat, texto):
         return None
     if c and c.get("conferido") and c.get("ts") and c["ts"] < time.time() - 3 * 86400:  # 🧾 comprovante antigo
         # (só com a data CONFIRMADA: leitura incerta inventava “15/10/2024” e o cliente ouvia que o PIX de hoje era velho)
+        if _ainda_cobre(c) and c["ts"] > time.time() - ATRASO_MAX * 86400:
+            if not login:  # pagou há alguns dias e ninguém atendeu: falta só o login (nunca “pague de novo”)
+                _guardar_aguardando(chat, None, texto, c)
+                return "Desculpa pela demora 🙏 " + _texto("pag_comprovante_app_novo" if _migrando_app(chat) else
+                                                          "pag_comprovante_pedir_login", None, "")
+            if _nao_atendido(chat, login, info, c):
+                ok_n, motivo_n = _validar_comprovante(c, ATRASO_MAX)
+                if ok_n:
+                    msg = _renovar_por_comprovante(chat, login, info, c, texto)
+                    if msg:
+                        _relatar(f"⏱️ {login}: o cliente pagou em {c.get('data')} e ninguém tinha liberado (o painel mostra que venceu "
+                                 f"em {info.get('vencimento')}). Renovei agora, com o comprovante conferido.", "info", f"atraso-{chat}")
+                        return "Desculpa pela demora 🙏 " + msg
+                print(f"pagamentos: pagamento atrasado de {login} não renovado sozinho: {motivo_n}", flush=True)
         antigo = _comprovante_antigo(chat, login, info, c, texto)
         if antigo is not None:
             return antigo or None
@@ -854,6 +907,10 @@ def _sem_pagamento(chat, texto):
         if not ok and "já foi usado" in motivo:  # o mesmo comprovante de novo: diz o que já foi feito com ele
             with _lock:
                 usado = _ler().get("comprovantes", {}).get(_impressao(c)) or {}
+            if usado.get("estornado"):
+                _fato(chat, f"O PAGAMENTO deste comprovante ({c.get('data')}) JÁ FOI DEVOLVIDO ao cliente (estorno feito): não vale para "
+                            "renovar. Para voltar, é preciso um pagamento novo." + _link_pagamento_txt())
+                return ""
             if usado.get("chat") == chat or (usado.get("tel") and usado.get("tel") == _tel_do_chat(chat)):
                 feito = (usado.get("corrigido") or {}).get("para") or usado.get("login")
                 v_atual = ""
@@ -1020,7 +1077,8 @@ def _comprovante_util(c):
     if not c:
         return False
     quando = c.get("ts") if c.get("conferido") else (c.get("lido_t") or c.get("ts"))
-    if not quando or quando < time.time() - 3 * 86400:
+    if not quando or (quando < time.time() - 3 * 86400 and not (
+            c.get("conferido") and _ainda_cobre(c) and quando > time.time() - ATRASO_MAX * 86400)):
         return False
     with _lock:
         usados = _ler().get("comprovantes", {})
@@ -1150,6 +1208,18 @@ JA_MANDEI = re.compile(r"j[aá] (te )?(mandei|enviei|passei|mandou|enviou|mandam
 ESTORNO_RE = re.compile(r"estorn|devolu[cç]|reembols|cancel|dinheiro de volta|procon|golpe|n[aã]o quero mais", re.I)
 
 
+def fala_de_estorno(texto):
+    """O cliente está pedindo estorno/cancelamento agora? (“não quero mais o estorno” não é pedido)"""
+    t = _sem_midia(texto or "")
+    if not ESTORNO_RE.search(t):
+        return False
+    try:
+        import saida
+        return not saida.DESISTIU.search(t) or bool(saida._classificar(saida.DESISTIU.sub(" ", t)))
+    except Exception:  # noqa: BLE001
+        return True
+
+
 def pede_comprovante(t):
     """A mensagem PEDE o comprovante? (sem os * _ ~ do WhatsApp: “o *comprovante*” em negrito passava despercebido)"""
     return bool(PEDE_COMP_SAIDA.search(re.sub(r"[*_~]", "", str(t or ""))))
@@ -1174,7 +1244,7 @@ def guarda_comprovante(chat, texto_cliente, resposta):
                 "Seu comprovante já está comigo ✅ — não precisa mandar de novo."
                 + ("" if login else " Só me manda o *login* do aplicativo (ou um print da tela com ele), que eu ativo."))
         return (resto + "\n\n" + nota).strip()
-    if ESTORNO_RE.search(texto_cliente or ""):
+    if fala_de_estorno(texto_cliente):
         try:
             import auditor
             auditor.sinal(1, chat, "cliente pediu estorno/cancelamento e a IA ia pedir o comprovante de novo", "estorno")
@@ -1474,6 +1544,8 @@ def liberar_pendente(chat, login=None):
             validos.append((cand, painel_api.consultar(cand)))
         except painel_api.ErroPainel:
             continue
+    if _pediu_o_dinheiro(chat):
+        return None, "o cliente pediu o estorno deste pagamento: quem decide é o responsável"
     if not validos:
         return None, "nenhum login válido na conversa"
     if not login and _migrando_app(chat):
@@ -1489,7 +1561,7 @@ def liberar_pendente(chat, login=None):
     c = ag.get("comprovante") if _comprovante_util(ag.get("comprovante")) else None
     c = c or _comprovante_da_conversa(chat)  # mandou em outra mensagem / outro número: vale igual
     if c:
-        ok, motivo = _validar_comprovante(c)
+        ok, motivo = _validar_comprovante(c, ATRASO_MAX if _nao_atendido(chat, lg, info, c) else 3)
         if ok:
             msg = _renovar_por_comprovante(chat, lg, info, c, "")
             return msg, f"comprovante guardado → {lg}"
@@ -1538,7 +1610,7 @@ def varrer_pendentes():
         chats |= {r.get("chat") or por_tel.get(r.get("tel")) for r in pend} - {None}
     feitos = []
     for chat in chats:
-        if agora - _TENTADOS.get(chat, 0) < 10 * 60:
+        if agora - _TENTADOS.get(chat, 0) < 10 * 60 or _pediu_o_dinheiro(chat):
             continue
         _TENTADOS[chat] = agora
         try:
@@ -2005,7 +2077,7 @@ def _link_pagamento_txt():
 def _responder_antigo(chat, login, data, texto=""):
     """“Esse comprovante é de 10/05/2024”: quem diz é o SISTEMA (a IA agradecia o comprovante velho e pedia o login). Na 1ª
     e na 2ª vez, mensagem pronta; na 3ª, o Paulo. Devolve o texto ou "" (a IA responde com o fato)."""
-    if ESTORNO_RE.search(_sem_midia(texto)):
+    if fala_de_estorno(texto):
         return ""  # pediu estorno: não é hora de mandar link de pagamento
     import oficiais
     with _lock:
@@ -2319,10 +2391,48 @@ def _retentar(login, pag, chat, exp_antes, passo=0):
     t.start()
 
 
-def liberar(login, pag, ja_conferido=None, chat=None, retentativa=False):
-    nome = _primeiro_nome(pag.get("pagador"))
+def _pediu_o_dinheiro(chat):
+    """O cliente insistiu no estorno deste atendimento: nada renova sozinho com o pagamento dele."""
+    if not chat:
+        return False
+    try:
+        import saida
+        return saida.quer_dinheiro(chat)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def marcar_estornado(chat):
+    """Você devolveu o dinheiro: os pagamentos deste cliente nunca mais valem para renovar."""
+    tel = _tel_do_chat(chat)
+    comp = None
+    try:
+        comp = _comprovante_da_conversa(chat, 24 * ATRASO_MAX)
+    except Exception:  # noqa: BLE001
+        pass
+    with _lock:
+        d = _ler()
+        ag = d.get("aguardando", {}).pop(chat, None) or {}
+        for c in (comp, ag.get("comprovante")):
+            if c:
+                d.setdefault("comprovantes", {}).setdefault(_impressao(c), {
+                    "login": "(estornado)", "chat": chat, "valor": c.get("valor"), "tel": tel, "pagador": c.get("pagador"),
+                    "data": c.get("data"), "id": c.get("id"), "ts": time.time(), "conciliado": True})["estornado"] = time.time()
+        for r in d.get("recebidos", {}).values():
+            if (r.get("chat") == chat or (tel and r.get("tel") == tel)) and time.time() - r.get("ts", 0) < 40 * 86400:
+                r["estornado"] = time.time()
+                if r.get("situacao") in ("sem_login", "falhou"):
+                    r["situacao"] = "estornado"
+        d.get("pendentes", {}).pop(chat, None)
+        _salvar(d)
+
+
+def liberar(login, pag, ja_conferido=None, chat=None, retentativa=False, dono=False):
     """Confere/renova um login para um pagamento. Devolve (mensagem_cliente, resumo_para_voce, ok)."""
+    nome = _primeiro_nome(pag.get("pagador"))
     import painel_api
+    if not dono and _pediu_o_dinheiro(chat):  # 💸 pediu (e insistiu) no estorno: quem decide é você
+        return None, "o cliente pediu ESTORNO deste pagamento: não renovei (decida no 🕵️ caso)", False
     if ja_conferido:
         _anotar_exp(login, ja_conferido)
     meses, telas, v_plano, exato = plano_para_valor(pag.get("valor"))
@@ -2424,6 +2534,11 @@ def processar(texto, fonte="telegram", forcar=False):
         _relatar(f"#{pag['id']} · R$ {pag.get('valor')} · {pag['pagador']}: é o pagamento do comprovante de {comp['login']} "
                  "(já renovado antes) — conciliado, não renovei de novo.", "ok")
         return {"ok": True, "id": pag["id"], "login": comp["login"], "resumo": "conciliado com comprovante", "whatsapp": "-"}
+    if login and _pediu_o_dinheiro(chat_ag or chat):
+        _registrar(pag, login, "estorno_pedido", info.get("vencimento") if info else None)
+        _relatar(f"💸 #{pag['id']} · R$ {pag.get('valor')} · {pag['pagador']}: o pagamento apareceu, mas este cliente pediu ESTORNO. "
+                 f"Não renovei o {login}: decida no caso da 🕵️ auditoria.", "precisa", f"est-{pag['id']}")
+        return {"ok": True, "id": pag["id"], "login": login, "resumo": "cliente pediu estorno: não renovei", "whatsapp": "-"}
     if login:
         msg, resumo, ok = liberar(login, pag, info, chat=(chat_ag or chat) if (ativo or chat_ag) else None)
         atendimento.lembrar_login(chat_ag or chat, login, pag["telefone"])

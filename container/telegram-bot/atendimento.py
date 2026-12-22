@@ -3805,14 +3805,31 @@ def _responder(chat, nome, minha):
         except Exception as e_am:  # noqa: BLE001
             print("atendimento: aviso do momento:", e_am, flush=True)
         resposta, regras = None, ""
-        pend = pagamentos.concluir_pendente(chat, texto) if texto and not so_midia and painel_api.configurado() else None
-        if not pend and texto and painel_api.configurado():  # 📴 modo passivo: “paguei”/comprovante → confere e responde
+        c_sai, pronta = None, ""  # 🚪 estorno/cancelamento: em que etapa este cliente está
+        try:
+            import saida
+            saida.voltou(e, chat, texto)
+            c_sai = saida.observar(sys.modules[__name__], e, chat, nome, texto)
+            pronta = saida.resposta_pronta(sys.modules[__name__], e, chat, c_sai, nome) if c_sai else ""
+        except Exception as e_s:  # noqa: BLE001
+            print("atendimento: saída:", type(e_s).__name__, e_s, flush=True)
+        em_estorno = bool(c_sai) and pagamentos._pediu_o_dinheiro(chat)
+        pend = pagamentos.concluir_pendente(chat, texto) if texto and not so_midia and painel_api.configurado() and not pronta \
+            and not em_estorno else None
+        if not pend and texto and painel_api.configurado() and not pronta and not em_estorno:  # 📴 modo passivo: “paguei”/comprovante → confere e responde
             try:
                 pend = pagamentos.atender_cliente(chat, texto)
             except Exception as e_p:  # noqa: BLE001
                 print("atendimento: conferir pagamento:", e_p, flush=True)
-        if pend:
+        if pronta:
+            resposta = pend = pronta
+            _TURNO.mudancas = ["🚪 mensagem do sistema: " + ("pedido de estorno registrado com você" if (c_sai.get("saida") or {}).get(
+                "tipo") == "estorno" else "cancelamento confirmado")]
+        elif pend:
             resposta = pend
+            if c_sai and int((c_sai.get("saida") or {}).get("etapa") or 0) == 1 and not (c_sai.get("saida") or {}).get("falamos"):
+                # pediu estorno: primeiro o cuidado, depois o passo que resolve
+                resposta = pend = "Entendo a sua chateação, e sinto muito por isso 🙏 Vou resolver agora.\n\n" + pend
             _TURNO.mudancas = ["💰 resposta do fluxo de pagamento (mensagem pronta: a IA, o cérebro e as diretrizes não passam por aqui)"]
         else:
             if painel_api.configurado():
@@ -3870,6 +3887,8 @@ def _responder(chat, nome, minha):
             regras += r_aud
             if x_aud:
                 aviso = (aviso + " " if aviso else "") + x_aud
+            if c_sai and not aud:
+                aviso = (aviso + " " if aviso else "") + saida.instrucoes(c_sai)
             if not aud and PAPEL != "auditor" and quem_c:
                 aviso = (quem_c + " " + aviso).strip()
         except Exception as e_a:  # noqa: BLE001
@@ -4005,6 +4024,14 @@ def _responder(chat, nome, minha):
                 "Mensagem recebida! Um atendente já foi avisado e te responde rapidinho. 😉"])
             _chamar_dono(e, chat, nome, f"o robô falhou ({detalhe})")
             _evento(e, chat, f"⚠️ robô falhou: {detalhe}", texto)
+        if c_sai and erro is None:
+            try:
+                if pend:
+                    saida._mudar(c_sai["id"], falamos=time.time())
+                else:
+                    resposta = saida.depois(auditor.caso(c_sai["id"]) or c_sai, resposta)
+            except Exception as e_s:  # noqa: BLE001
+                print("atendimento: saída (depois):", type(e_s).__name__, e_s, flush=True)
         if painel_api.configurado() and ("[[CONSULTAR" in resposta or "[[TESTE]]" in resposta):
             resposta = _acoes_painel(e, chat, resposta, nome)
         if "[[DIAGNOSTICO" in resposta:
@@ -4119,7 +4146,7 @@ def _responder(chat, nome, minha):
                 print(f"atendimento: 🛑 resposta barrada ({falso}): {resposta[:160]!r}", flush=True)
                 resposta = ("Entendo, e sinto muito por isso 🙏 Já estou com o seu caso em prioridade para resolver agora."
                             + ("" if pagamentos._logins_da_conversa(chat) else " Me passa o *login* que aparece no aplicativo, por favor?")
-                            ) if pagamentos.ESTORNO_RE.search(texto or "") else random.choice([
+                            ) if pagamentos.fala_de_estorno(texto) else random.choice([
                     # neutra: a trava pode não ter visto uma renovação feita por outro caminho
                     "Deixa eu conferir aqui no sistema se a renovação já entrou e já te confirmo 🙏",
                     "Estou conferindo a renovação aqui no sistema, um instante que já te confirmo 🙏"])

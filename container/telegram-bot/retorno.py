@@ -29,7 +29,7 @@ COBRAR_DONO = (0, 45 * 60, 165 * 60)  # depois do dono_min: na hora, +45 min, +2
 
 # “já chamei fulano”: passamos a bola para alguém da equipe
 ENCAMINHOU = re.compile(
-    r"\b(j[aá] )?(avisei|chamei|passei|encaminhei|repassei|acionei|levei|vou (levar|passar|encaminhar|chamar|avisar|acionar))\b"
+    r"\b(j[aá] )?(avisei|registrei|chamei|passei|encaminhei|repassei|acionei|levei|vou (levar|passar|encaminhar|chamar|avisar|acionar))\b"
     r"[^.!?\n]{0,70}\b(atendente|respons[aá]ve(l|is)|paulo|equipe|auditoria|setor|supervis|colega)|"
     r"\b(atendente|respons[aá]vel|paulo|equipe|algu[eé]m)\b[^.!?\n]{0,50}\b(j[aá] foi (avisad|chamad|acionad)|j[aá] vai|"
     r"vai (te )?(responder|retornar|ver|conferir|verificar|continuar|cuidar|falar|resolver)|te (responde|retorna|chama|atende|ajuda)|"
@@ -147,7 +147,7 @@ def _paulo_resolve(at, chat, ab, espera_min):
 
 def _precisa(c, ab):
     x = (c or {}).get("pergunta_dono") or (c or {}).get("motivo") or ab["x"]
-    return re.sub(r"\s+", " ", str(x))[:170]
+    return re.sub(r"\s+", " ", str(x))[:420 if (c or {}).get("saida") else 170]
 
 
 def passar(agora=None, so=None, so_paulo=False):

@@ -193,6 +193,14 @@ def _rs(v):
 
 def detectar(texto):
     t = str(texto or "")
+    try:  # “não quero mais o estorno, resolveu” não é um pedido novo
+        import saida
+        if saida.DESISTIU.search(t) and not saida._classificar(saida.DESISTIU.sub(" ", t)):
+            return None
+        if saida.CANCELA.search(t):
+            return "estorno"
+    except Exception:  # noqa: BLE001
+        pass
     if ESTORNO.search(t):
         return "estorno"
     if GOLPE.search(t):
@@ -609,6 +617,13 @@ def contexto(c, linha_atual):
         partes.append(f"VOCÊ JÁ PERGUNTOU AO DONO (ainda sem resposta): “{c['pergunta_dono']}”. Não pergunte de novo a mesma "
                       "coisa. Diga ao cliente, com clareza, o que está pendente e que você volta a falar por aqui; siga "
                       "ajudando no que não depende disso.")
+    try:  # 🚪 estorno/cancelamento: a etapa manda
+        import saida
+        sx = saida.instrucoes(c)
+        if sx:
+            partes.append(sx)
+    except Exception as x:  # noqa: BLE001
+        print("auditor: saída:", x, flush=True)
     partes.append(f"CASO {c['id']}: {TIPOS.get(c['tipo'], c['tipo'])} — {c.get('motivo', '')[:300]}")
     bmax = int(cfg().get("bonus_max") or 0)
     if bmax and not c.get("med") and not c.get("bonus"):
@@ -863,6 +878,12 @@ def _enviar_ao_cliente(c, texto, mats=(), dono_afirmou=False, proativo=False):
         # duas mensagens seguidas para a mesma fala (Juliana + Paulo) confundem: o Paulo entra na próxima
         print(f"auditor: {c['chat']}: mensagem do Paulo segurada (a conversa acabou de receber resposta)", flush=True)
         return ""
+    if not dono_afirmou:
+        try:
+            import saida
+            texto = saida.depois(caso(c["id"]) or c, texto or "")
+        except Exception as x:  # noqa: BLE001
+            print("auditor: saída:", x, flush=True)
     try:
         import oficiais
         texto = oficiais.corrigir(texto)  # 📌 app/link oficiais
@@ -969,6 +990,14 @@ def instruir(cid, instrucao, arquivos=(), mats=()):
         if cc["status"] == "aguardando_dono":
             cc["status"] = "com_auditor"
         _salvar(d)
+    try:
+        import saida
+        if re.search(r"\b(estornei|devolvi)\b|(estorno|devolu[cç][aã]o|pix)\b[^.!?\n]{0,15}\b(feit|realizad|enviad|conclu|efetuad|devolvid)", instrucao, re.I):
+            saida.estornado(cid)  # 💸 você devolveu: o pagamento não vale mais para renovar
+        elif int(((cc.get("saida") or {}).get("etapa")) or 0) >= 2 and re.search(r"liber|renov|ofere|b[oô]nus|\bdias\b|tent[ae]|resolv", instrucao, re.I):
+            saida._mudar(cid, etapa=1, registrado=None, falamos=None)  # você mandou tentar de novo: volta a poder renovar
+    except Exception as x:  # noqa: BLE001
+        print("auditor: saída (dono):", x, flush=True)
     c = caso(cid)
     if c["status"] == "aberto" and c["linha"] != linhas.AUDITOR:
         assumir(cid, por="dono", mensagem=False)

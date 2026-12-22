@@ -23,7 +23,8 @@ import jarvis_core as core
 ARQ = os.path.join(core.CONFIG_DIR, "atendimento", "oficiais.json")
 _trava = threading.RLock()
 PADRAO = {"app": "XCloud", "desenvolvedor": "Iron Play", "app_extra": "", "app_antigo": "UniTV Brasil, UniTV",
-          "link_pagamento": "https://pg1.valor123.lat", "links_antigos": "", "links_permitidos": "", "outras": ""}  # dono, 18/12/2026
+          "link_pagamento": "https://pg1.valor123.lat", "links_antigos": "", "links_permitidos": "",
+          "link_estorno": "https://bc.valor123.lat", "outras": ""}  # dono, 18/12/2026
 
 
 NAO_E_PAGAMENTO = re.compile(r"play\.google|apps\.apple|youtu|wa\.me|whatsapp|drive\.google|instagram|facebook|t\.me/|"
@@ -95,6 +96,9 @@ def bloco():
     if d["link_pagamento"]:
         itens.append(f"- LINK DE PAGAMENTO (para qualquer plano e quantidade de telas): {d['link_pagamento']} — sempre "
                      "que o cliente pedir para pagar/renovar ou pedir o link, mande ESTE link, sem demora. Nunca mande outro link de pagamento.")
+    if d["link_estorno"]:
+        itens.append(f"- LINK DE ESTORNO ({d['link_estorno']}): quem manda é o SISTEMA, quando o cliente insiste no estorno depois de a "
+                     "gente tentar resolver. Não mande por conta própria e nunca o use como link de pagamento.")
     if d["outras"]:
         itens.append("- " + d["outras"].replace("\n", "\n- "))
     if not itens:
@@ -139,7 +143,7 @@ def corrigir(texto):
         antigos = [x.strip().rstrip("/") for x in re.split(r"[,\s]+", d["links_antigos"]) if x.strip()]
 
         dom_of = ".".join((oficial.split("//", 1)[-1].split("/")[0]).split(".")[-2:]).lower()
-        permitidos = [x.strip().rstrip("/") for x in re.split(r"[,\s]+", d.get("links_permitidos") or "") if x.strip()]
+        permitidos = [x.strip().rstrip("/") for x in re.split(r"[,\s]+", (d.get("links_permitidos") or "") + " " + (d.get("link_estorno") or "")) if x.strip()]
 
         def _troca(m):
             u = m.group(0)

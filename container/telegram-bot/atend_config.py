@@ -36,6 +36,11 @@ MENSAGENS = {
     "pag_pedir_comprovante": ("Achei o seu login *{login}* aqui. 👍 O pagamento ainda não apareceu no sistema: se você "
                               "já pagou, me manda o *comprovante* (print ou PDF do PIX) que eu libero na hora. Se ainda "
                               "não pagou, me avisa que eu te passo como fazer."),
+    "saida_estorno_registrado": ("Tudo bem, respeito a sua decisão e sinto muito pelo transtorno 🙏 Registrei agora o seu pedido de "
+                                 "estorno com o responsável, que é quem faz a devolução. Você não precisa mandar mais nada: assim "
+                                 "que ele responder, eu volto a falar com você por aqui.{link}"),
+    "saida_cancelado": ("Pronto, cancelamento anotado ✅ A renovação só acontece se você fizer um novo pagamento, então nada vai ser "
+                        "cobrado.{ate} Obrigado pelo tempo que ficou com a gente! Se quiser voltar, é só me chamar por aqui 🙏"),
     "pag_comprovante_antigo": ("Esse comprovante é de *{data}*, de um pagamento antigo, e não vale para renovar agora 😕 Para "
                                "renovar, é só pagar{link} e me mandar o *comprovante novo*{falta}, que eu ativo na hora."),
     "pag_comprovante_antigo_de_novo": ("Conferi aqui, e este comprovante também é de *{data}* 😕 Preciso do comprovante do PIX "
@@ -80,6 +85,8 @@ NOMES_MENSAGENS = {
     "pag_login_desisto": "Login inválido 3 vezes: chamar o atendente",
     "pag_aguardando": "Cliente mandou o login, mas o pagamento ainda não apareceu",
     "pag_pedir_comprovante": "Cliente mandou o login, pagamento não apareceu: pedir o comprovante",
+    "saida_estorno_registrado": "Insistiu no estorno: pedido registrado com você",
+    "saida_cancelado": "Cancelamento confirmado pelo cliente",
     "pag_comprovante_antigo": "Comprovante de outro mês/ano: dizer a data e pedir um pagamento novo",
     "pag_comprovante_antigo_de_novo": "Mandou de novo um comprovante antigo",
     "pag_login_anotado": "Cliente só mandou o login (ainda não disse que pagou): anotar e esperar",

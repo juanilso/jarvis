@@ -786,6 +786,8 @@ def retomar(chave, instrucao=None):
         raise ValueError("essa conversa é sua ou de grupo")
     if e.get("humano", {}).get(chat, 0) > time.time():
         raise ValueError("você assumiu essa conversa: responda por lá")
+    if (e.get("saiu") or {}).get(chat):
+        raise ValueError("esse cliente cancelou (ou recebeu o estorno): não retomo")
     import painel_api
     import pagamentos
     ficha = dict(e.get("fichas", {}).get(chat, {}).get("f", {}))

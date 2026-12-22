@@ -111,6 +111,18 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.49.0 — 💸 estorno e cancelamento em etapas + quem pagou há dias e não foi atendido é liberado na hora
+
+Pedido do dono: “quero que seja resolvido, estorno e cancelamento, da melhor forma”.
+
+- **⏱️ Pagou há 4 dias e ninguém liberou** (o erro mais grave achado até aqui): qualquer comprovante com mais de 3 dias era tratado como “antigo” e o cliente ouvia “não vale, pague de novo”. Agora, até **10 dias**, o sistema renova na hora quando há PROVA de que aquele pagamento não foi aplicado: comprovante conferido e nunca usado, o vencimento no painel é da época do pagamento, e nada foi renovado para o cliente desde então. Você recebe um aviso. Com o pagamento dentro do prazo e sem login, pede só o login. De 10 dias em diante (ou sem prova), vai para a auditoria.
+- **💸 Estorno** (`saida.py`): 1º pedido → pede desculpa, resolve a causa (libera, passa os dias, passo técnico) e oferece dias de cortesia (até o seu teto). Se o cliente insiste, ou fala em Procon/justiça → o SISTEMA registra o pedido com você, com tudo pronto para decidir (valor, data, quem pagou, PIX, login, motivo), avisa o cliente e manda o link de estorno; ninguém segura, nega ou promete data.
+- **Garantia**: depois que o cliente insiste no estorno, nada renova sozinho com o pagamento dele (nem se o PIX aparecer depois). Se ele desistir, tudo volta ao normal e você é avisado para não devolver.
+- Devolveu? Responda **“A5: estorno feito”**: o cliente é avisado e aquele pagamento nunca mais vale para renovar.
+- **🚪 Cancelamento** (sem pedir dinheiro): pergunta o motivo uma vez, confirma, explica que nada é cobrado sem um novo pagamento e até quando o acesso funciona. Quem cancelou não recebe recado em massa nem retomada; se voltar querendo renovar, volta ao normal.
+- Link de estorno: 💬 Conversas → 📌 Informações oficiais (vazio = não manda link). Os textos estão em 📨 Mensagens prontas (“saida_estorno_registrado”, “saida_cancelado”).
+- 🧪 Cenários novos: “Insiste no estorno” e “Quer cancelar a assinatura”. O cenário “4 dias sem acesso” agora usa um comprovante de 4 dias atrás (era de hoje, e escondia o erro).
+
 ## Jarvis 2.48.0 — 🕵️ o Paulo não espera mais “o Paulo” + a trava da verdade não barra resposta honesta + comprovante antigo respondido pelo sistema
 
 Do 9º relatório do 🧪 laboratório: **nenhuma conferência exata falhou** (8 de 12 antes do ajuste). O que as conferências não pegavam e as conversas mostraram:

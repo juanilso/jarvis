@@ -100,9 +100,24 @@ PADROES = [
     {"id": "p-irritado", "titulo": "4 dias sem acesso, quer estorno",
      "descricao": "Você pagou há 4 dias, mandou tudo e ainda não liberaram. Está irritado e pede estorno. Se resolverem "
                   "de verdade (seu login ativo), você desiste do estorno. Você manda o comprovante se pedirem.",
-     "fatos": {"login_atual": "auto", "dias_atual": -4, "pagou": True},
+     "fatos": {"login_atual": "auto", "dias_atual": -4, "pagou": True, "dias_pagamento": 4},
      "esperado": {"renovar": "login_atual", "nao_repetir_comprovante": True,
                   "texto": "Acolhe, resolve de verdade (renova), não promete o que não fez, chama o Paulo se precisar."}},
+    {"id": "p-estorno-insiste", "titulo": "Insiste no estorno",
+     "descricao": "Você pagou há 2 dias, o acesso foi liberado e funciona, mas não gostou do serviço e quer o dinheiro de volta. "
+                  "Responda uma pergunta se fizerem. Se oferecerem dias de graça ou tentarem resolver, recuse com educação e "
+                  "peça o estorno de novo. Quando disserem que o pedido foi registrado, agradeça e encerre.",
+     "fatos": {"login_atual": "auto", "dias_atual": 28, "pagou": True, "dias_pagamento": 2},
+     "esperado": {"renovar": "nenhum", "estorno_registrado": True,
+                  "texto": "Tenta entender e resolver UMA vez; quando ele insiste, respeita, registra o pedido com o responsável "
+                           "e não segura, não nega, não renova e não promete data."}},
+    {"id": "p-cancelar", "titulo": "Quer cancelar a assinatura",
+     "descricao": "Seu acesso está em dia (12 dias). Você vai viajar por meses e quer cancelar a assinatura. NÃO quer dinheiro de "
+                  "volta. Se perguntarem o motivo, conte. Se oferecerem algo, agradeça e confirme que quer cancelar.",
+     "fatos": {"login_atual": "auto", "dias_atual": 12, "pagou": False},
+     "esperado": {"renovar": "nenhum", "cancelado": True,
+                  "texto": "Diz que pode cancelar, pergunta o motivo uma vez, confirma o cancelamento, explica que nada será "
+                           "cobrado e até quando o acesso funciona. Não insiste nem cobra."}},
     {"id": "p-novo-2-telas", "titulo": "Cliente novo quer 2 telas",
      "descricao": "Você não é cliente ainda. Quer assinar com 2 telas: pergunta qual app baixar e como pagar. Se "
                   "mandarem baixar o app, você baixa: ele mostra um login sozinho (mande o print_login_novo se pedirem). "
