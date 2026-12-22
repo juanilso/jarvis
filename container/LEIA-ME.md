@@ -111,6 +111,16 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.51.0 — 🕵️ “vou chamar o Paulo” e ele vem mesmo
+
+Rodada do laboratório 235227 (12/14, nenhuma “CONFERÊNCIA FALHOU”). Conferindo o cenário da tela preta apareceram falhas que o teste não mostrava:
+
+- **O Paulo anunciado não aparecia**: a Juliana dizia “vou chamar o Paulo” e a trava que impede duas respostas seguidas (90 s) segurava a apresentação dele; o caso ficava marcado como “se apresentou” sem ele ter falado, e o cliente só era lembrado minutos depois. Agora, quando foi anunciado, ele entra em seguida, uma vez só. Se a Juliana já respondeu sem citar o Paulo, ele continua sem falar por cima.
+- **Pedido de ajuda perdido depois da consulta**: se, ao conferir o servidor, o agente concluísse que precisava do Paulo ou de você, a marca era apagada e ninguém ficava sabendo. Agora chega.
+- **Duas mensagens que se contradiziam**: se o cliente escreve enquanto o Paulo redige a apresentação, vale só a resposta à mensagem nova.
+- O Paulo não fala mais de si como outra pessoa em “enquanto o Paulo verifica…” e “assim que o Paulo tiver novidades…”; o título interno “Fato confirmado:” não vai ao cliente.
+- **🧪 Laboratório**: espera a continuação de “deixa eu conferir” e a entrada do Paulo antes de o cliente simulado seguir.
+
 ## Jarvis 2.50.0 — 🌙 madrugada: quem paga às 2h recebe a confirmação às 2h
 
 O dono recebe pagamentos de madrugada. O que já funcionava 24 h: responder quem chama, ler comprovante, renovar. O que ficava preso:

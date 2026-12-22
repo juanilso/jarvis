@@ -633,6 +633,10 @@ def _esperar(chat, n0, minimo=2.0, quieto=5.0, maximo=150.0):
             n = sum(1 for e in ENVIOS if e["chat"] == chat)
         if n != visto:
             visto, ultimo = n, time.time()
+        # “deixa eu conferir” e “vou chamar o Paulo” seguem à parte e demoram; sem esperar, a conversa andava sem eles
+        aud = sys.modules.get("auditor")
+        if getattr(aud, "_apresentando", None) or any("_seguir_com_jarvis" in t.name for t in threading.enumerate()):
+            ultimo = max(ultimo, time.time() - quieto + 2)
         if time.time() - t0 >= minimo and time.time() - ultimo >= quieto:
             break
         time.sleep(0.5)

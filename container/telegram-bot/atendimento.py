@@ -923,6 +923,7 @@ def sem_interno(texto):
     """Tira frases internas que a IA copiou das notas do sistema (“NÃO é comprovante de pagamento: datas/valores desta
     tela…”) e troca **negrito** (Markdown) pelo *negrito* do WhatsApp."""
     t = re.sub(r"\*\*([^*\n]+)\*\*", r"*\1*", str(texto or ""))
+    t = re.sub(r"[*_]*\bfatos? confirmados?\s*:[*_]*[ \t]*\n?", "", t, flags=re.I)  # título das notas do sistema
     if not _INTERNO.search(t):
         return t
     partes = [p for p in re.split(r"(?<=[.!?\n])\s*", t) if p.strip() and not _INTERNO.search(p)]
@@ -4321,15 +4322,30 @@ def _seguir_com_jarvis(chat, nome, pergunta, caso_id=None):
         finally:
             _TURNO.perfil = None
         texto, _ = separar_saida(bruto, {})
-        texto = re.sub(r"\[\[[A-Z]+[^\]]*\]\]", "", texto).strip()
-        if not texto or vazou_raciocinio(texto):
+        if vazou_raciocinio(texto):
             return  # (o ⏳ retorno.py volta ao cliente em poucos minutos)
+        # depois da consulta, o agente pode precisar de alguém: a marca era apagada aqui e ninguém ficava sabendo
+        m_dono = re.search(r"\[\[DONO:?\s*([^\]]+)\]\]", texto)
+        m_paulo = re.search(r"\[\[(?:PAULO|HUMANO)(?::\s*([^\]]*))?\]\]", texto)
+        chamou = bool(PAPEL != "auditor" and (m_dono or (m_paulo and not aud)))
+        aviso_ok = "Já passei o seu caso adiante, com tudo o que testamos, e te dou retorno por aqui. 🙏"
+        if aud and PAPEL != "auditor" and m_dono:
+            auditor.perguntar_ao_dono(aud["id"], m_dono.group(1).strip())
+        elif not aud and PAPEL != "auditor" and (m_paulo or m_dono):
+            import auditor as _aud
+            _aud.sinal(LINHA, chat, ((m_paulo and m_paulo.group(1)) or (m_dono and m_dono.group(1)) or pergunta)[:300], "nao_resolvido",
+                       nome=nome)
+        texto = re.sub(r"\[\[[A-Z]+[^\]]*\]\]", "", texto).strip() or (aviso_ok if chamou else "")
+        if not texto:
+            return
         import oficiais
         texto = oficiais.corrigir(texto)
         try:
             import pagamentos
             if pagamentos.afirmacao_falsa(chat, texto):
-                return
+                if not chamou:
+                    return
+                texto = aviso_ok
         except Exception:  # noqa: BLE001
             pass
         if aud and PAPEL != "auditor":

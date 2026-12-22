@@ -572,7 +572,7 @@ def fala_de_si(texto):
         rf"\b(aguard\w*|esper\w*|retorno|novidades?|libera[cç][aã]o|resposta|confirma[cç][aã]o|autoriza[cç][aã]o)\b[^.!?\n]{{0,25}}\b(d?o|pelo) {n}\b|"
         rf"\b(quando|assim que|at[eé] que?|depois que) o {n}\b|"
         rf"\b(pass\w+|cham\w+|avis\w+|encaminh\w+|verific\w+|fal\w+|confer\w+|ver)\b[^.!?\n]{{0,40}}\b(pro|para o|ao|com o) {n}\b|"
-        rf"(?<!aqui é )(?<!aqui e )(?<!sou )(?<!é )\bo {n}\b[^.!?\n]{{0,25}}\b(vai|est[aá]|deve|confirm\w+|liber\w+|retorn\w+|respond\w+|volt\w+|te \w+)\b", t, re.I))
+        rf"(?<!aqui é )(?<!aqui e )(?<!sou )(?<!é )\bo {n}\b(?!\s+aqui)[^.!?\n]{{0,25}}\b(vai|est[aá]|deve|j[aá]|confirm\w+|liber\w+|retorn\w+|respond\w+|volt\w+|verific\w+|confer\w+|analis\w+|olh\w+|resolv\w+|cuid\w+|tiver|te \w+)\b", t, re.I))
 
 
 def sem_falar_de_si(texto, c=None):
@@ -770,6 +770,19 @@ def _pedir_ao_dono(cid, foco):
         _ao_dono(f"precisa de você: {foco}", caso=cid)
         return
     _ao_dono(f"🙋 *{cid} precisa de você*\n{_panorama(cc, foco)}\n{RODAPE.format(id=cid)}")
+
+
+def perguntar_ao_dono(cid, foco):
+    """Marca o caso como “depende de você” e te avisa."""
+    with _trava:
+        d = _ler()
+        cc = d["casos"].get(cid)
+        if not cc:
+            return
+        cc["status"], cc["pergunta_dono"] = "aguardando_dono", foco[:300]
+        _ev(cc, f"🙋 precisa de você: {foco}")
+        _salvar(d)
+    threading.Thread(target=_pedir_ao_dono, args=(cid, foco), daemon=True).start()
 
 
 def _falou(cid):
@@ -1046,7 +1059,14 @@ def instruir(cid, instrucao, arquivos=(), mats=()):
     return enviado
 
 
+_apresentando = set()
+
+
 def _apresentar(cid):
+    with _trava:
+        if cid in _apresentando:
+            return  # já está redigindo a apresentação deste caso
+        _apresentando.add(cid)
     try:
         c = caso(cid)
         at_c = linhas.modulos(c["linha"])[0] if c else None
@@ -1060,14 +1080,27 @@ def _apresentar(cid):
             return
         if c and c["status"] == "com_auditor" and (c["linha"] == linhas.AUDITOR or
                                                    primeira_vez(linhas.modulos(c["linha"])[0], c["chat"], c)):
-            _enviar_ao_cliente(c, proativo=True, texto=_escrever(c, "apresente-se e diga que já está cuidando do caso pessoalmente; diga o "
-                                               "que entendeu do problema e o primeiro passo para resolver", interno=True))
-            with _trava:
-                d = _ler()
-                _ev(d["casos"][cid], "🕵️ se apresentou ao cliente")
-                _salvar(d)
+            t_ap = _escrever(c, "apresente-se e diga que já está cuidando do caso pessoalmente; diga o "
+                                               "que entendeu do problema e o primeiro passo para resolver", interno=True)
+            if any(m.get("p") == "cliente" and m.get("t", 0) > ult.get("t", 0) for m in at_c._historico(c["chat"])[-4:]):
+                return  # o cliente escreveu enquanto ele redigia: a resposta normal (do Paulo) já vai (saíam duas, uma contra a outra)
+            fim = (at_c._historico(c["chat"])[-1:] or [{}])[0]
+            # a Juliana disse “vou chamar o Paulo”: ele entra agora (a trava de 90 s contra resposta em cima o deixava mudo)
+            anunciado = fim.get("p") == "bot" and cfg()["nome"].lower() in str(fim.get("x", "")).lower() and primeira_vez(at_c, c["chat"], c)
+            if not anunciado and c["linha"] != linhas.AUDITOR and _acabou_de_falar(at_c, c["chat"]):
+                nota = "🕵️ não se apresentou agora (a conversa acabou de receber resposta)"
+            else:
+                nota = "🕵️ se apresentou ao cliente" if _enviar_ao_cliente(c, proativo=not anunciado, texto=t_ap) else ""
+            if nota:
+                with _trava:
+                    d = _ler()
+                    _ev(d["casos"][cid], nota)
+                    _salvar(d)
     except Exception as x:  # noqa: BLE001
         print("auditor: apresentar:", x, flush=True)
+    finally:
+        with _trava:
+            _apresentando.discard(cid)
 
 
 # ------------------------------------------------------------------ 🧾 MED (contestação do PIX no banco)
