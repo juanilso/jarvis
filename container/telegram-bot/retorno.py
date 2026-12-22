@@ -138,6 +138,11 @@ def _paulo_resolve(at, chat, ab, espera_min):
         "sozinha [[DONO: pergunta objetiva, com o que você sugere]]. Proibido: dizer de novo que avisou o atendente, "
         "“aguarde” sem explicar o que falta, prometer horário, pedir o que ele já mandou, inventar causa ou solução."),
         interno=True)
+    if promessa(texto) and not re.search(r"\[\[(?:DONO|LIBERAR|TRANSFERIR|JARVIS)", str(texto)):
+        # veio para RESOLVER e só prometeu de novo: vale o próximo passo que o sistema sabe; se não há, o caso vai para você agora
+        certo = at._passo_do_sistema(chat, at._contexto_revisor(chat, ""), True)
+        texto = certo if certo and not (promessa(certo) and "[[DONO" not in certo) else (
+            texto + f"\n[[DONO: cliente esperando retorno há {espera_min} min (“{ab['x'][:120]}”) e não consegui resolver sozinho]]")
     if not str(texto or "").strip():
         raise ValueError("resposta vazia")
     if at._historico(chat)[-1:] and at._historico(chat)[-1].get("t", 0) > ab["ultima"] + 1:

@@ -1415,6 +1415,9 @@ class Handler(BaseHTTPRequestHandler):
             r_l = laboratorio.rodada(urllib.parse.parse_qs(url.query).get("id", [""])[0])
             for x in r_l.get("resultados", []) or []:
                 x.pop("rastro", None)
+            if r_l.get("status") == "concluida":
+                ok_v, frase_v = laboratorio.veredito(r_l)
+                r_l["veredito"] = {"ok": ok_v, "frase": frase_v}
             return self._json(r_l)
         if url.path == "/api/cerebro/diagnostico":  # 🩺 rastro de uma conversa (ou a busca de conversas)
             import cerebro_atend

@@ -111,6 +111,35 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.59.0 — 🔎 revisor, 🧭 próximo passo sem IA e 🚦 prova final
+
+Rodada do laboratório 133159 (7/14). Em vez de corrigir só a lista, o atendimento passou por uma bateria nova: centenas de conversas variadas (28 situações, 9 jeitos de escrever, erros de digitação, mensagens picadas, comprovante antes ou depois do login) com a IA **errando de propósito**. Mesmas 280 conversas: a 2.58.0 falhou em 99; esta, em nenhuma. Em 1.120 conversas novas, 3 falhas, nenhuma de pagamento.
+
+**Como o atendimento responde agora**
+
+- **🔎 Revisor**: toda resposta da IA é conferida com os fatos antes de sair (data que não existe, “venceu” com o acesso em dia, login ou comprovante que ele já mandou, texto interno, CPF/senha/idade, app que ele já usa, conversa fiada com o cliente esperando). Depois, uma IA rápida relê e só aponta erro. Achou → a IA escreve de novo. Liga e desliga em 📱 → Recursos.
+- **🧭 Próximo passo do sistema**: errou duas vezes, ou a IA caiu → sai o próximo passo que o sistema já sabe (falta o login, falta quem pagou, está em conferência, passo técnico seguinte…), em vez de “tive uma instabilidade”.
+
+**Defeitos do programa que a bateria achou**
+
+- **Pagamento de outra pessoa**: o valor (R$ 25 de quase todos) ou dois nomes parecidos bastavam para ligar um cliente ao PIX de outro. Agora precisa ser o mesmo PIX: nome, valor e hora.
+- **Validade velha por até 2 minutos** depois de renovar ou passar os dias: a IA dizia “seu login está vencido” para um acesso recém-ativado.
+- **“n preciso de reembolso, só cancelar”** virava pedido de estorno; perguntar da devolução prendia o cancelamento. E “cancelamento anotado” agora diz “a sua assinatura está *cancelada*”.
+- **Recebedor com “TV” no nome** fazia o sistema achar que o cliente usava TV e mandar baixar o app no meio do pagamento.
+- **Valor e hora do PIX** (“30 reais às 15h49”) eram lidos como login. Quem não consegue mandar o comprovante recebe logo o pedido de nome, valor e hora.
+- **Silêncio**: “não entendi” e “aqui: 994344” contavam como “ok”; resposta que era só uma marca saía vazia ou com a marca.
+- **App antigo parado e pagamento no login antigo**: depois de renovar, já vem o passo do app novo. Com os dias passados, só se fala do login novo.
+- **Aviso “pagamento sem login”** que ficou na fila não sai mais depois que o cliente já foi ativado.
+- **Digitação**: “esorno”, “dihneiro”, “pgauei” são entendidos.
+- **Comprovante demorando para abrir**: em 20 s o cliente sabe que chegou, e o que ele escrever nesse meio-tempo é respondido junto. A leitura ficou mais curta (quando o texto da imagem confere, uma IA basta).
+
+**🧪 Laboratório**
+
+- O cliente de teste segue um roteiro coerente e muda a cada rodada (o de IA dizia “já mandei o comprovante” sem mandar, e quem perdia ponto era o atendimento).
+- **🚦 Prova final**: todas as situações, em voltas diferentes, só com o que é exato, sem avaliador e sem mexer em nada. Diz 🟢 pode ligar ou 🔴 ainda não. O resultado chega no Telegram: pode rodar de madrugada.
+- O placar mostra os erros graves da 1ª passada (o que valeria hoje, sem ajuste).
+- `python3 bateria.py 300 1 mista` roda a bateria sem gastar IA.
+
 ## Jarvis 2.58.0 — 🧾 mensagem pronta que perdia o sentido ao ser reescrita
 
 Rodada do laboratório 115031: 12/14, nenhuma “CONFERÊNCIA FALHOU”. O que ela ainda mostrou, corrigido:

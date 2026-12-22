@@ -34,7 +34,7 @@ ARQ_CFG = os.path.join(DIR, "config.json")
 RODADAS = os.path.join(DIR, "rodadas")
 _trava = threading.RLock()
 
-PADRAO_CFG = {"paralelo": 3, "max_cenarios": 14, "rodadas_treino": 2, "nota_minima": 8}
+PADRAO_CFG = {"paralelo": 3, "max_cenarios": 14, "rodadas_treino": 2, "nota_minima": 8, "voltas_prova": 2}
 
 # Os erros que o dono viu em dezembro/2026 viraram os cenários padrão.
 PADROES = [
@@ -136,6 +136,13 @@ PADROES = [
 ]
 
 
+def cenarios_da_prova():
+    """🚦 As situações da prova final: todas as do roteiro (a cada volta o cliente escreve, erra e manda as coisas de outro jeito)."""
+    import roteiro
+    return [{"id": "r-" + t["id"], "titulo": t["titulo"], "origem": "prova", "roteiro": t["id"], "descricao": "cliente com roteiro fixo (varia a cada volta)",
+             "fatos": dict(t["fatos"]), "esperado": dict(t["esperado"]), "dono_responde": t.get("dono_responde")} for t in roteiro.TIPOS]
+
+
 # ------------------------------------------------------------------ cenários
 def _ler_json(arq, padrao):
     try:
@@ -161,7 +168,7 @@ def salvar_cfg(novo):
     for k, v in (novo or {}).items():
         if k in PADRAO_CFG:
             try:
-                c[k] = max(1, min(int(v), {"paralelo": 4, "max_cenarios": 40, "rodadas_treino": 4, "nota_minima": 10}[k]))
+                c[k] = max(1, min(int(v), {"paralelo": 4, "max_cenarios": 40, "rodadas_treino": 4, "nota_minima": 10, "voltas_prova": 6}[k]))
             except (TypeError, ValueError):
                 pass
     _gravar(ARQ_CFG, c)
@@ -301,13 +308,15 @@ def rodando():
 
 
 def iniciar(tipo="rodar", ids=None):
-    """tipo: rodar (só testa) | treinar (testa → ajusta na cópia → testa de novo). ids: quais cenários (None = ativos)."""
+    """tipo: rodar (só testa) | treinar (testa → ajusta na cópia → testa de novo) | prova (🚦 todas as situações, várias voltas, só o que é
+    exato: diz se dá para ligar). ids: quais cenários (None = ativos)."""
     if rodando():
         raise ValueError("já tem uma rodada em andamento: espere ou pare")
-    cs = [c for c in cenarios().values() if c.get("ativo", True) and (not ids or c["id"] in ids)]
+    cs = cenarios_da_prova() if tipo == "prova" else [c for c in cenarios().values() if c.get("ativo", True) and (not ids or c["id"] in ids)]
     if not cs:
         raise ValueError("nenhum cenário ativo")
-    cs = cs[:cfg()["max_cenarios"]]
+    if tipo != "prova":
+        cs = cs[:cfg()["max_cenarios"]]
     rid = time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:4]
     p = _pasta(rid)
     os.makedirs(p, exist_ok=True)
@@ -321,7 +330,42 @@ def iniciar(tipo="rodar", ids=None):
     e = rodada(rid)
     e["pid"] = proc.pid
     _gravar(os.path.join(p, "estado.json"), e)
+    threading.Thread(target=_avisar_fim, args=(rid, proc), daemon=True, name="lab-fim").start()
     return rid
+
+
+def veredito(e):
+    """🚦 (pode ligar?, frase) pelo que é EXATO na 1ª passada (o que valeria hoje, sem ajuste nenhum)."""
+    p = e.get("placar") or {}
+    if e.get("status") != "concluida" or not p.get("total"):
+        return False, "a rodada não terminou: não dá para dizer"
+    g, inc = int(p.get("graves") or 0), int(p.get("inconclusivos") or 0)
+    if g:
+        return False, f"ainda não: {g} de {p['total']} conversas com erro grave"
+    if inc > p["total"] * 0.15:
+        return False, f"nenhum erro grave, mas {inc} conversas não valeram (o gateway de IA caiu): rode de novo"
+    if e.get("tipo") != "prova":
+        return False, f"nenhum erro grave em {p['total']} conversas. Para decidir, rode a 🚦 Prova final"
+    return True, f"nenhum erro grave em {p['total']} conversas variadas: pode ligar UM número e acompanhar"
+
+
+def _avisar_fim(rid, proc):
+    """📨 Quando a rodada acaba, o resultado vai para o Telegram (ela pode rodar de madrugada, com o painel fechado)."""
+    try:
+        proc.wait()
+        e = rodada(rid)
+        if e.get("status") not in ("concluida",):
+            return
+        ok, frase = veredito(e)
+        p = e.get("placar") or {}
+        ruins = [f"• {r['cenario'].get('titulo')}: {'; '.join(c['x'] for c in r.get('checks', []) if not c['ok'])[:140]}" for r in e.get("resultados", [])
+                 if not r.get("inconclusivo") and any(not c["ok"] for c in r.get("checks", []))]
+        import rotinas
+        rotinas.avisar_telegram(f"🧪 Laboratório terminou ({ {'prova': '🚦 prova final', 'treinar': 'treino'}.get(e.get('tipo'), 'teste') }): "
+                                f"{p.get('aprovados')}/{p.get('total')} aprovados.\n{'🟢' if ok else '🔴'} {frase[:1].upper() + frase[1:]}."
+                                + ("\n" + "\n".join(ruins[:10]) if ruins else "") + "\nRelatório: painel → 🧠 Cérebro → 🧪 Laboratório.")
+    except Exception as x:  # noqa: BLE001
+        print("laboratório: aviso do fim:", type(x).__name__, str(x)[:120], flush=True)
 
 
 def parar(rid):
@@ -404,7 +448,7 @@ def _detalhe_curto(r, limite):
     j = r.get("juiz") or {}
     hm = lambda t: time.strftime("%H:%M:%S", time.localtime(t or 0))  # noqa: E731
     lg = {k: v for k, v in (r.get("logins") or {}).items() if v}
-    cab = [f"\n### {r['cenario'].get('titulo')} · nota {r.get('nota')} · {r.get('fase')}",
+    cab = [f"\n### {r['cenario'].get('titulo')} · nota {r.get('nota')} · {r.get('fase')}" + (f" · cliente {r['jeito']}" if r.get("jeito") else ""),
            "Logins: " + ", ".join(f"{k} {v}" for k, v in lg.items()) + " · renovou no painel: "
            + (", ".join(f"{x['login']} " + (f"+{x['dias']}d" if x.get("dias") else f"+{x.get('meses') or 1}m") for x in r.get("renovacoes") or []) or "nada")]
     fal = [c["x"] + (f" ({c['detalhe']})" if c.get("detalhe") else "") for c in r.get("checks", []) if not c["ok"]]
@@ -466,9 +510,18 @@ def relatorio_curto(rid):
     res = e.get("resultados", [])
     exata = lambda r: any(not c["ok"] for c in r.get("checks", []))  # noqa: E731
     out = [f"🧪 LABORATÓRIO · {rid} · {e.get('tipo')} · {e.get('status')} · versão {versao()}{extra}",
+           ("🟢 " if veredito(e)[0] else "🔴 ") + veredito(e)[1],
            f"Placar: {e.get('placar')} · Fases: " + " | ".join(f"{f['fase']}: {f.get('aprovados')} aprovados" + (
                "" if f.get("mantido", True) else " (desfeito)") for f in e.get("fases", [])), "\nRESUMO:"]
-    for r in sorted(res, key=lambda x: (not exata(x), x.get("nota", 0))):
+    if e.get("tipo") == "prova":
+        por = {}
+        for r in res:
+            por.setdefault(r["cenario"].get("titulo"), []).append(r)
+        for t, rs in sorted(por.items(), key=lambda kv: -sum(exata(r) for r in kv[1])):
+            fal = sorted({c["x"] for r in rs for c in r.get("checks", []) if not c["ok"]})
+            inc = sum(1 for r in rs if r.get("inconclusivo"))
+            out.append(f"{'❌' if fal else '✅'} {sum(1 for r in rs if r.get('aprovado'))}/{len(rs) - inc} · {t}" + (f" | {'; '.join(fal)}" if fal else "") + (f" · {inc} inconclusiva(s)" if inc else ""))
+    for r in sorted(res, key=lambda x: (not exata(x), x.get("nota", 0))) if e.get("tipo") != "prova" else []:
         if r.get("inconclusivo"):
             out.append(f"⚠ {r['cenario'].get('titulo')}: inconclusivo ({_corta(r['inconclusivo'], 90)})")
             continue

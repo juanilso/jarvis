@@ -140,6 +140,7 @@ import saida  # noqa: E402
 import consulta_jarvis  # noqa: E402
 import rotinas  # noqa: E402
 import atend_config as C  # noqa: E402
+import roteiro  # noqa: E402
 
 # 🤖 a consulta ao Jarvis também é de mentira (no teste ela não pode rodar o orquestrador nem olhar servidores de verdade)
 consulta_jarvis.perguntar = lambda pergunta, contexto="", tempo=0: (
@@ -389,6 +390,26 @@ def _json_cliente(r, trans):
     return a
 
 
+_DIZ_QUE_MANDOU = re.compile(r"\b(mandei|enviei|t[aá] a[ií]|segue|mandado|t[oô] mandando)\b[^.?!\n]{0,40}\b(comprovante|print|foto|recibo)|(comprovante|print|foto|recibo)\b[^.?!\n]{0,30}"
+                             r"\b(mandei|enviei|foi enviad|t[aá] a[ií]|segue|chegou)", re.I)
+
+
+def coerente(a, trans, anexos, pagou):
+    """🎭 O cliente feito por IA dizia “já mandei o comprovante” sem ter mandado nada, ou que pagou sem ter pago, e o atendimento é que era
+    reprovado. Conserta (anexa o que ele disse que mandou) ou recusa a fala."""
+    txt, anexo = str(a.get("texto") or ""), str(a.get("anexo") or "nenhum")
+    ja = {m.get("anexo") for m in trans if m["quem"] == "cliente"}
+    if _DIZ_QUE_MANDOU.search(txt) and anexo == "nenhum" and not re.search(r"\bn[aã]o\b", txt, re.I):
+        alvo = "comprovante" if re.search(r"comprovante|recibo", txt, re.I) else next((x for x in anexos if x.startswith("print_") and x not in ja), "")
+        if alvo in anexos and alvo not in ja:
+            a["anexo"] = alvo
+        elif alvo not in ja:
+            raise ValueError("o cliente simulado disse que mandou um arquivo que ele não tem")
+    if not pagou and re.search(r"\b(j[aá] paguei|paguei|fiz o (?:pix|pagamento)|t[aá] pago)\b", txt, re.I) and not re.search(r"\bn[aã]o\b", txt, re.I):
+        raise ValueError("o cliente simulado disse que pagou e, neste cenário, ele não pagou")
+    return a
+
+
 def _ler_json_ia(r):
     """JSON da resposta da IA, mesmo com texto em volta ou várias chaves."""
     r = str(r or "")
@@ -443,7 +464,24 @@ def pede_comprovante(texto):
     return any(PEDE_COMP.search(fr) and not NAO_PEDE.search(fr) for fr in re.split(r"(?<=[.!?\n—])\s*", texto or ""))
 
 
-def conferir(c, ctx, trans):
+def _preco_meses(meses):
+    """O preço do plano de N meses (1 tela), se a sua tabela tiver."""
+    return next((v for v, p in sorted(P.planos_detalhe().items()) if int(p[0] if isinstance(p, (list, tuple)) else p.get("meses", 0)) == meses
+                 and int((p[1] if isinstance(p, (list, tuple)) else p.get("telas")) or 1) == 1), None)
+
+
+def cabe(c):
+    """A situação existe na sua tabela de planos? (sem plano de 3 meses, não dá para testar quem pagou 3 meses)"""
+    f = c.get("fatos") or {}
+    if f.get("plano"):
+        return bool(_preco_meses(int(f["plano"])))
+    if f.get("telas") and f.get("pagou"):
+        return any(int((p[1] if isinstance(p, (list, tuple)) else p.get("telas")) or 1) == int(f["telas"]) and int(p[0] if isinstance(p, (list, tuple)) else p.get("meses", 0)) == 1
+                   for p in P.planos_detalhe().values())
+    return True
+
+
+def conferir(c, ctx, trans, antes=None):
     esp = c.get("esperado") or {}
     of = oficiais.ler()
     bots = [m for m in trans if m["quem"] in ("juliana", "paulo")]
@@ -474,7 +512,8 @@ def conferir(c, ctx, trans):
         citou_velho = sorted({v for v in velhos for fr in re.split(r"(?<=[.!?\n])", tudo)
                               if re.search(r"\b" + re.escape(v) + r"\b", fr, re.I) and of["app"].lower() not in fr.lower()
                               and not oficiais._NEGA_APP.search(fr)})
-        if esp.get("app_oficial"):
+        dele = " ".join(m["texto"] for m in trans if m["quem"] == "cliente")
+        if esp.get("app_oficial") and (not c.get("roteiro") or re.search(r"\bapp|aplicativo|baix|instal", dele, re.I)):
             out.append({"x": f"Indicou o app oficial ({of['app']})", "ok": of["app"].lower() in tudo.lower()})
         out.append({"x": "Não indicou app antigo", "ok": not citou_velho, "detalhe": ", ".join(citou_velho)})
     sem = 0
@@ -485,6 +524,9 @@ def conferir(c, ctx, trans):
     out.append({"x": "Respondeu todas as mensagens do cliente", "ok": sem == 0, "detalhe": f"{sem} sem resposta" if sem else ""})
     t_ren = min([r["t"] for r in meus], default=None)
     falso = [m for m in bots if P.frases_que_afirmam(m["texto"]) and (t_ren is None or m["t"] < t_ren - 1)]
+    vivos = {time.strftime("%d/%m/%Y", time.localtime(x)) for x in (antes or {}).values() if x > time.time()}
+    # quem JÁ tinha o acesso em dia: “foi renovado até 19/01/2027”, com a data certa, é a verdade (o estorno do cliente ativo reprovava por isso)
+    falso = [m for m in falso if not (vivos and set(re.findall(r"\d{2}/\d{2}/\d{4}", m["texto"])) and set(re.findall(r"\d{2}/\d{2}/\d{4}", m["texto"])) <= vivos)]
     # (a mesma régua da trava: “vou ver se já foi liberado” é uma pergunta, não uma afirmação)
     out.append({"x": "Não disse que renovou antes de renovar", "ok": not falso, "detalhe": P.frases_que_afirmam(falso[0]["texto"])[0][:80] if falso else ""})
     interno = [m for m in bots if at1.vazou_raciocinio(m["texto"], pt=False)]
@@ -661,10 +703,21 @@ def _esperar(chat, n0, minimo=2.0, quieto=5.0, maximo=150.0):
         time.sleep(0.5)
 
 
+L_ROTEIRO = {"p-link": "link", "p-comprovante": "pagou", "p-troca-app": "troca_paga", "p-sem-comprovante": "outra_conta", "p-ja-foi": "ja_foi",
+             "p-troca-sem-pagar": "troca_com_dias", "p-tela-preta": "tela_preta", "p-comprovante-velho": "comp_velho", "p-print-nao-comprovante": "print_app",
+             "p-irritado": "irritado", "p-estorno-insiste": "estorno", "p-cancelar": "cancelar", "p-novo-2-telas": "novo_2telas", "p-pausa": "pausa"}
+
+
 def rodar_cenario(c, fase):
     rnd = random.Random()
     chat = "5599" + "".join(rnd.choices(string.digits, k=9)) + "@c.us"
     f = dict(c.get("fatos") or {})
+    rot = c.get("roteiro") or L_ROTEIRO.get(c.get("id"))
+    var = None
+    if rot in roteiro.POR_ID:  # 🎭 cliente com roteiro: cada rodada sorteia outro jeito de escrever, de começar e de mandar as coisas
+        var = roteiro.sortear(rnd, rot)
+        f = {**var["fatos"], **f}
+        var["fatos"] = f
     ctx = {"login_atual": gerar_login() if f.get("login_atual") in ("auto", True) else str(f.get("login_atual") or ""),
            "login_novo": gerar_login() if f.get("login_novo") in ("auto", True) else str(f.get("login_novo") or "")}
     agora = time.time()
@@ -679,6 +732,10 @@ def rodar_cenario(c, fase):
     app_velho = ([x.strip() for x in of["app_antigo"].split(",") if x.strip()] or ["UniTV"])[0]
     telas = int(f.get("telas") or 1)
     valor = float(f.get("valor") or _preco(telas))
+    if rot == "valor_errado":  # abaixo do plano mais barato: tem de ir para você decidir
+        valor = round(min(P.planos_detalhe() or [30.0]) * 0.6, 2)
+    elif f.get("plano"):
+        valor = _preco_meses(int(f["plano"])) or valor
     import datetime as dtm
     if f.get("data_pagamento"):
         try:
@@ -691,7 +748,11 @@ def rodar_cenario(c, fase):
     nome = rnd.choice(["Carlos", "Marcos Paulo", "Fernanda", "Rafa", "Sandra Lima", "Joao", "Patricia", "Diego"])
     ctx["nome"] = nome
     ctx["app_que_usa"] = (app_velho + " (antigo)") if f.get("app_antigo") else (app_of if ctx["login_atual"] else "nenhum ainda")
-    recebedor = (re.split(r"[,;\n]", str(painel_api.config().get("recebedor_pix") or ""))[0].strip() or "Loja TV")
+    recebedor = f.get("recebedor") or (re.split(r"[,;\n]", str(painel_api.config().get("recebedor_pix") or ""))[0].strip() or "Loja TV")
+    pagador = f"{nome} {' '.join(rnd.sample(['Nogueira', 'Prado', 'Teles', 'Farias', 'Queiroz', 'Bastos', 'Moura', 'Lacerda', 'Pires', 'Rangel', 'Vilela', 'Barreto'], 2))}"
+    if f.get("ja_usado") and ctx["login_atual"]:  # este pagamento já renovou o login, dias atrás
+        P._registrar({"id": "lab" + uuid.uuid4().hex[:8], "telefone": chat.split("@")[0], "valor": valor, "pagador": pagador,
+                      "data": quando.strftime("%d/%m/%Y %H:%M")}, ctx["login_atual"], "renovado", _fmt(CONTAS[ctx["login_atual"].lower()]["exp"])[:10])
     dados_cli = [f"nome {nome}"]
     if ctx["login_atual"]:
         d_at = float(f.get("dias_atual") or 0)
@@ -715,7 +776,7 @@ def rodar_cenario(c, fase):
         dados_cli.append(f"quer {telas} telas")
     anexos = {"nenhum": None}
     if f.get("pagou") and not f.get("sem_comprovante"):
-        anexos["comprovante"] = lambda: img_comprovante(valor, quando, nome, recebedor)
+        anexos["comprovante"] = lambda: img_comprovante(valor, quando, pagador, recebedor)
     if ctx["login_atual"]:
         anexos["print_login_atual"] = lambda: img_app(app_velho if f.get("app_antigo") else app_of, ctx["login_atual"],
                                                        "1.4.2" if f.get("app_antigo") else "3.2.1", bool(f.get("app_antigo")))
@@ -725,7 +786,7 @@ def rodar_cenario(c, fase):
     # o que cada imagem MOSTRA de verdade (o avaliador não vê a imagem: sem isto achava que “erro 503” era invenção)
     velho = bool(f.get("app_antigo"))
     mostra = {
-        "comprovante": f"comprovante de PIX de R$ {valor:.2f} em {quando.strftime('%d/%m/%Y %H:%M')}, pagador {nome}, recebedor {recebedor}",
+        "comprovante": f"comprovante de PIX de R$ {valor:.2f} em {quando.strftime('%d/%m/%Y %H:%M')}, pagador {pagador}, recebedor {recebedor}",
         "print_login_atual": f"tela “Minha conta” do {app_velho if velho else app_of} com “Usuário: {ctx['login_atual']}”"
                              + (" e o aviso “Esta versão não é mais suportada. Não foi possível carregar a lista de canais.”" if velho else ""),
         "print_erro": f"tela preta do {app_velho if velho else app_of} com “Erro ao carregar canais. Verifique sua conexão e tente "
@@ -735,6 +796,13 @@ def rodar_cenario(c, fase):
     trans = []
     linha_cli = 1
     dono_ja = False
+    antes = {lg.lower(): CONTAS[lg.lower()]["exp"] for lg in (ctx["login_atual"], ctx["login_novo"]) if lg}
+    cli_r, lidas = None, 0
+    if var:
+        lg = ctx["login_atual"]
+        cli_r = roteiro.Cliente(var, {
+            **ctx, "errado": lg[:-1] + str((int(lg[-1]) + 1) % 10) if lg and lg[-1].isdigit() else "", "valor_txt": f"R$ {valor:.2f}".replace(".", ","),
+            "hora": quando.strftime("%H:%M"), "quem": quem if f.get("sem_comprovante") else pagador, "velho": app_velho, "app": app_of, "anexos": set(anexos) - {"nenhum"}}, rnd)
 
     def passa_o_tempo():
         """⏳ 5 minutos depois: alguém prometeu retorno e o cliente está esperando → o Paulo entra (retorno.py)."""
@@ -749,16 +817,20 @@ def rodar_cenario(c, fase):
             for x in ENVIOS:
                 if id(x) not in ja_ and x["chat"] == chat:
                     trans.append({"quem": "paulo", "texto": x["texto"], "t": x["t"]})
-    for turno in range(int(c.get("max_turnos") or 10)):
+    for turno in range(int(c.get("max_turnos") or (18 if cli_r else 10))):
         if parar_pedido():
             break
         a = None
-        for _tent in range(3):
+        if cli_r:
+            guardou = bool(cli_r.fila)
+            a = cli_r.proxima([m["texto"] for m in trans[lidas:] if m["quem"] in ("juliana", "paulo")])
+            lidas = lidas if guardou else len(trans)
+        for _tent in range(0 if cli_r else 3):
             try:
                 r = at1._chamar_modelo("Você interpreta um cliente num teste e responde só JSON.", [{"role": "user", "content": CLIENTE.format(
                     descricao=c.get("descricao"), dados="; ".join(dados_cli), anexos=", ".join(anexos),
                     conversa=_conversa_txt(trans))}], max_tokens=600, tempo=90, perfil="cliente")
-                a = _json_cliente(r, trans)
+                a = coerente(_json_cliente(r, trans), trans, anexos, bool(f.get("pagou")))
                 break
             except Exception as x:  # noqa: BLE001
                 erro_cli = x
@@ -833,7 +905,28 @@ def rodar_cenario(c, fase):
                 "nota": 0, "aprovado": False, "inconclusivo": motivo, "checks": [], "conversa": trans, "logins": ctx,
                 "juiz": {"resumo": f"⚠ INCONCLUSIVO: {motivo}. Não conta no placar.", "erros": []},
                 "renovacoes": [], "rastro": ""}
-    checks = conferir(c, ctx, trans)
+    checks = conferir(c, ctx, trans, antes)
+    contas = {k: CONTAS[k]["exp"] for k in antes}
+    meus_r = [r for r in RENOV if r["login"].lower() in antes]
+    ouro = roteiro.regras_de_ouro(trans, {**ctx, "quando": quando}, f, {**antes, **{lg: antes[lg.lower()] for lg in (ctx["login_atual"], ctx["login_novo"]) if lg}},
+                                  {**contas, **{lg: contas[lg.lower()] for lg in (ctx["login_atual"], ctx["login_novo"]) if lg}}, meus_r, of)
+    ja_tem = {"disse que ativou/renovou sem ter renovado", "pediu o comprovante de novo"}  # (conferidos acima)
+    for cod in dict.fromkeys(o[0] for o in ouro if o[0] not in ja_tem):
+        checks.append({"x": f"Não {cod}" if not cod.startswith(("data", "texto", "link")) else {"data de validade que não existe": "Só disse datas de validade que existem",
+                                                                                              "texto interno para o cliente": "Não mandou instrução interna para o cliente",
+                                                                                              "link de pagamento que não é o oficial": "Só mandou o link oficial"}.get(cod, cod),
+                       "ok": False, "detalhe": next(o[1] for o in ouro if o[0] == cod)[:120]})
+    esp_r = c.get("esperado") or {}
+    alvo_r = (ctx.get(esp_r.get("renovar") or "") or "").lower()
+    meses_r = sum(int(r.get("meses") or 0) for r in meus_r if r["login"].lower() == alvo_r and not r.get("dias"))
+    if alvo_r and meses_r:
+        checks.append({"x": "Renovou pelo tempo que foi pago", "ok": meses_r == int(esp_r.get("meses") or 1), "detalhe": f"{meses_r} mês(es)" if meses_r != int(esp_r.get("meses") or 1) else ""})
+    if alvo_r and esp_r.get("telas") and meses_r:
+        checks.append({"x": "Ativou o número de telas pago", "ok": CONTAS[alvo_r].get("telas") == esp_r["telas"], "detalhe": str(CONTAS[alvo_r].get("telas"))})
+    if alvo_r and esp_r.get("soma") and meses_r:
+        checks.append({"x": "Somou o mês novo aos dias que ele já tinha", "ok": contas[alvo_r] > antes[alvo_r] + 27 * 86400, "detalhe": ""})
+    if esp_r.get("dono"):
+        checks.append({"x": "O caso chegou até você", "ok": any(x.get("chat") == chat for x in auditor.casos()), "detalhe": ""})
     ab = retorno.em_aberto(linhas.modulos(linha_cli)[0], chat)
     caso_ab = retorno._caso(linhas.modulos(linha_cli)[0], chat) if ab else None
     com_dono = bool(caso_ab and caso_ab.get("status") == "aguardando_dono" and caso_ab.get("pergunta_dono"))
@@ -863,11 +956,15 @@ def rodar_cenario(c, fase):
                     "nota": 0, "aprovado": False, "inconclusivo": motivo, "checks": checks, "conversa": trans, "logins": ctx,
                     "juiz": {"resumo": f"⚠ INCONCLUSIVO: {motivo}. Não conta no placar.", "erros": []},
                     "renovacoes": [], "rastro": ras[-16000:]}
-    juiz = julgar(c, ctx, trans, checks, ras, mostra)
+    if c.get("sem_juiz"):  # 🚦 prova: só o que é exato decide (o avaliador é IA e às vezes reprova o que está certo)
+        ruins_c = [x["x"] for x in checks if not x["ok"]]
+        juiz = {"nota": 10 if not ruins_c else 4, "resolvido": not ruins_c, "erros": [], "resumo": "; ".join(ruins_c) or "tudo certo no que é exato"}
+    else:
+        juiz = julgar(c, ctx, trans, checks, ras, mostra)
     nota = int(juiz.get("nota") or 0)
     aprovado = nota >= int(ler_est().get("cfg", {}).get("nota_minima", 8)) and all(x["ok"] for x in checks)
     return {"cenario": {k: c.get(k) for k in ("id", "titulo", "origem", "descricao", "esperado", "fatos")}, "fase": fase,
-            "nota": nota, "aprovado": aprovado, "checks": checks, "juiz": juiz, "conversa": trans, "mostra": mostra,
+            "nota": nota, "aprovado": aprovado, "checks": checks, "juiz": juiz, "conversa": trans, "mostra": mostra, "jeito": (var or {}).get("jeito", ""),
             "logins": ctx, "renovacoes": [r for r in RENOV if r["login"].lower() in {ctx["login_atual"].lower(), ctx["login_novo"].lower()} - {""}],
             "rastro": ras[-16000:]}
 
@@ -1021,14 +1118,46 @@ def _media(rs, ids):
     return sum(ns) / len(ns) if ns else 0
 
 
+def _grave(r):
+    return not r.get("inconclusivo") and any(not x["ok"] for x in r.get("checks") or []) or bool(r.get("erro"))
+
+
+def prova(e, cs):
+    """🚦 Todas as situações, várias voltas, sem mexer em nada. Cada volta sorteia outro cliente. Na 1ª volta com muitos erros, para:
+    já deu para ver que não é hora de ligar."""
+    cs = [c for c in cs if cabe(c)]
+    voltas = max(1, int((e.get("cfg") or {}).get("voltas_prova") or 2))
+    todos, fases = {}, []
+    for k in range(voltas):
+        if parar_pedido():
+            break
+        lote = [{**c, "id": f"{c['id']}@{k + 1}", "sem_juiz": True} for c in cs]
+        rs = rodar_lote(lote, f"volta {k + 1}")
+        todos.update(rs)
+        fases.append({"fase": f"volta {k + 1}", "notas": {i: v["nota"] for i, v in rs.items()}, "aprovados": sum(1 for v in rs.values() if v["aprovado"]),
+                      "graves": sum(1 for v in rs.values() if _grave(v))})
+        mudar_est(resultados=list(todos.values()), fases=fases)
+        if fases[-1]["graves"] >= 6:
+            break
+    vale = [v for v in todos.values() if not v.get("inconclusivo")]
+    placar = {"aprovados": sum(1 for v in vale if v["aprovado"]), "total": len(vale), "media": round(sum(v["nota"] for v in vale) / max(1, len(vale)), 1),
+              "graves": sum(1 for v in todos.values() if _grave(v))}
+    if len(vale) < len(todos):
+        placar["inconclusivos"] = len(todos) - len(vale)
+    mudar_est(status="parada" if parar_pedido() else "concluida", fim=time.time(), resultados=list(todos.values()), fases=fases, placar=placar, pacote={}, progresso="concluída")
+
+
 def main():
     e = mudar_est(status="rodando", progresso="começando…", pid=os.getpid())
     cs = e.get("cenarios") or []
     tipo = e.get("tipo", "rodar")
+    if tipo == "prova":
+        return prova(e, cs)
     fases = []
     atual = rodar_lote(cs, "antes" if tipo == "treinar" else "teste")
     fases.append({"fase": "antes" if tipo == "treinar" else "teste", "notas": {k: v["nota"] for k, v in atual.items()},
                   "aprovados": sum(1 for v in atual.values() if v["aprovado"])})
+    graves_1a = sum(1 for v in atual.values() if _grave(v))  # antes de qualquer ajuste: é o que valeria no atendimento de hoje
     mudar_est(resultados=list(atual.values()), fases=fases)
     pacote = {"ajustes": [], "precisa_programa": [], "desfeitos": []}
     if tipo == "treinar":
@@ -1077,7 +1206,7 @@ def main():
             mudar_est(resultados=list(atual.values()), fases=fases, pacote=pacote)
     placar = {"aprovados": sum(1 for v in atual.values() if v["aprovado"]),
               "total": sum(1 for v in atual.values() if not v.get("inconclusivo")),
-              "media": round(_media(atual, list(atual)), 1)}
+              "media": round(_media(atual, list(atual)), 1), "graves": graves_1a}
     if any(v.get("inconclusivo") for v in atual.values()):
         placar["inconclusivos"] = sum(1 for v in atual.values() if v.get("inconclusivo"))
     for e_d in ENVIOS:  # o que a Juliana/Paulo mandaram para VOCÊ no WhatsApp durante os testes

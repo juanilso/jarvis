@@ -878,6 +878,7 @@ PERFIS = {
     "cerebro": {"modelos": ("CEREBRO_MODELO", "claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5"),
                 "esforco": "high"},  # 🧠 cérebro do atendimento: o mais avançado
     "rapido": {"modelos": ("ANTHROPIC_DEFAULT_HAIKU_MODEL", "claude-haiku-5-5", "claude-sonnet-5-5"), "esforco": None},
+    "revisor": {"modelos": ("REVISOR_MODELO", "claude-sonnet-5-5", "claude-haiku-5-5"), "esforco": "low"},  # 🔎 relê a resposta com os fatos
     "cliente": {"modelos": ("LAB_CLIENTE_MODELO", "claude-sonnet-5-5", "claude-haiku-5-5"), "esforco": "low"},  # 🧪 cliente simulado
 }
 _SEM_ESFORCO = set()  # modelos/gateways que recusaram o esforço: mandamos sem
@@ -1234,6 +1235,7 @@ def separar_saida(bruto, ficha_antiga=None):
     if resposta is None:
         resposta = re.sub(r"<pensar>.*?(</pensar>|$)", "", bruto, flags=re.S)
         resposta = re.sub(r"<ficha>.*?(</ficha>|$)", "", resposta, flags=re.S)
+    resposta = re.sub(r"<(pensar|ficha)>.*?</\1>", "", resposta, flags=re.S)  # (o pensamento DENTRO da resposta saía para o cliente)
     resposta = re.sub(r"</?(pensar|ficha|resposta)>", "", resposta).strip()
     return resposta, ficha
 
@@ -1397,6 +1399,10 @@ perfeito joia certinho sim isso e pode deixar pois nao kk kkk""".split())
 def _so_ack(t):
     t = unicodedata.normalize("NFKD", str(t or "").lower()).encode("ascii", "ignore").decode()
     pal = re.findall(r"[a-z]+", t)
+    if re.search(r"\d{3,}", t):
+        return False  # “aqui: 994344” é o login, não um “ok”
+    if re.search(r"\bn(?:ao|aum)?\s+(?:entendi|ficou|ta|esta|deu)\b", t):
+        return False  # “não entendi” é feito das mesmas palavras de “ok, entendi” e ficava sem resposta
     return 0 < len(pal) <= 18 and all(p in _ACK_PALAVRAS for p in pal)
 
 
@@ -1491,6 +1497,10 @@ def enviar(chat, texto, proteger=True, da_fila=False):
         if norm and any(_quase_igual(h[2], norm) and not (da_fila and _outro_pagamento(h[2], norm)) for h in rec):
             print(f"enviar: repetida para {chat} em 2 min, não mando de novo: {texto[:80]!r}", flush=True)
             return {"id": None, "repetida": True}
+    if not str(chat).endswith("@g.us") and re.search(r"\[\[[A-ZÇÃ]{3,}[^\]]*\]\]", str(texto or "")):  # marca do sistema nunca chega ao cliente
+        texto = re.sub(r"\s*\[\[[A-ZÇÃ]{3,}[^\]]*\]\]\s*", " ", str(texto)).strip()
+        if not texto:
+            return {"id": None, "bloqueada": "só marca do sistema"}
     if proteger and not str(chat).endswith("@g.us") and vazou_raciocinio(texto, pt=False) and len(str(texto)) > 150:
         print(f"enviar: 🛑 bloqueada (raciocínio interno da IA, não é mensagem para cliente): {str(texto)[:160]!r}", flush=True)
         return {"id": None, "bloqueada": "raciocinio"}
@@ -1703,6 +1713,9 @@ def escreveu_ha_pouco(chat, horas=3):
 
 def _ja_soube(item):
     """Enquanto a mensagem esperava na fila, a conversa já contou ao cliente que esse login foi renovado?"""
+    if re.search(r"pagamento", str(item.get("texto", "")), re.I) and re.search(r"me (?:manda|passa|envia)[^.\n]{0,40}\*?(?:login|usu[aá]rio)", str(item.get("texto", "")), re.I):
+        import pagamentos  # “seu pagamento chegou sem o login, me manda”: se ele já mandou e está ativo, não pergunta mais
+        return pagamentos.ja_ativou_depois(item["chat"], item.get("ts", 0))
     lg = {x.lower() for x in re.findall(r"\*([\w.@-]{4,40})\*", item.get("texto", "")) if re.search(r"\d", x) and "/" not in x}
     if not lg or time.time() - item.get("ts", 0) < 120:
         return False
@@ -3753,13 +3766,19 @@ def ler_midia(dados, chat, guardar=None, para_coach=False):
                     ocr_c = _ocr_dados(imgs)["confiaveis"]
                 except Exception as x_o:  # noqa: BLE001
                     print("atendimento: OCR:", type(x_o).__name__, flush=True)
+            desc, direto = "", False
+            t_ocr = " ".join(ocr_c)
+            if not figurinha and (PARECE_COMPROVANTE.search(t_ocr) or re.search(r"\bpix\b|transfer[eê]ncia", t_ocr, re.I)) and re.search(r"R\$ ?\d|\d,\d{2}\b", t_ocr):
+                # 🧾 o texto da própria imagem já diz que é comprovante: vai direto para a leitura estrita (antes: até 5 leituras em fila)
+                desc = _marcar_comprovante(chat, imgs, "TIPO: COMPROVANTE (pelo texto da imagem)", dica=dados.get("texto") or "")
+                direto = "COMPROVANTE_LIDO" in desc
             try:
-                desc = _ver(imgs, "É uma figurinha: diga em uma linha a emoção/ideia dela." if figurinha else "Descreva a imagem.",
-                            ocr=ocr_c or None)
+                desc = desc if direto else _ver(imgs, "É uma figurinha: diga em uma linha a emoção/ideia dela." if figurinha else "Descreva a imagem.",
+                                                ocr=ocr_c or None)
             except Exception as x:  # noqa: BLE001
                 _falha_midia("ver a imagem (modelo)", x)
                 raise
-            if not figurinha:  # 🧾 comprovante: leitura própria, estrita e conferida duas vezes (nunca a descrição)
+            if not figurinha and not direto:  # 🧾 comprovante: leitura própria, estrita e conferida duas vezes (nunca a descrição)
                 desc = _marcar_comprovante(chat, imgs, desc, dica=dados.get("texto") or "")
             e_comprovante = bool(re.search(r"TIPO:\s*COMPROVANTE|COMPROVANTE_LIDO", desc or "", re.I))
             if e_comprovante:  # comprovante não tem login de app: números dele (conta, ID PIX) nunca viram login
@@ -3800,8 +3819,47 @@ def ler_midia(dados, chat, guardar=None, para_coach=False):
     return None
 
 
+_LENDO = {}  # chat → quantos arquivos dele estão sendo abertos agora
+_LENDO_AVISO = {}
+AVISO_LENDO = 20  # segundos
+
+
+def _lendo(chat, n):
+    with _seq_lock:
+        _LENDO[chat] = max(0, _LENDO.get(chat, 0) + n)
+        if not _LENDO[chat]:
+            _LENDO.pop(chat, None)
+
+
+def _avisar_lendo(chat, tipo):
+    """⏳ O arquivo está demorando para abrir (gateway lento): o cliente sabe que chegou. (Mandou o comprovante, ficou 5 minutos no vácuo e,
+    quando escreveu “oi, tudo bem?”, ouviu “como posso te ajudar?”.) Uma vez a cada 10 min por conversa."""
+    if not _LENDO.get(chat) or time.time() - _LENDO_AVISO.get(chat, 0) < 600:
+        return
+    try:
+        e = _ler_estado()
+        if not e.get("ligado", True) or (e.get("humano", {}).get(chat) or 0) > time.time() or bloqueado(chat, "", e):
+            return
+        _LENDO_AVISO[chat] = time.time()
+        t = random.choice(["Recebi o seu áudio 👍 Já estou ouvindo, só um instante.", "Áudio recebido! Estou ouvindo e já te respondo."]
+                          if "audio" in tipo else ["Recebi aqui 👍 Só um instante que estou abrindo o arquivo.", "Chegou aqui! Já estou abrindo para conferir, um instante 🙏"])
+        enviar(chat, t)
+        caixa_registrar(chat, "sistema", t)  # (fora do histórico da IA: não pode separar o que o cliente mandou)
+    except Exception as x:  # noqa: BLE001
+        print("atendimento: aviso de leitura:", type(x).__name__, str(x)[:100], flush=True)
+
+
 def atender(dados):
     """Processa um evento de mensagem. Retorna {"responder": bool, "texto": str, "motivo": str}."""
+    marca = {}
+    try:
+        return _atender(dados, marca)
+    finally:
+        if marca.pop("lendo", None):
+            _lendo(str(dados.get("chat") or ""), -1)
+
+
+def _atender(dados, marca):
     chat = str(dados.get("chat") or "")
     texto = str(dados.get("texto") or "").strip()[:2000]
     nome = str(dados.get("nome") or "")[:60]
@@ -3822,7 +3880,17 @@ def atender(dados):
                 import coach
                 para_c = (((e_m.get("foco") or {}).get(chat) or {}).get("id") == "coach"
                           or bool(coach.chamado(texto))) and (p_reg or e_dono(chat, telefone))
-                lido = ler_midia(dados, chat, guardar=pessoal.ANEXOS if para_reg else None, para_coach=para_c)
+                if not para_reg and not para_c:
+                    marca["lendo"] = True
+                    _lendo(chat, 1)
+                    tm = threading.Timer(AVISO_LENDO, _avisar_lendo, args=(chat, str((dados.get("midia") or {}).get("mimetype") or "")))
+                    tm.daemon = True
+                    tm.start()
+                try:
+                    lido = ler_midia(dados, chat, guardar=pessoal.ANEXOS if para_reg else None, para_coach=para_c)
+                finally:
+                    if marca.get("lendo"):
+                        tm.cancel()
             except Exception as e:  # noqa: BLE001
                 lido = None
                 print("atendimento: não consegui ler a mídia:", type(e).__name__, str(e)[:150], flush=True)
@@ -3974,6 +4042,8 @@ def atender(dados):
             _SEQ[chat] = _SEQ.get(chat, 0) + 1
             minha = _SEQ[chat]
         _salvar_estado(e)
+    if marca.pop("lendo", None):  # (só depois da vez marcada: quem esperava a leitura vê que a resposta agora é desta mensagem)
+        _lendo(chat, -1)
     return _responder(chat, nome, minha)
 
 
@@ -3992,12 +4062,46 @@ def _junto(chat):
     return "\n".join(reversed(msgs)).strip()
 
 
+def _contexto_revisor(chat, texto):
+    try:
+        import painel_api
+        import revisor
+        return revisor.contexto(chat, texto) if painel_api.configurado() else None
+    except Exception as x:  # noqa: BLE001
+        print("revisor: contexto:", type(x).__name__, str(x)[:100], flush=True)
+        return None
+
+
+def _passo_do_sistema(chat, ctx, sou_paulo=False):
+    """🧭 A mensagem certa sem IA, ou "" quando o sistema não sabe (ou já mandou essa mesma)."""
+    if not ctx:
+        return ""
+    try:
+        import revisor
+        t, chamar = revisor.proximo_passo(ctx, sou_paulo)
+    except Exception as x:  # noqa: BLE001
+        print("revisor: próximo passo:", type(x).__name__, str(x)[:100], flush=True)
+        return ""
+    if t and _repetiu_ia(chat, t):  # já dissemos isto e não resolveu: agora é com uma pessoa
+        t, chamar = ("Vou chamar o Paulo, da nossa equipe, para continuar com você por aqui mesmo 🙏" if not chamar and ctx["fase_estorno"] < 2 and not ctx["ag"].get("conferindo")
+                     else ""), True
+        if _repetiu_ia(chat, t):
+            return ""
+    if chamar and t:
+        t = (re.sub(r"[Vv]ou chamar o Paulo, da nossa equipe,", "Vou confirmar com o responsável agora", t).replace("com você por aqui mesmo", "e te aviso por aqui")
+             + f" [[DONO: não consegui resolver sozinho: {ctx['texto'][:120] or 'cliente esperando'}]]" if sou_paulo else t + " [[PAULO: preciso de ajuda para resolver]]")
+    return t
+
+
 def _responder(chat, nome, minha):
     """Espera o cliente terminar de escrever (mensagens seguidas viram UMA resposta), gera a resposta sem travar os
     outros atendimentos e descarta se chegar mensagem nova antes de enviar."""
     espera = float(C.protecao().get("agrupar_seg", 7) or 0)
     if espera:
         time.sleep(min(espera, 60))
+    t_l = time.time()
+    while _LENDO.get(chat) and time.time() - t_l < 120 and _ainda_a_vez(chat, minha):
+        time.sleep(1)  # 📎 ele mandou um arquivo que ainda está abrindo: responde tudo junto (e não “como posso te ajudar?”)
     if not _ainda_a_vez(chat, minha):
         return {"responder": False, "motivo": "agrupada: respondo junto com a mensagem seguinte"}
     import painel_api
@@ -4010,6 +4114,11 @@ def _responder(chat, nome, minha):
         if not e.get("ligado", True):
             return {"responder": False, "motivo": "atendimento desligado"}
         texto = _junto(chat)
+        try:
+            import escrita
+            texto = escrita.corrigir(texto)  # ✍️ “quero o esorno”: o programa entende a palavra certa
+        except Exception as e_e:  # noqa: BLE001
+            print("atendimento: digitação:", type(e_e).__name__, flush=True)
         _TURNO.mudancas, _TURNO.modelo_usado, _TURNO.modelo_resposta = [], "", ""  # 🩺 rastro desta resposta
         _bruto_ia = ""
         if _so_confirmacao(chat, texto):  # “ok, fico aguardando” depois de “vou verificar e te aviso”: não repete
@@ -4201,6 +4310,11 @@ def _responder(chat, nome, minha):
                             falso_r = pagamentos.afirmacao_falsa(chat, resposta)
                 motivo_r = ("vazou" if vazou_raciocinio(resposta) else "repetiu" if _repetiu_ia(chat, resposta) else
                             "de_si" if sou_paulo and auditor.fala_de_si(resposta) else "afirmou" if falso_r else "")
+                import revisor  # 🔎 a resposta inteira contra os fatos: regras exatas e, se passar, uma segunda opinião
+                ctx_r, probs = _contexto_revisor(chat, texto), []
+                if ctx_r and not motivo_r:
+                    probs = revisor.problemas(ctx_r, resposta, sou_paulo) or revisor.opiniao(sys.modules[__name__], ctx_r, resposta)
+                    motivo_r = "revisor" if probs else ""
                 if motivo_r:  # ♻️ uma segunda tentativa (com o aviso do que deu errado)
                     usado = (_TURNO.modelo_resposta or "").split(" ")[0]
                     print(f"atendimento: ♻️ resposta refeita ({motivo_r}, {usado}): {resposta[:120]!r}", flush=True)
@@ -4209,6 +4323,7 @@ def _responder(chat, nome, minha):
                         + f" ({getattr(_TURNO, 'fim', '?')}; veio: “{re.sub(chr(10), ' ', bruto)[:50]} … {re.sub(chr(10), ' ', bruto)[-90:]}”)"
                         if motivo_r == "vazou" else "♻️ a IA repetiu uma resposta que já tinha mandado: refeita" if motivo_r == "repetiu"
                         else f"♻️ o Paulo ia dizer que espera o Paulo: refeita (queria dizer: “{resposta[:140]}”)" if motivo_r == "de_si"
+                        else f"🔎 o revisor achou erro ({'; '.join(p[1] for p in probs)[:200]}): refeita (queria dizer: “{resposta[:140]}”)" if motivo_r == "revisor"
                         else f"♻️ a IA ia dizer que renovou/liberou sem ter renovado: refeita (queria dizer: “{resposta[:140]}”)"]
                     _TURNO.pular = {usado} if motivo_r == "vazou" and usado else set()
                     extra = (" ATENÇÃO: escreva SÓ no formato pedido (<ficha> e <resposta>), em português, sem raciocinar "
@@ -4218,12 +4333,19 @@ def _responder(chat, nome, minha):
                              "agora. Escreva de novo SEM dizer nem insinuar que foi renovado/liberado/ativado: responda ao que ele "
                              "pediu e diga o que falta. Se ele já mandou pagamento e login, escreva [[LIBERAR: login]]."
                              if motivo_r == "afirmou" else
+                             f" ATENÇÃO: você ia dizer “{resposta[:260]}”, e isso tem ERRO: {'; '.join(p[1] for p in probs)[:600]}. Escreva a mensagem "
+                             "de novo, certa e curta, respondendo ao que o cliente disse agora." if motivo_r == "revisor" else
                              " ATENÇÃO: a resposta que você ia mandar é IGUAL a uma que você JÁ mandou nesta conversa. "
                              "Responda o que o cliente disse AGORA (leia a última mensagem dele) e avance: use o que ele já "
                              "mandou, não peça de novo o que já está na conversa; se não tiver como avançar, chame o Paulo "
                              "([[PAULO: motivo]]).")
-                    bruto2 = _perguntar_modelo(historico, ler_faq() + regras, (aviso + extra).strip())
-                    r2, f2 = separar_saida(bruto2, ficha)
+                    try:
+                        bruto2 = _perguntar_modelo(historico, ler_faq() + regras, (aviso + extra).strip())
+                        r2, f2 = separar_saida(bruto2, ficha)
+                    except ErroModelo:
+                        if motivo_r == "vazou":
+                            raise
+                        bruto2, r2, f2 = bruto, "", ficha_n  # a 2ª tentativa não veio: decide com o que o sistema sabe
                     if vazou_raciocinio(r2):
                         raise ErroModelo("o modelo mandou o raciocínio (texto interno) no lugar da resposta, 2 vezes")
                     if sou_paulo and auditor.fala_de_si(r2):
@@ -4231,6 +4353,15 @@ def _responder(chat, nome, minha):
                     if r2.strip() and (motivo_r in ("vazou", "de_si", "afirmou") or not _repetiu_ia(chat, r2)):
                         resposta, ficha_n, bruto, _bruto_ia = r2, f2, bruto2, bruto2
                         _TURNO.modelo_resposta = getattr(_TURNO, "modelo_usado", "")
+                    ruim_2 = ctx_r and (revisor.problemas(ctx_r, resposta, sou_paulo) or (_repetiu_ia(chat, resposta) and "de novo") or (
+                        not r2.strip() and motivo_r))
+                    if ruim_2:  # errou duas vezes: o próximo passo que o SISTEMA sabe (ou só as frases certas da resposta)
+                        certo = _passo_do_sistema(chat, ctx_r, sou_paulo)
+                        if certo or motivo_r != "afirmou":
+                            _TURNO.mudancas = getattr(_TURNO, "mudancas", []) + [
+                                "🧭 a IA errou duas vezes: mandei o próximo passo que o sistema sabe" if certo else "✂️ a IA errou duas vezes: tirei as frases erradas"]
+                            curta = revisor.podar(ctx_r, resposta)
+                            resposta = certo or (curta if not _repetiu_ia(chat, curta) else "") or revisor.neutro(ctx_r)
                 ficha = ficha_n
             finally:
                 _TURNO.forte = False
@@ -4240,6 +4371,11 @@ def _responder(chat, nome, minha):
                 raise ErroModelo("resposta vazia depois do raciocínio")
         except Exception as x:  # noqa: BLE001
             erro = x
+            certo = _passo_do_sistema(chat, _contexto_revisor(chat, texto), bool(aud) or PAPEL == "auditor")
+            if certo:  # 🧭 a IA caiu, mas o sistema sabe o próximo passo: o cliente nem percebe (em vez de “tive uma instabilidade”)
+                print(f"atendimento: IA fora ({str(x)[:80]}): respondi com o próximo passo do sistema", flush=True)
+                resposta, erro = certo, None
+                _TURNO.mudancas = getattr(_TURNO, "mudancas", []) + [f"🧭 a IA não respondeu ({str(x)[:60]}): mandei o próximo passo que o sistema sabe"]
     if not _ainda_a_vez(chat, minha):
         return {"responder": False, "motivo": "descartada: chegou mensagem nova (respondo tudo junto)"}
     with _lock:
@@ -4315,6 +4451,8 @@ def _responder(chat, nome, minha):
                     except Exception:  # noqa: BLE001
                         pass
             else:
+                sem_assunto = not pagamentos._disse_que_pagou(chat, texto) and re.search(r"n[aã]o h[aá] pagamento|sem uso", motivo_l or "", re.I)
+                certo_l = _passo_do_sistema(chat, _contexto_revisor(chat, texto), bool(aud) or PAPEL == "auditor") if sem_assunto else ""
                 promessa = re.compile(r"tudo certo|em breve|j[aá] (vai|vou) liberar|libera(do|r)? (logo|j[aá]|em)|"
                                       r"ativa(do|r)? (logo|j[aá]|em)|pode aguardar|em instantes|j[aá] j[aá]", re.I)
                 frases = [f for f in re.split(r"(?<=[.!?\n])\s+", resto or "") if f.strip() and not promessa.search(f)]
@@ -4333,9 +4471,12 @@ def _responder(chat, nome, minha):
                            "com prioridade e te aviso assim que estiver ativo.")
                 resposta = ((resto + "\n\n") if resto and len(resto) > 20 and not pagamentos.afirmacao_falsa(chat, resto)
                             else "") + honesto
+                if sem_assunto:  # ele nem falou em pagamento: “ainda não localizei o pagamento” assustava à toa
+                    resposta = re.sub(r"\s*\[\[[^\]]*\]\]", "", certo_l) or resto or "Já estou vendo o seu caso e te respondo por aqui 🙏"
                 try:
                     import auditor
-                    auditor.sinal(LINHA, chat, f"pediram para liberar, mas o sistema não conseguiu: {motivo_l}",
+                    if not sem_assunto:
+                        auditor.sinal(LINHA, chat, f"pediram para liberar, mas o sistema não conseguiu: {motivo_l}",
                                   "travou_renovacao", nome=nome, e=e)
                 except Exception:  # noqa: BLE001
                     pass
@@ -4479,6 +4620,29 @@ def _responder(chat, nome, minha):
                 _TURNO.mudancas = getattr(_TURNO, "mudancas", []) + ["🔗 o cliente pediu o link e a resposta não tinha: link oficial incluído"]
         except Exception as e_o:  # noqa: BLE001
             print("atendimento: oficiais:", e_o, flush=True)
+        if re.search(r"\[\[[A-ZÇÃ]+[^\]]*\]\]", resposta):  # marca que ninguém tratou (a Juliana escreveu [[ENCERRAR]], que é do Paulo)
+            resposta = re.sub(r"\s*\[\[[A-ZÇÃ]+[^\]]*\]\]\s*", " ", resposta).strip() or random.choice(
+                ["Por nada! 😊 Qualquer coisa, é só chamar por aqui.", "Combinado! Precisando, é só me chamar 👍"])
+        if erro is None and not pend and _bruto_ia:  # 🔎 última barreira: nenhuma frase com erro provado sai daqui
+            try:
+                import revisor
+                ctx_f = _contexto_revisor(chat, texto)
+                ruins_f = [p for p in revisor.problemas(ctx_f, resposta) if p[0] not in ("vazia", "app")] if ctx_f else []
+                if ruins_f:
+                    curta = revisor.podar(ctx_f, resposta)
+                    resposta = curta or re.sub(r"\s*\[\[[^\]]*\]\]", "", _passo_do_sistema(chat, ctx_f, True)) or revisor.neutro(ctx_f)
+                    _TURNO.mudancas = getattr(_TURNO, "mudancas", []) + [f"✂️ última conferência tirou: {ruins_f[0][1][:140]}"]
+            except Exception as e_u:  # noqa: BLE001
+                print("atendimento: última conferência:", type(e_u).__name__, str(e_u)[:100], flush=True)
+        if not re.sub(r"\W", "", re.sub(r"\[\[[^\]]*\]\]", "", resposta or "")):  # sobrou nada (só uma marca): o cliente nunca fica sem resposta
+            try:
+                import revisor
+                ctx_v = _contexto_revisor(chat, texto)
+                resposta = re.sub(r"\s*\[\[[^\]]*\]\]", "", _passo_do_sistema(chat, ctx_v, True)) or (revisor.neutro(ctx_v) if ctx_v else "")
+            except Exception as e_vz:  # noqa: BLE001
+                print("atendimento: resposta vazia:", type(e_vz).__name__, flush=True)
+            resposta = resposta or "Já estou vendo o seu caso e te respondo por aqui 🙏"
+            _TURNO.mudancas = getattr(_TURNO, "mudancas", []) + ["🧭 a resposta ficou vazia: mandei o próximo passo que o sistema sabe"]
         em_audio = erro is None and _responder_em_audio(e, chat, texto)
         resposta = sem_marca_ia(resposta)[:1500]
         diario(chat, "cliente", texto)
@@ -4576,6 +4740,10 @@ def _seguir_com_jarvis(chat, nome, pergunta, caso_id=None):
                 texto = aviso_ok
         except Exception:  # noqa: BLE001
             pass
+        import revisor
+        ctx_j = _contexto_revisor(chat, "")
+        if ctx_j and revisor.problemas(ctx_j, texto):
+            texto = revisor.podar(ctx_j, texto) or re.sub(r"\s*\[\[[^\]]*\]\]", "", _passo_do_sistema(chat, ctx_j, True)) or revisor.neutro(ctx_j)
         if aud and PAPEL != "auditor":
             import auditor
             texto = auditor.sem_falar_de_si(texto, aud) if auditor.fala_de_si(texto) else texto

@@ -62,7 +62,13 @@ MENSAGENS = {
     "saida_estorno_registrado": ("Tudo bem, respeito a sua decisão e sinto muito pelo transtorno 🙏 Registrei agora o seu pedido de "
                                  "estorno com o responsável, que é quem faz a devolução. Você não precisa mandar mais nada: assim "
                                  "que ele responder, eu volto a falar com você por aqui.{link}"),
-    "saida_cancelado": ("Pronto, cancelamento anotado ✅ A renovação só acontece se você fizer um novo pagamento, então nada vai ser "
+    "pag_pedir_dados_pix": ("O comprovante ainda não chegou aqui para mim. Se não conseguir mandar, sem problema: me diz o *nome completo* de quem fez o PIX, o "
+                            "*valor* e a *hora*, que eu localizo o pagamento e ativo o login *{login}*.||"
+                            "Dá para resolver sem o comprovante 👍 Me diz o *nome completo* de quem fez o PIX, o *valor* e o *horário*: com isso eu acho o "
+                            "pagamento e ativo o login *{login}*."),
+    "saida_ja_cancelado": ("Fica tranquilo: a sua assinatura já está *cancelada* desde {quando} ✅ Nada mais vai ser cobrado.||"
+                           "Está *cancelada* sim, desde {quando} ✅ Você não precisa fazer mais nada."),
+    "saida_cancelado": ("Pronto, a sua assinatura está *cancelada* ✅ A renovação só acontece se você fizer um novo pagamento, então nada mais vai ser "
                         "cobrado.{ate} Obrigado pelo tempo que ficou com a gente! Se quiser voltar, é só me chamar por aqui 🙏"),
     "pag_comprovante_antigo": ("Esse comprovante é de *{data}*, de um pagamento antigo, e não vale para renovar agora 😕 Para "
                                "renovar, é só pagar{link} e me mandar o *comprovante novo*{falta}, que eu ativo na hora."),
@@ -116,6 +122,8 @@ NOMES_MENSAGENS = {
     "pag_aguardando": "Cliente mandou o login, mas o pagamento ainda não apareceu",
     "pag_pedir_comprovante": "Cliente mandou o login, pagamento não apareceu: pedir o comprovante",
     "saida_estorno_registrado": "Insistiu no estorno: pedido registrado com você",
+    "pag_pedir_dados_pix": "Diz que pagou, não manda o comprovante: pede quem pagou, valor e hora",
+    "saida_ja_cancelado": "Fala em cancelar de novo e já está cancelado",
     "saida_cancelado": "Cancelamento confirmado pelo cliente",
     "pag_comprovante_antigo": "Comprovante de outro mês/ano: dizer a data e pedir um pagamento novo",
     "pag_comprovante_antigo_de_novo": "Mandou de novo um comprovante antigo",
@@ -136,6 +144,7 @@ NOMES_MENSAGENS = {
 RECURSOS = {"pagamentos": True, "teste": True, "consulta": True, "jogos": True,
             "calar_quando_respondo": True,
             "variar": True,
+            "revisor": True,  # uma IA rápida relê a resposta com os fatos e aponta erro (as regras exatas do revisor valem sempre)
             "ler_midia": True,  # ouve áudios (transcreve) e entende imagens/vídeos do cliente
             "ia_caprichada": False}  # usa o modelo mais forte (entende melhor, custa mais) no atendimento  # o Jarvis cria versões diferentes de cada mensagem automática (evita texto repetido)  # False: o robô segue respondendo mesmo quando você responde (cale com #eu)
 VOZ = {"modo": "quando_audio",          # nunca | quando_audio (cliente mandou áudio ou pediu) | sempre

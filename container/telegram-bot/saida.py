@@ -28,7 +28,9 @@ CANCELA = re.compile(
 SEM_DINHEIRO = re.compile(
     r"\b(?:n[aã]o|nem)\s+(?:quero|queria|preciso|precisa|fa[cç]o quest[aã]o|pe[cç]o|pedi|estou pedindo|t[oô] pedindo|[eé])\s+(?:mais\s+)?"
     r"(?:(?:de|do|da|o|a|os|um|uma|nenhum|nenhuma|receber|pedir|meu|que|devolva\w*|me|devolver)\s+)*(?:estorn\w*|reembols\w*|devolu\w+|dinheiro)"
-    r"(?:\s+de volta)?|\b(?:sem|nem)\s+(?:o\s+|de\s+)?(?:estorno|reembolso|devolu\w+)", re.I)
+    r"(?:\s+de volta)?|\b(?:sem|nem)\s+(?:o\s+|de\s+|direito a\s+)?(?:estorno|reembolso|devolu\w+)|"
+    r"\bn[aã]o\s+(?:tem|existe|h[aá]|rola)\s+(?:nem\s+|mais\s+)?(?:\w+\s+){0,3}?(?:estorno|reembolso|devolu\w+)|(?:estorno|reembolso|devolu\w+)\s+n[aã]o\s+precisa", re.I)
+_CANCELAR = re.compile(r"\bcancel\w*", re.I)
 SO_CANCELAR = re.compile(r"\bs[oó]\s+(?:quero\s+|queria\s+)?(?:o\s+)?cancel\w+|cancel\w+\s+mesmo\b|pode (?:j[aá] )?cancelar\b|j[aá] decidi", re.I)
 _NAO = r"(?<!n[aã]o )(?<!nem )"
 DESISTIU = re.compile(
@@ -94,7 +96,22 @@ def observar(at, e, chat, nome, texto):
             threading.Thread(target=auditor._ao_dono, args=(f"🙂 *{c['id']}*: o cliente DESISTIU do {s.get('tipo')}. Não devolva o pagamento; o "
                              "atendimento voltou ao normal.",), daemon=True).start()
         return _mudar(c["id"], etapa=0, desistiu=time.time(), registrado=None)
+    if s.get("tipo") == "estorno" and s.get("etapa") and SEM_DINHEIRO.search(t) and _CANCELAR.search(t) and not DINHEIRO.search(SEM_DINHEIRO.sub(" ", t)):
+        # perguntou da devolução, mas quer SÓ cancelar (“cancelar mesmo, sem devolução”): ficava preso no estorno, esperando você
+        with auditor._trava:
+            d = auditor._ler()
+            cc = d["casos"][c["id"]]
+            auditor._ev(cc, "🚪 não quer dinheiro de volta: só cancelar")
+            if cc["status"] == "aguardando_dono":
+                cc["status"] = "com_auditor" if cc.get("falou_em") else "aberto"
+                cc.pop("pergunta_dono", None)
+            auditor._salvar(d)
+        return _mudar(c["id"], tipo="cancelamento", etapa=2, t2=time.time(), registrado=None)
     tipo = _classificar(t) if not DESISTIU.search(t) else ""
+    ja = (e.get("saiu") or {}).get(chat) or {}
+    if tipo == "cancelamento" and not s.get("etapa") and time.time() - float(ja.get("t") or 0) < 3 * 86400:
+        ja["vezes"] = int(ja.get("vezes") or 0) + 1  # já está cancelado e ele fala de novo: confirma, sem abrir outro caso
+        return {"id": ja.get("caso") or "", "chat": chat, "nome": nome, "motivo": "", "saida": {"tipo": "cancelamento", "etapa": 2, "ja_cancelado": ja["vezes"], "t": ja["t"]}}
     if tipo and s.get("etapa") == 1 and not INSISTE.search(t) and (
             "COMPROVANTE_LIDO" in (texto or "") or "LOGIN_NA_TELA" in (texto or "") or pagamentos._candidatos_login(t)):
         return c  # mandou o login/comprovante que pedimos (mesmo citando o estorno): está deixando resolver
@@ -247,6 +264,8 @@ def resposta_pronta(at, e, chat, c, nome=""):
     import oficiais
     import pagamentos
     s = (c or {}).get("saida") or {}
+    if s.get("ja_cancelado"):
+        return pagamentos._texto("saida_ja_cancelado", None, pagamentos._primeiro_nome(nome or ""), quando=time.strftime("%d/%m às %H:%M", time.localtime(s["t"])))
     if int(s.get("etapa") or 0) < 2 or s.get("registrado"):
         return ""
     primeiro = pagamentos._primeiro_nome(nome or c.get("nome") or "")
@@ -273,7 +292,7 @@ def resposta_pronta(at, e, chat, c, nome=""):
     except Exception:  # noqa: BLE001
         pass
     _mudar(c["id"], registrado=time.time())
-    e.setdefault("saiu", {})[chat] = {"t": time.time(), "motivo": str(c.get("motivo") or "")[:160]}
+    e.setdefault("saiu", {})[chat] = {"t": time.time(), "motivo": str(c.get("motivo") or "")[:160], "caso": c["id"]}
     motivo = str(c.get("motivo") or "")[:120]
 
     def _fim(cid=c["id"]):

@@ -144,19 +144,30 @@ def analisar(at, imgs, texto_arquivo="", ocr=""):
     ocr_v, ocr_d = _ocr_fatos(ocr)
     if ocr:  # as IAs também recebem o texto do OCR para conferir com a imagem
         texto_arquivo = ((texto_arquivo or "") + "\nTexto lido da imagem por OCR (pode ter erros de letra): " + ocr[:1200]).strip()
-    a = None
-    try:
-        a = _leitura_claude(at, imgs, "paulo", texto_arquivo)
-    except Exception as x:  # noqa: BLE001
-        print("comprovante: 1ª leitura:", type(x).__name__, str(x)[:100], flush=True)
-    b = None
-    try:
-        b = _leitura_gemini(at, imgs, texto_arquivo)
-    except Exception:  # noqa: BLE001
+    def primeira():
         try:
-            b = _leitura_claude(at, imgs, "juliana", texto_arquivo)
+            return _leitura_claude(at, imgs, "paulo", texto_arquivo)
         except Exception as x:  # noqa: BLE001
-            print("comprovante: 2ª leitura:", type(x).__name__, str(x)[:100], flush=True)
+            print("comprovante: 1ª leitura:", type(x).__name__, str(x)[:100], flush=True)
+
+    def segunda():
+        try:
+            return _leitura_gemini(at, imgs, texto_arquivo)
+        except Exception:  # noqa: BLE001
+            try:
+                return _leitura_claude(at, imgs, "juliana", texto_arquivo)
+            except Exception as x:  # noqa: BLE001
+                print("comprovante: 2ª leitura:", type(x).__name__, str(x)[:100], flush=True)
+    pronta = False  # uma IA que viu a imagem e o texto lido pela VPS deram o mesmo valor e a mesma data: já está conferido
+    if ocr_v and ocr_d:
+        a = primeira()
+        pronta = bool(a) and a.get("tipo") == "comprovante_bancario" and _num(a.get("valor")) in ocr_v and _dia(a.get("data")) in ocr_d
+        b = None if pronta else segunda()
+    else:  # sem o texto da VPS para conferir: as duas leituras ao mesmo tempo (em fila, com o gateway lento, passava de 5 minutos)
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(2) as ex:
+            fa, fb = ex.submit(primeira), ex.submit(segunda)
+            a, b = fa.result(), fb.result()
     if not a and not b and ocr and len(ocr) > 40:
         # nenhuma IA enxergou (gateway sem visão e Gemini sobrecarregado): uma IA lê o TEXTO do OCR (não inventa
         # imagem: só organiza o texto). Confirma sozinho só se o ID PIX bater com a data.
@@ -176,7 +187,7 @@ def analisar(at, imgs, texto_arquivo="", ocr=""):
         return {"tipo": (a or {}).get("tipo") or "ilegivel", "por_que": (a or {}).get("por_que") or ""} if a else None
     v_a, d_a = _num(a.get("valor")), _dia(a.get("data"))
     todas = [x for x in (a, b) if x]
-    if not (b and b.get("tipo") == "comprovante_bancario" and _num(b.get("valor")) == v_a and _dia(b.get("data")) == d_a):
+    if not pronta and not (b and b.get("tipo") == "comprovante_bancario" and _num(b.get("valor")) == v_a and _dia(b.get("data")) == d_a):
         try:  # 🔁 as duas não bateram: a IA mais forte lê uma 3ª vez e desempata (2 de 3)
             t3 = _leitura_claude(at, imgs, "cerebro", texto_arquivo)
             if t3:

@@ -830,6 +830,9 @@ def depois_de_responder(at, e, chat, c, resposta):
             except Exception as x:  # noqa: BLE001
                 print("auditor: encerrar:", x, flush=True)
         threading.Thread(target=_fim, daemon=True).start()
+    if not resposta and (encerrar or bonus or dono_m):  # só a marca, sem texto: o cliente que disse “funcionou, obrigado” ficava no vácuo
+        resposta = ("Já levei isso ao responsável e te aviso por aqui assim que ele responder 🙏" if dono_m else
+                    "Combinado! Já estou lançando os seus dias e te confirmo por aqui 🙏" if bonus else "Que bom que deu certo! 🙌 Qualquer coisa, é só chamar por aqui.")
     if linha != linhas.AUDITOR and resposta:
         resposta = _com_assinatura(resposta)
     return resposta
@@ -843,7 +846,7 @@ def _escrever(c, instrucao, interno=False):
     t = _escrever_uma(c, instrucao, interno)
     ruim = "vazou" if at.vazou_raciocinio(t) else "de_si" if fala_de_si(t) else ""
     if not ruim:
-        return t
+        return _revisada(at, c, instrucao, interno, t)
     print(f"auditor: ♻️ refaço a mensagem ({ruim}): {t[:120]!r}", flush=True)
     if ruim == "vazou":
         at._TURNO.pular = {str(getattr(at._TURNO, "modelo_usado", "") or "").split(" ")[0]} - {""}
@@ -854,7 +857,28 @@ def _escrever(c, instrucao, interno=False):
         at._TURNO.pular = set()
     if at.vazou_raciocinio(t2):
         raise at.ErroModelo("o modelo mandou o raciocínio no lugar da mensagem, 2 vezes")
-    return sem_falar_de_si(t2, c) if fala_de_si(t2) else t2
+    return _revisada(at, c, instrucao, interno, sem_falar_de_si(t2, c) if fala_de_si(t2) else t2)
+
+
+def _revisada(at, c, instrucao, interno, t):
+    """🔎 A mensagem que o Paulo manda por conta própria também passa pelo revisor (“já recebi o comprovante!” sem comprovante nenhum)."""
+    try:
+        import revisor
+        ctx = at._contexto_revisor(c["chat"], "")
+        probs = revisor.problemas(ctx, t, True) if ctx else []
+        if not probs:
+            return t
+        print(f"auditor: 🔎 revisor ({probs[0][0]}): {t[:120]!r}", flush=True)
+        try:
+            t2 = _escrever_uma(c, instrucao + f" ATENÇÃO: você ia dizer “{t[:220]}”, e isso tem ERRO: {'; '.join(p[1] for p in probs)[:500]}. Escreva certo.", interno)
+        except at.ErroModelo:  # a 2ª tentativa não veio: nunca volta a mandar a que tinha erro
+            t2 = ""
+        if t2.strip() and not at.vazou_raciocinio(t2) and not fala_de_si(t2) and not revisor.problemas(ctx, t2, True):
+            return t2
+        return at._passo_do_sistema(c["chat"], ctx, True) or revisor.podar(ctx, t) or revisor.neutro(ctx)
+    except Exception as x:  # noqa: BLE001
+        print("auditor: revisor:", type(x).__name__, str(x)[:100], flush=True)
+        return t
 
 
 def _escrever_uma(c, instrucao, interno=False):
@@ -964,9 +988,9 @@ def _enviar_ao_cliente(c, texto, mats=(), dono_afirmou=False, proativo=False):
         if falso:
             print(f"auditor: 🛑 mensagem barrada ({falso}): {texto[:160]!r}", flush=True)
             try:  # escreve de novo, com a verdade (antes: “deixa eu conferir…”, às vezes logo depois de a Juliana dizer o mesmo)
-                t2 = re.sub(r"\[\[[^\]]*\]\]", "", _escrever_uma(c, f"a sua mensagem “{texto[:220]}” foi BARRADA: o sistema NÃO renovou "
+                t2 = re.sub(r"\[\[[^\]]*\]\]", "", _revisada(at, c, "", True, _escrever_uma(c, f"a sua mensagem “{texto[:220]}” foi BARRADA: o sistema NÃO renovou "
                             "nem liberou nada para este cliente agora. Escreva de novo sem dizer nem insinuar que foi feito: "
-                            "responda ao que ele pediu e diga o que falta.", interno=True)).strip()
+                            "responda ao que ele pediu e diga o que falta.", interno=True))).strip()
                 if t2 and not pagamentos.afirmacao_falsa(c["chat"], t2) and not fala_de_si(t2) and not at.vazou_raciocinio(t2):
                     texto, falso = t2, ""
             except Exception as x:  # noqa: BLE001
@@ -1215,6 +1239,7 @@ def aplicar_bonus(cid, dias=None, quem="dono"):
         novo = painel_api.renovar(c["login"], dias=dias, referencia=f"bonus-{cid}")
     except painel_api.ErroPainel as x:
         raise ValueError(f"o painel recusou: {x}") from x
+    __import__("pagamentos").esquecer_validade(c["login"])
     venc = (novo or {}).get("vencimento") or "?"
     with _trava:
         d = _ler()
@@ -1329,6 +1354,7 @@ def do_dono(at3, chat, texto, dados):
             import painel_api
             novo = painel_api.renovar(login_r, int(mr.group(2)), referencia=f"dono-{cid}-{int(time.time())}",
                                       conexoes=int(mr.group(3)) if mr.group(3) else None)
+            __import__("pagamentos").esquecer_validade(login_r)
             venc = (novo or {}).get("vencimento") or "?"
             txt_c = f"✅ Prontinho! Seu acesso *{login_r}* foi renovado até *{venc}*. É só fechar e abrir o aplicativo. 🙌"
             cc = caso(cid)
