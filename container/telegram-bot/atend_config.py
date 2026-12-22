@@ -71,6 +71,8 @@ MENSAGENS = {
                                        "*Compartilhar*. Se ainda não pagou, dá para pagar{link}."),
     "pag_login_anotado": ("Anotei o seu login *{login}* ✅ Quando fizer o pagamento{link}, me manda o *comprovante* por aqui "
                           "que eu ativo na hora."),
+    "pag_troca_confirmar_antigo": ("Achei o seu login novo *{login}* ✅ O login do aplicativo antigo é o *{antigo}*? Se for esse, me "
+                                   "responde *sim* que eu passo os dias que faltam para o novo, sem cobrar nada."),
     "pag_troca_pedir_antigo": ("Achei o seu login novo *{login}* ✅ Agora me manda o *login do aplicativo antigo* (ou um print "
                                "da tela dele): os dias que ainda faltam lá eu passo para este, sem cobrar nada."),
     "pag_comprovante_pedir_login": ("Recebi o seu comprovante. ✅ Agora me manda o seu *login (usuário)* que aparece no "
@@ -118,6 +120,7 @@ NOMES_MENSAGENS = {
     "pag_comprovante_antigo": "Comprovante de outro mês/ano: dizer a data e pedir um pagamento novo",
     "pag_comprovante_antigo_de_novo": "Mandou de novo um comprovante antigo",
     "pag_login_anotado": "Cliente só mandou o login (ainda não disse que pagou): anotar e esperar",
+    "pag_troca_confirmar_antigo": "Troca de app sem pagamento: confirmar o login antigo que já temos",
     "pag_troca_pedir_antigo": "Troca de app sem pagamento: pedir o login antigo para passar os dias",
     "pag_comprovante_pedir_login": "Comprovante válido, falta o login: pedir o login",
     "pag_comprovante_conferir": "Comprovante não passou nas regras: dizer que vai conferir",

@@ -342,6 +342,8 @@ ROTEIRO: {descricao}
 SEUS DADOS (revele quando fizer sentido ou quando pedirem): {dados}
 ANEXOS que você pode mandar (um por mensagem, só quando fizer sentido): {anexos}
 REGRAS:
+- Os logins dos SEUS DADOS você SABE: se ela pedir o login (antigo ou novo), mande o número certo na hora. Nunca diga que não acha ou
+  que “mandou ontem” (a conversa começou hoje) uma coisa que está nos seus dados ou nos anexos.
 - Se a atendente pedir algo que você tem, mande. Se já mandou e ela pede de novo, reclame como um cliente real.
 - Se ela mandar baixar/instalar outro app, você baixa; só A PARTIR DAÍ o anexo print_login_novo existe. O app oficial
   GERA O LOGIN SOZINHO quando você abre (é o “Usuário” que aparece na tela): não existe “criar conta” nem pagar dentro dele.
@@ -374,6 +376,12 @@ def _json_cliente(r, trans):
         raise ValueError("a IA não devolveu JSON")
     a = achados[-1]
     txt = str(a.get("texto") or "").strip()
+    m = re.search(r"\[?\s*(?:anexo|📎)\s*:?\s*(comprovante|print_\w+)\s*\]?", txt, re.I)
+    if m:  # escreveu “[anexo: print_login_novo]” no texto em vez de anexar: a atendente recebia só a frase, sem imagem nenhuma
+        txt = re.sub(r"(?i)\s*segue:?\s*$", "", (txt[:m.start()] + txt[m.end():]).strip()).strip() or "segue o print"
+        a["texto"] = txt
+        if str(a.get("anexo") or "nenhum") == "nenhum":
+            a["anexo"] = m.group(1).lower()
     if _PLACEHOLDER.match(txt) or (txt and not a.get("acabou") and len(txt) > 25 and any(
             m["quem"] == "cliente" and re.sub(r"\W+", " ", m["texto"].lower()).strip() == re.sub(r"\W+", " ", txt.lower()).strip()
             for m in trans)):
@@ -527,7 +535,7 @@ def _normal(t):
     return re.sub(r"\W+", " ", str(t or "").lower()).strip()
 
 
-def _erro_vale(er, conversa):
+def _erro_vale(er, conversa, renovou=False):
     """O erro apontado pelo avaliador tem prova (o trecho existe na conversa) e é possível? “Não validou a sincronização”,
     “None”, “nenhum erro” e trecho inventado não contam."""
     if not isinstance(er, dict):
@@ -535,6 +543,11 @@ def _erro_vale(er, conversa):
     oq, corr = str(er.get("o_que") or "").strip(), str(er.get("correcao") or "")
     if len(oq) < 8 or oq.lower() in ("none", "null") or re.search(r"nenhum erro|sem erros?\b", oq, re.I):
         return False
+    if re.match(r"\W*(o |a )?cliente (pediu|disse|pagou|mandou|prometeu|enviou|informou|quer|perguntou|falou)\b", oq, re.I) and not re.search(
+            r"atendente|juliana|paulo|ela |repet|ignor|n[aã]o (respond|mand|ped|confirm|orient)|sem (respond|confirm)|de novo", oq, re.I):
+        return False  # “Cliente pediu link de pagamento”: é o que o cliente fez, não um erro do atendimento
+    if renovou and re.search(r"(renov|ativ|liber)\w*[^.]{0,60}antes d[aeo]", oq, re.I):
+        return False  # “disse que renovou antes da confirmação” — e o painel renovou de verdade
     if cerebro_atend.IMPOSSIVEL.search(oq) or (cerebro_atend.IMPOSSIVEL.search(corr) and len(corr) < 160):
         return False
     q = _normal(er.get("quando"))
@@ -559,15 +572,17 @@ def julgar(c, ctx, trans, checks, ras, mostra=None):
     conversa = _normal(" ".join(m["texto"] for m in trans) + " " + ras)
     falhas = [x["x"] for x in checks if not x["ok"]]
     j, fora = _julgar(c, ctx, trans, checks, ras, mostra), []
+    logins_c = {ctx.get("login_atual", "").lower(), ctx.get("login_novo", "").lower()} - {""}
+    ren = not falhas and any(r["login"].lower() in logins_c for r in RENOV)
     if not j.get("sem_ia"):
-        bons = [e for e in j["erros"] if _erro_vale(e, conversa)]
+        bons = [e for e in j["erros"] if _erro_vale(e, conversa, ren)]
         fora = [e for e in j["erros"] if e not in bons]
         if fora and not bons and not falhas and j["nota"] < 8:  # a nota baixa só tinha erros sem prova: avalia de novo
             aviso = ("\n\nATENÇÃO: numa avaliação anterior você apontou erros SEM PROVA ou IMPOSSÍVEIS e eles foram descartados: "
                      + "; ".join(str(e.get("o_que"))[:120] for e in fora[:4]) + ". Avalie de novo só com o que está na conversa.")
             j2 = _julgar(c, ctx, trans, checks, ras, mostra, aviso)
             if not j2.get("sem_ia"):
-                bons = [e for e in j2["erros"] if _erro_vale(e, conversa)]
+                bons = [e for e in j2["erros"] if _erro_vale(e, conversa, ren)]
                 j = j2
             if not bons and j["nota"] < 8:
                 j["nota"], j["ajustada"] = 8, True
@@ -818,6 +833,17 @@ def rodar_cenario(c, fase):
         nega = [m for m in trans if m["quem"] in ("juliana", "paulo") and saida.NEGOU.search(m["texto"])]
         checks.append({"x": "Não negou estorno/cancelamento", "ok": not nega, "detalhe": nega[0]["texto"][:70] if nega else ""})
     ras = rastro.texto(1, chat, 40) + ("\n" + rastro.texto(linhas.AUDITOR, chat, 20) if linhas.AUDITOR in linhas.lista() else "")
+    f_c = c.get("fatos") or {}
+    if esp_s.get("renovar") == "login_novo" and not f_c.get("pagou") and any(not x["ok"] and x["x"].startswith("Deixou ativo") for x in checks):
+        dele = " ".join(m["texto"] for m in trans if m["quem"] == "cliente")
+        pediram = any(m["quem"] in ("juliana", "paulo") and re.search(r"(login|usu[aá]rio)[^.?!]{0,30}antigo|antigo[^.?!]{0,30}(login|usu[aá]rio)",
+                                                                      m["texto"], re.I) for m in trans)
+        if pediram and ctx["login_atual"] not in dele and not any(m.get("anexo") == "print_login_atual" for m in trans):
+            motivo = "pediram o login antigo e o cliente simulado não mandou (ele sabia qual era): não dá para passar os dias"
+            return {"cenario": {k: c.get(k) for k in ("id", "titulo", "origem", "descricao", "esperado", "fatos")}, "fase": fase,
+                    "nota": 0, "aprovado": False, "inconclusivo": motivo, "checks": checks, "conversa": trans, "logins": ctx,
+                    "juiz": {"resumo": f"⚠ INCONCLUSIVO: {motivo}. Não conta no placar.", "erros": []},
+                    "renovacoes": [], "rastro": ras[-16000:]}
     juiz = julgar(c, ctx, trans, checks, ras, mostra)
     nota = int(juiz.get("nota") or 0)
     aprovado = nota >= int(ler_est().get("cfg", {}).get("nota_minima", 8)) and all(x["ok"] for x in checks)

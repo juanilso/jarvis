@@ -417,10 +417,10 @@ def _detalhe_curto(r, limite):
             mud.setdefault(hora, []).append(m.group(2).replace("claude-", "") if m.group(2) != "?" else "sistema")
         elif ln.startswith("  ↳ ") and hora:
             x = ln[4:]
-            v = re.search(r"\(veio: “(.*) … (.*)”\)", x)
-            if v:  # do que vazou, o que interessa é o FIM (a resposta estava lá?)
-                x = f"♻️ raciocínio vazado: refeita (terminava em: “…{v.group(2)[-100:]}”)"
-            mud[hora].append(_corta(x, 240 if "queria dizer" in x else 170))
+            v = re.search(r"\((?:(.*?); )?veio: “(.*) … (.*)”\)", x)
+            if v:  # do que vazou, o que interessa é o FIM (a resposta estava lá?) e por que parou (acabou o espaço?)
+                x = f"♻️ raciocínio vazado: refeita ({v.group(1) or '?'}; terminava em: “…{v.group(3)[-85:]}”)"
+            mud[hora].append(_corta(x, 240 if "queria dizer" in x or "terminava em" in x else 170))
             if "trava da verdade trocou" in x and quis:
                 mud[hora].append("a IA queria dizer: “" + _corta(quis, 170) + "”")
         elif ln.startswith("IA QUIS DIZER: "):

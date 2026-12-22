@@ -26,7 +26,7 @@ def _arq(linha, chat):
 def registrar(linha, chat, cliente, bruto, final, mudancas=(), modelo="", leitura="", origem="ia"):
     try:
         item = {"t": time.time(), "cliente": str(cliente or "")[:2500], "bruto": str(bruto or "")[:2500],
-                "final": str(final or "")[:2500], "mudancas": [str(m)[:300] for m in (mudancas or [])][:12],
+                "final": str(final or "")[:2500], "mudancas": [str(m)[:420] for m in (mudancas or [])][:12],
                 "modelo": str(modelo or "")[:60], "leitura": str(leitura or "")[:200], "origem": origem}
         os.makedirs(DIR, exist_ok=True)
         arq = _arq(linha, chat)

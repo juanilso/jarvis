@@ -111,6 +111,17 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.56.0 — 📲 quem ainda tem dias não ouve mais “pague pelo link” + nome certo + login inventado no print
+
+Rodada do laboratório 091802 (10/14, uma “CONFERÊNCIA FALHOU” em “Ainda tem dias, mas o app antigo parou”).
+
+- **Troca de app não é mais esquecida**: depois de umas 16 mensagens o sistema perdia o fio e mandava “quando fizer o pagamento, me manda o comprovante” para quem ainda tinha dias. Agora vale a conversa das últimas 24 h e o pedido do login antigo fica guardado (48 h). A mensagem pronta “anotei o seu login” só sai quando o cliente manda o login naquela mensagem.
+- **“Já mandei ontem!”**: antes de pedir o login antigo, procura nas conversas dos últimos 60 dias. Achou um só com dias → passa sozinho. Só aparece num pagamento dele → pergunta “é esse?” e passa com o “sim”. Na 2ª vez que ele diz que não acha, o Paulo entra (e te pergunta), sem pedir de novo.
+- **Trava da verdade** no meio da troca de app explica o que falta, em vez de “deixa eu conferir a renovação”.
+- **Nome**: quem pagou pode ser outra pessoa (a Sandra foi chamada de Regina). Se o nome do WhatsApp não bate com o do pagador, não usa nome. O pagamento fica ligado à conversa mesmo pago por outro telefone.
+- **Login inventado no print**: numa tela de erro a IA “leu” *admin123* e mandou reinstalar o app. Login que não está escrito na imagem e não existe no painel é descartado.
+- **🧪 Laboratório**: “[anexo: …]” escrito no texto vira anexo; se o cliente simulado não manda o login antigo que ele sabe, o teste fica inconclusivo; o avaliador não conta como erro o que foi o cliente que fez, nem “disse que renovou antes” quando o painel renovou. O relatório mostra por que a IA parou quando vaza raciocínio.
+
 ## Jarvis 2.55.0 — ⏰ um lembrete para quem pagou e não mandou o login
 
 Quem paga sem login recebe o pedido na hora. Se em **2 horas** não responder (ou só disser “ok”), recebe **um único lembrete** por pagamento: o dinheiro está guardado, falta só o login, e a gente ajuda a achar.

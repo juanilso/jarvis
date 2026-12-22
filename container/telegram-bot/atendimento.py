@@ -97,7 +97,9 @@ REGRAS FIXAS
 - NUNCA diga qual inteligência artificial, modelo ou empresa de tecnologia está por trás de você (nada de Claude,
   Anthropic, GPT, OpenAI, Gemini, Google, Llama ou "modelo de linguagem"). Se perguntarem se é robô, diga com
   naturalidade que é o assistente virtual e que uma pessoa também atende.
-- VARIE o jeito de escrever. Nunca copie as frases de FRASES USADAS RECENTEMENTE.
+- VARIE o jeito de escrever, mas com palavras comuns (“Certo”, “Entendi”, “Perfeito”, “Tranquilo”): nada de abertura esquisita (“Belo!”,
+  “Muita massa”). Nunca copie as frases de FRASES USADAS RECENTEMENTE.
+- O cliente é quem está conversando. Quem fez o PIX pode ser outra pessoa (parente): não chame o cliente pelo nome do pagador.
 - Para chamar uma pessoa (quando a BASE mandar, quando o cliente pedir, ou em reclamação/assunto fora da BASE), escreva
   a resposta ao cliente normalmente e coloque [[HUMANO]] numa linha separada no fim. Diga QUEM continua (veja QUEM
   CONTINUA, no aviso) e o que falta — nunca só “aguarde”. Não prometa horário.
@@ -481,6 +483,23 @@ def caixa_importar_whatsapp(chat, limite=200):
             json.dump(idx, f, ensure_ascii=False)
         os.replace(tmp, arq_i)
     return len(entram)
+
+
+def caixa_falas(chat, n=400):
+    """O que o CLIENTE escreveu nesta conversa (60 dias), do mais antigo ao mais novo. Só lê: não marca como lida."""
+    out = []
+    try:
+        with open(_caixa_arq(chat), encoding="utf-8") as f:
+            for ln in f.readlines()[-n:]:
+                try:
+                    m = json.loads(ln)
+                except ValueError:
+                    continue
+                if m.get("p") == "cliente":
+                    out.append(str(m.get("x", "")))
+    except OSError:
+        pass
+    return out
 
 
 def caixa_conversa(chat, n=300):
@@ -1042,6 +1061,8 @@ def _chamar_modelo(sistema, msgs, max_tokens=450, temperatura=None, forte=None, 
             with urllib.request.urlopen(req, timeout=tempo) as r:
                 j = json.loads(r.read().decode("utf-8", "replace"))
             texto = "".join(b.get("text", "") for b in j.get("content", []) if b.get("type") == "text").strip()
+            _TURNO.fim = (f"{j.get('stop_reason') or '?'}, {(j.get('usage') or {}).get('output_tokens') or '?'} de {corpo['max_tokens']} tokens"
+                          + (f", o gateway respondeu com {j['model']}" if j.get("model") and str(j["model"]) != modelo else ""))
             if not texto and corpo.get("output_config"):  # vazio com esforço: tenta o MESMO modelo sem esforço
                 corpo.pop("output_config", None)
                 try:
@@ -3040,6 +3061,40 @@ def _com_login_ocr(desc, imgs):
     return (desc or "").rstrip() + f"\nLOGIN_NA_TELA: {lo}"
 
 
+def _sem_login_inventado(desc, imgs):
+    """🔎 A IA “leu” um login no print, mas a tela não tem isso escrito e ele não existe no painel (num print de tela preta com erro
+    saiu “admin123”, e o cliente foi mandado reinstalar o app): tira da leitura. Só com OCR que leu bem a tela; na dúvida, fica."""
+    lidos = {x.strip(".,;*`") for x in re.findall(r"LOGIN_NA_TELA:\s*([^\s|\]]{3,40})", desc or "")}
+    if not lidos:
+        return desc
+    try:
+        o = _ocr_dados(imgs)
+    except Exception as x:  # noqa: BLE001
+        print("atendimento: conferir login do print:", type(x).__name__, flush=True)
+        return desc
+    if len(o.get("confiaveis") or []) < 3:
+        return desc
+    so = lambda t: re.sub(r"[^a-z0-9]", "", str(t).lower().translate(str.maketrans("oli", "011")))  # noqa: E731 — O/0, l/1, i/1
+    tela = so(o.get("texto"))
+    for lo in lidos:
+        if so(lo) in tela:
+            continue
+        try:
+            import painel_api
+            if not painel_api.configurado():
+                continue
+            painel_api.consultar(lo)
+            continue  # existe no painel: leitura boa (o OCR é que não pegou)
+        except Exception as x:  # noqa: BLE001
+            if not getattr(x, "nao_encontrado", False):
+                continue  # painel fora do ar: não dá para dizer que é inventado
+        print(f"atendimento: 🔎 login que não está escrito no print, tirei da leitura: {lo!r}", flush=True)
+        desc = re.sub(rf"(?m)^\s*LOGIN_NA_TELA:\s*[*`]*{re.escape(lo)}[*`.,;]*\s*$\n?", "", desc)
+        desc = re.sub(rf"LOGIN_NA_TELA:\s*[*`]*{re.escape(lo)}[*`]*", "", desc).replace(lo, "(ilegível)")
+        _CAMINHO["imagem"] = (_CAMINHO.get("imagem") or "") + " · login inventado tirado"
+    return desc.strip()
+
+
 def _segunda_olhada_login(imagens):
     """Segunda opinião só para achar o login no print (Gemini; sem ele, o modelo forte do gateway)."""
     r = ""
@@ -3626,6 +3681,8 @@ def ler_midia(dados, chat, guardar=None, para_coach=False):
             if not figurinha and not e_comprovante and "LOGIN_NA_TELA" not in desc and re.search(r"usu[aá]rio|username|\buser\b|login|perfil|conta|"
                                                                           r"c[oó]digo|aplicativo|\bapp\b|iptv|tela", desc, re.I):
                 desc += _segunda_olhada_login(imgs)  # 👀 tela de app sem login achado: outra IA procura só o usuário
+            if not figurinha and not e_comprovante:
+                desc = _sem_login_inventado(desc, imgs)
             return f"[{'FIGURINHA' if figurinha else 'IMAGEM'} DO CLIENTE: {desc.strip()}]"
         if tipo.startswith("video/"):
             fala = ""
@@ -4054,7 +4111,7 @@ def _responder(chat, nome, minha):
                     print(f"atendimento: ♻️ resposta refeita ({motivo_r}, {usado}): {resposta[:120]!r}", flush=True)
                     _TURNO.mudancas = getattr(_TURNO, "mudancas", []) + [
                         "♻️ a IA mandou o RACIOCÍNIO (texto interno) no lugar da resposta: refeita com outro modelo"
-                        + f" (veio: “{re.sub(chr(10), ' ', bruto)[:110]} … {re.sub(chr(10), ' ', bruto)[-110:]}”)"
+                        + f" ({getattr(_TURNO, 'fim', '?')}; veio: “{re.sub(chr(10), ' ', bruto)[:50]} … {re.sub(chr(10), ' ', bruto)[-90:]}”)"
                         if motivo_r == "vazou" else "♻️ a IA repetiu uma resposta que já tinha mandado: refeita" if motivo_r == "repetiu"
                         else f"♻️ o Paulo ia dizer que espera o Paulo: refeita (queria dizer: “{resposta[:140]}”)" if motivo_r == "de_si"
                         else f"♻️ a IA ia dizer que renovou/liberou sem ter renovado: refeita (queria dizer: “{resposta[:140]}”)"]
@@ -4231,19 +4288,22 @@ def _responder(chat, nome, minha):
                 falso = ""
             if falso:
                 print(f"atendimento: 🛑 resposta barrada ({falso}): {resposta[:160]!r}", flush=True)
-                resposta = ("Entendo, e sinto muito por isso 🙏 Já estou com o seu caso em prioridade para resolver agora."
+                na_troca = "" if pagamentos.fala_de_estorno(texto) else pagamentos.fala_da_trava(chat, bool(aud) or PAPEL == "auditor")
+                resposta = na_troca if na_troca else ("Entendo, e sinto muito por isso 🙏 Já estou com o seu caso em prioridade para resolver agora."
                             + ("" if pagamentos._logins_da_conversa(chat) else " Me passa o *login* que aparece no aplicativo, por favor?")
                             ) if pagamentos.fala_de_estorno(texto) else random.choice([
                     # neutra: a trava pode não ter visto uma renovação feita por outro caminho
                     "Deixa eu conferir aqui no sistema se a renovação já entrou e já te confirmo 🙏",
                     "Estou conferindo a renovação aqui no sistema, um instante que já te confirmo 🙏"])
-                pagamentos.confirmar_depois(LINHA, chat)  # se já renovou (ou renovar já já), confirma sozinho
+                if not na_troca:
+                    pagamentos.confirmar_depois(LINHA, chat)  # se já renovou (ou renovar já já), confirma sozinho
                 _TURNO.mudancas = getattr(_TURNO, "mudancas", []) + [f"🛑 trava da verdade trocou a resposta ({falso})"]
                 try:
                     import auditor
-                    auditor.sinal(LINHA, chat, f"🛑 a IA ia dizer que renovou, mas {falso}. Login(s) que o cliente mandou: "
-                                               f"{', '.join(pagamentos._logins_da_conversa(chat)[:3]) or '?'}",
-                                  "travou_renovacao", nome=nome, e=e)
+                    if not na_troca:  # na troca de app não há renovação parada: falta só o login antigo
+                        auditor.sinal(LINHA, chat, f"🛑 a IA ia dizer que renovou, mas {falso}. Login(s) que o cliente mandou: "
+                                                   f"{', '.join(pagamentos._logins_da_conversa(chat)[:3]) or '?'}",
+                                      "travou_renovacao", nome=nome, e=e)
                 except Exception as e_a:  # noqa: BLE001
                     print("atendimento: auditor (trava):", e_a, flush=True)
         if erro is None and PAUSA.search(texto or "") and DESPEDIDA.search(resposta or "") and len(resposta) < 400:
