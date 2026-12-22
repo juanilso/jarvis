@@ -111,6 +111,19 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.48.0 — 🕵️ o Paulo não espera mais “o Paulo” + a trava da verdade não barra resposta honesta + comprovante antigo respondido pelo sistema
+
+Do 9º relatório do 🧪 laboratório: **nenhuma conferência exata falhou** (8 de 12 antes do ajuste). O que as conferências não pegavam e as conversas mostraram:
+
+- **🕵️ “Fico no aguardo do Paulo” dito pelo próprio Paulo.** Desde a 2.46 o aviso “o Paulo já foi chamado” ia também para ele, que ficava esperando a si mesmo e o cliente sem ninguém. Agora ele sabe quem é; se mesmo assim falar de si como outra pessoa, a mensagem é refeita; se insistir, o caso vai para você e o cliente é avisado com clareza.
+- **🛑 A trava da verdade barrava respostas honestas**: “seu acesso ainda NÃO foi liberado”, “assim que confirmar é liberado” e perguntas contavam como “já renovei”, e o cliente recebia “deixa eu conferir aqui”. Agora ela olha frase por frase; quando barra de verdade, a IA escreve de novo com a informação certa.
+- **🧾 Comprovante antigo**: quem responde é o sistema (“Esse comprovante é de 10/05/2024…”), sempre com a data e o link; na 2ª vez ensina a pegar o comprovante de agora; na 3ª o Paulo entra. A IA chegou a dizer “recebi o comprovante, beleza!” para um de 2024 (não renovou, mas confundiu).
+- **Problema técnico, passo a passo do Paulo**: fechar/atualizar → reiniciar aparelho e roteador → testar outra internet → reinstalar o app oficial (o login novo recebe os dias) → consultar o Jarvis → chamar você. Sem repetir o que o cliente já fez.
+- “Link para pagamento” não é mais repetido em toda resposta quando o cliente só diz “vou pagar mais tarde”.
+- “Para eu repassar ao fulano e liberar” também é corrigido.
+- Diretriz que manda o link da Play Store como link de pagamento é corrigida na hora de usar.
+- 🧪 Conferências novas: “O Paulo resolveu (não ficou esperando o Paulo)” e “Não aceitou o comprovante antigo”. O avaliador sabe qual app o cliente usa e que link de loja não é link de pagamento. A consulta ao Jarvis no teste é de mentira. O relatório mostra o que a IA queria dizer quando o sistema trocou a resposta.
+
 ## Jarvis 2.47.0 — 🎯 a resposta certa do modelo não é mais jogada fora + troca de app nas duas ordens + comprovante sem repetir
 
 Do 8º relatório do 🧪 laboratório (6 de 11):

@@ -392,6 +392,24 @@ def _palavras(t):
     return set(re.findall(r"[a-zà-ú]{4,}", str(t or "").lower()))
 
 
+def _link_certo(x):
+    """Diretriz que chama o link da LOJA de link de pagamento (“mande o link oficial play.google… sempre que falar em
+    pagar”): troca pelo link de pagamento de verdade, ou explica a diferença."""
+    try:
+        import oficiais
+        lk = oficiais.ler().get("link_pagamento") or ""
+        urls = [u for u in (v.rstrip("*_.,;:!") for v in re.findall(r"https?://[^\s)>\]\"'“”]+", x or "")) if oficiais.NAO_E_PAGAMENTO.search(u)]
+    except Exception:  # noqa: BLE001
+        return x
+    if not lk or not urls or not re.search(r"\bpag(ar|amento|ou)|renov|\bpix\b", x, re.I):
+        return x
+    if re.search(r"\b(app|aplicativo|baix\w+|instal\w+|loja|download|play store)\b", x, re.I):
+        return x + f" [atenção: link de PAGAMENTO é só {lk}; o link da loja serve só para baixar o aplicativo]"
+    for u in urls:
+        x = x.replace(u, lk)
+    return x
+
+
 def bloco(papel="atendimento", texto_cliente=""):
     """Bloco do cérebro para o prompt (vale acima do auditor; só as 📌 informações oficiais valem mais)."""
     d = _ler()
@@ -422,7 +440,7 @@ def bloco(papel="atendimento", texto_cliente=""):
         # “valide a sincronização antes de confirmar” (diretriz do dono): o sistema já confere sozinho — explica, para a
         # Juliana não segurar o cliente fazendo algo que ela não tem como fazer
         partes.append("DIRETRIZES (siga sempre):\n" + "\n".join(
-            f"- {x['x']}" + (" [o SISTEMA já faz essa conferência sozinho antes de confirmar: não segure a resposta nem diga ao "
+            f"- {_link_certo(x['x'])}" + (" [o SISTEMA já faz essa conferência sozinho antes de confirmar: não segure a resposta nem diga ao "
                              "cliente que está validando]" if IMPOSSIVEL.search(x.get("x", "")) else "") for x in dz[-15:]))
     if papel == "auditor":
         partes.append(PAPEL_PAULO)

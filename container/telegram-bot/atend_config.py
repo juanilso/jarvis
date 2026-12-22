@@ -36,6 +36,11 @@ MENSAGENS = {
     "pag_pedir_comprovante": ("Achei o seu login *{login}* aqui. 👍 O pagamento ainda não apareceu no sistema: se você "
                               "já pagou, me manda o *comprovante* (print ou PDF do PIX) que eu libero na hora. Se ainda "
                               "não pagou, me avisa que eu te passo como fazer."),
+    "pag_comprovante_antigo": ("Esse comprovante é de *{data}*, de um pagamento antigo, e não vale para renovar agora 😕 Para "
+                               "renovar, é só pagar{link} e me mandar o *comprovante novo*{falta}, que eu ativo na hora."),
+    "pag_comprovante_antigo_de_novo": ("Conferi aqui, e este comprovante também é de *{data}* 😕 Preciso do comprovante do PIX "
+                                       "de agora: no app do banco, abra o *Extrato*, toque no pagamento de hoje e em "
+                                       "*Compartilhar*. Se ainda não pagou, dá para pagar{link}."),
     "pag_login_anotado": ("Anotei o seu login *{login}* ✅ Quando fizer o pagamento{link}, me manda o *comprovante* por aqui "
                           "que eu ativo na hora."),
     "pag_troca_pedir_antigo": ("Achei o seu login novo *{login}* ✅ Agora me manda o *login do aplicativo antigo* (ou um print "
@@ -75,6 +80,8 @@ NOMES_MENSAGENS = {
     "pag_login_desisto": "Login inválido 3 vezes: chamar o atendente",
     "pag_aguardando": "Cliente mandou o login, mas o pagamento ainda não apareceu",
     "pag_pedir_comprovante": "Cliente mandou o login, pagamento não apareceu: pedir o comprovante",
+    "pag_comprovante_antigo": "Comprovante de outro mês/ano: dizer a data e pedir um pagamento novo",
+    "pag_comprovante_antigo_de_novo": "Mandou de novo um comprovante antigo",
     "pag_login_anotado": "Cliente só mandou o login (ainda não disse que pagou): anotar e esperar",
     "pag_troca_pedir_antigo": "Troca de app sem pagamento: pedir o login antigo para passar os dias",
     "pag_comprovante_pedir_login": "Comprovante válido, falta o login: pedir o login",

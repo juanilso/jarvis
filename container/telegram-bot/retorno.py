@@ -209,7 +209,8 @@ def _passar(agora, so, so_paulo):
                 r["tentou"] = agora
                 try:
                     env = _paulo_resolve(at, chat, ab, max(1, int(espera // 60)))
-                    if env != "":
+                    r["tentativas"] = int(r.get("tentativas") or 0) + 1
+                    if env != "" or r["tentativas"] >= 3:  # (nada enviado 3 vezes: passa a cobrar você)
                         r["paulo"] = agora
                     if env:
                         feitos.append((chat, "paulo"))

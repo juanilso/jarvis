@@ -106,7 +106,7 @@ def _texto(chave, pag=None, nome="", **v):
     import variar
     import oficiais
     base = oficiais.corrigir(base)
-    fatos = [v.get("login"), v.get("vencimento"), v.get("valor") if v.get("valor") and "R$" in str(v.get("valor")) else None]
+    fatos = [v.get("login"), v.get("data"), v.get("vencimento"), v.get("valor") if v.get("valor") and "R$" in str(v.get("valor")) else None]
     # a variação de texto (IA auxiliar) também tem que manter os LINKS e o NOME DO APP exatamente como estão
     fatos += re.findall(r"https?://[^\s)>\]*_\"']+", base)
     of = oficiais.ler()
@@ -846,7 +846,7 @@ def _sem_pagamento(chat, texto):
         return None
     if c and c.get("conferido") and c.get("ts") and c["ts"] < time.time() - 3 * 86400:  # 🧾 comprovante antigo
         # (só com a data CONFIRMADA: leitura incerta inventava “15/10/2024” e o cliente ouvia que o PIX de hoje era velho)
-        antigo = _comprovante_antigo(chat, login, info, c)
+        antigo = _comprovante_antigo(chat, login, info, c, texto)
         if antigo is not None:
             return antigo or None
     if c:
@@ -1740,12 +1740,41 @@ AFIRMA_ATIVO = re.compile(r"(acesso|login|assinatura|conta|sinal)[^.!?\n]{0,40}\
                          r"(ativ[oa]|liberad[oa]|funcionando|normal|em dia)|j[aá] (pode|consegue) (usar|assistir)", re.I)
 
 
+_NEGADO = re.compile(r"\b(n[aã]o|nunca|nem)\s+(?:(?:ainda|me|te|lhe|o|a|consta que|tem como)\s+)?$", re.I)
+_CONDICAO = re.compile(r"\b(se|caso)\s+(?:\w+\s+){0,4}$", re.I)
+_FUTURO = re.compile(r"\b(assim que|depois que|quando|logo que|at[eé] que|s[oó] depois|para|pra|antes de)\b[^.!?]*$", re.I)
+_FEITO = re.compile(r"^(renovei|ativei|liberei|reativei|j[aá]|ativamos|renovamos|liberamos)", re.I)
+_PASSADO = re.compile(r"naquel[ea]|na [eé]poca|anterior|antig[oa]|daquele|do m[eê]s passado|/20(1\d|2[0-5])\b", re.I)
+
+
+def frases_que_afirmam(resposta, regex=None):
+    """As frases que AFIRMAM que o acesso foi renovado/liberado. “Ainda NÃO foi liberado”, “assim que confirmar é
+    liberado”, “se já foi liberado…”, perguntas e “foi renovado naquela época” não afirmam — e a trava barrava essas
+    respostas honestas, trocando tudo por “deixa eu conferir aqui”."""
+    regex = regex or AFIRMA_RENOVOU
+    out = []
+    for f in re.split(r"(?<=[.!?\n])\s*", re.sub(r"[*_~]", "", resposta or "")):
+        if not f.strip() or (f.rstrip().endswith("?") and not re.search(r"\b(n[eé]|ok|okay|certo|t[aá]|beleza|viu)\s*\?$", f.rstrip(), re.I)):
+            continue
+        for m in regex.finditer(f):
+            antes = f[:m.start()]
+            if _NEGADO.search(antes) or _CONDICAO.search(antes) or _PASSADO.search(f):
+                continue
+            if _FUTURO.search(antes) and not _FEITO.match(m.group(0).strip()):
+                continue
+            if re.search(r"\bn[aã]o\b", m.group(0), re.I):
+                continue
+            out.append(f.strip())
+            break
+    return out
+
+
 def afirmacao_falsa(chat, resposta):
     """🛑 A IA vai dizer que renovou/ativou/liberou, mas o sistema NÃO renovou (ou renovou OUTRO login)? Devolve o
     motivo (texto) ou ""."""
     limpo = re.sub(r"[*_~]", "", resposta or "")
-    if not AFIRMA_RENOVOU.search(limpo):  # “foi *renovado*” também conta
-        if AFIRMA_ATIVO.search(limpo) and not re.search(r"\bn[aã]o\b[^.!?]{0,25}(est[aá]|ficou) (ativ|liberad)", limpo, re.I):
+    if not frases_que_afirmam(limpo):  # “foi *renovado*” também conta
+        if frases_que_afirmam(limpo, AFIRMA_ATIVO) and not re.search(r"\bn[aã]o\b[^.!?]{0,25}(est[aá]|ficou) (ativ|liberad)", limpo, re.I):
             # “seu acesso está ativo/já pode usar”: só se algum login desta conversa está ativo DE VERDADE no painel
             lgs = _logins_da_conversa(chat)
             if not lgs:
@@ -1973,7 +2002,32 @@ def _link_pagamento_txt():
             "na mesma resposta e diga que, depois de pagar, é só mandar o comprovante novo e o login.") if lk else ""
 
 
-def _comprovante_antigo(chat, login, info, c):
+def _responder_antigo(chat, login, data, texto=""):
+    """“Esse comprovante é de 10/05/2024”: quem diz é o SISTEMA (a IA agradecia o comprovante velho e pedia o login). Na 1ª
+    e na 2ª vez, mensagem pronta; na 3ª, o Paulo. Devolve o texto ou "" (a IA responde com o fato)."""
+    if ESTORNO_RE.search(_sem_midia(texto)):
+        return ""  # pediu estorno: não é hora de mandar link de pagamento
+    import oficiais
+    with _lock:
+        d = _ler()
+        ag = d.setdefault("aguardando", {}).setdefault(chat, {"tel": _tel_do_chat(chat), "texto": "", "ts": time.time()})
+        n = ag["antigos"] = int(ag.get("antigos") or 0) + 1
+        ag["ts"] = time.time()
+        _salvar(d)
+    lk = oficiais.ler().get("link_pagamento") or ""
+    if n > 2:
+        try:
+            import auditor
+            auditor.sinal(_linha_do_chat(chat), chat, f"cliente já mandou {n} vezes um comprovante antigo ({data}) dizendo que é "
+                          "de agora", "nao_resolvido", login=login or "")
+        except Exception as x:  # noqa: BLE001
+            print("pagamentos: auditor (antigo):", x, flush=True)
+        return ""
+    return _texto("pag_comprovante_antigo" if n == 1 else "pag_comprovante_antigo_de_novo", None, "", login=login or "", data=str(data).split()[0],
+                  link=f" pelo link {lk}" if lk else "", falta="" if login else " e o seu *login*")
+
+
+def _comprovante_antigo(chat, login, info, c, texto=""):
     """O cliente mandou um comprovante de outro mês/ano (ex.: 2024). Não renova de novo. Compara com o vencimento:
     - acesso ativo → diz que está ativo (o problema é técnico);
     - venceu ANTES do que esse pagamento cobria → possível corte antes do tempo: o auditor/dono confere;
@@ -1986,9 +2040,10 @@ def _comprovante_antigo(chat, login, info, c):
     if not login or not info:
         _fato(chat, f"COMPROVANTE ANTIGO: o comprovante que o cliente mandou é de {data} (não é deste período). Ele não "
                     "renova de novo. Diga a data com gentileza." + _link_pagamento_txt()
-                    + " Peça o login só UMA vez (se ele ainda não mandou); não repita a mesma mensagem.")
+                    + " Peça o login só UMA vez (se ele ainda não mandou); não repita a mesma mensagem. NUNCA diga que "
+                      "recebeu o pagamento nem que vai ativar com este comprovante.")
         _guardar_aguardando(chat, None, "", None)
-        return ""
+        return _responder_antigo(chat, None, data, texto)
     venc = info.get("vencimento")
     exp = float(info.get("exp") or 0)
     if _ativo(info):
@@ -2012,9 +2067,10 @@ def _comprovante_antigo(chat, login, info, c):
         return ""
     _fato(chat, f"COMPROVANTE ANTIGO de {data}: é de uma renovação anterior (o acesso {login} venceu em {venc}, dentro do "
                 "prazo daquele pagamento). Não renova de novo. Diga a data com gentileza e, se ele pagou agora, peça o "
-                "comprovante DESTE pagamento (com a data de hoje ou dos últimos dias)." + _link_pagamento_txt())
+                "comprovante DESTE pagamento (com a data de hoje ou dos últimos dias). NUNCA diga que vai ativar com este."
+          + _link_pagamento_txt())
     _guardar_aguardando(chat, login, "", None)
-    return ""
+    return _responder_antigo(chat, login, data, texto)
 
 
 def _guardar_aguardando(chat, login, texto, comprovante):

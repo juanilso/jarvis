@@ -1256,7 +1256,7 @@ def _marcar_id_robo(r):
             _salvar_estado(e)
 
 
-_ACK_PALAVRAS = set("""ok okay okk blz beleza ta bom certo combinado combina entendi entendido show valeu obrigado obrigada
+_ACK_PALAVRAS = set("""paulo juliana atendente responsavel equipe dele dela ele ela se precisar precise mais algo alguma pessoal ok okay okk blz beleza ta bom certo combinado combina entendi entendido show valeu obrigado obrigada
 obg brigado fico ficar vou to estou aqui no na aguardando aguardo aguarda esperando espero a o da do de confirmacao
 resposta retorno noticia noticias entao ai por so me avisa avise avisar quando tiver qualquer coisa tudo bem tranquilo
 perfeito joia certinho sim isso e pode deixar pois nao kk kkk""".split())
@@ -1294,6 +1294,19 @@ def pede_link(texto):
     if pagamentos.JA_PAGOU.search(t) and not re.search(r"\blink\b", t, re.I):
         return False
     return bool(_PEDE_LINK.search(t))
+
+
+def _falta_o_link(chat, texto, link):
+    """O link oficial tem que ir junto? Sim se o cliente pediu com todas as letras; “vou pagar mais tarde” só se o link
+    ainda não apareceu nas nossas últimas mensagens (repetia o link em toda resposta)."""
+    if not pede_link(texto):
+        return False
+    import pagamentos
+    t = pagamentos._sem_midia(texto or "")
+    if re.search(r"\blink\b|\bchave\b|como (eu )?(fa[cç]o|pago|renovo)|onde (eu )?pag|qual (o |é o )?pix", t, re.I):
+        return True
+    ult = [m for m in _historico(chat)[-10:] if m.get("p") == "bot"][-3:]
+    return not any(link in str(m.get("x", "")) for m in ult)
 
 
 INSTAVEL = re.compile(r"instabilidade|lentid[aã]o|j[aá] (avisei|chamei|passei)( pro| o| ao)? atendente|atendente j[aá] foi avisado",
@@ -2472,7 +2485,10 @@ def sem_repasse(resposta):
             return resposta
     except Exception:  # noqa: BLE001
         return resposta
-    t = _REPASSA_ATIVAR.sub("eu já ativo", str(resposta or ""))
+    # “…que aparece no app para eu repassar ao fulano e liberar o seu acesso”
+    t = re.sub(r"\b(para|pra) (?:eu )?(?:re)?passar(?: ele| isso| o login)?\s+(?:para|pra|pro|ao)\s*" + _QUEM_ATIVA + r"\s*(?:e|para|pra|poder)\s*"
+               r"(?:ele )?(?:poder )?(" + _ATIVAR + r")\b", r"\1 eu \2", str(resposta or ""), flags=re.I)
+    t = _REPASSA_ATIVAR.sub("eu já ativo", t)
     t = _PARA_FULANO_ATIVAR.sub(lambda m: f"para eu {m.group(1)}", t)
     return "".join(_REPASSA_SECO.sub("eu já ativo", f) if _QUANDO_PAGAR.search(f) else f
                    for f in re.split(r"(?<=[.!?\n])", t))
@@ -3768,16 +3784,16 @@ def _responder(chat, nome, minha):
         if _so_confirmacao(chat, texto):  # “ok, fico aguardando” depois de “vou verificar e te aviso”: não repete
             return {"responder": False, "motivo": "cliente só confirmou que está aguardando (já foi avisado)"}
         so_midia = not texto or re.sub(r"\[m[íi]dia\]", "", texto, flags=re.I).strip() == ""
-        aviso = ""
+        aviso, quem_c = "", ""  # quem_c só entra se quem responde é a Juliana (o Paulo lia “o Paulo já foi chamado” e esperava)
         if PEDE_HUMANO.search(texto or ""):
             _chamar_dono(e, chat, nome, "o cliente pediu um atendente")
-            aviso = (f"o cliente pediu um atendente. QUEM CONTINUA: {_quem_continua()}, que JÁ FOI CHAMADO e fala com ele "
+            quem_c = (f"o cliente pediu um atendente. QUEM CONTINUA: {_quem_continua()}, que JÁ FOI CHAMADO e fala com ele "
                      "nesta mesma conversa.")
         elif chat in e.get("esperando", {}):
-            aviso = (f"QUEM CONTINUA: {_quem_continua()} JÁ FOI CHAMADO e fala com o cliente nesta mesma conversa; enquanto "
+            quem_c = (f"QUEM CONTINUA: {_quem_continua()} JÁ FOI CHAMADO e fala com o cliente nesta mesma conversa; enquanto "
                      "isso continue ajudando: resolva o que der, sem mandar só esperar.")
         elif PAPEL != "auditor" and chat not in (e.get("auditor") or {}):
-            aviso = f"QUEM CONTINUA se você precisar chamar alguém: {_quem_continua()}."
+            quem_c = f"QUEM CONTINUA se você precisar chamar alguém: {_quem_continua()}."
         if texto.count("\n"):
             aviso = (aviso + " " if aviso else "") + ("O cliente mandou várias mensagens seguidas: responda TUDO numa "
                                                       "mensagem só, indo direto ao que ele pediu.")
@@ -3854,6 +3870,8 @@ def _responder(chat, nome, minha):
             regras += r_aud
             if x_aud:
                 aviso = (aviso + " " if aviso else "") + x_aud
+            if not aud and PAPEL != "auditor" and quem_c:
+                aviso = (quem_c + " " + aviso).strip()
         except Exception as e_a:  # noqa: BLE001
             print("atendimento: auditor:", e_a, flush=True)
         try:  # 🧠 memória do cliente (de todos os atendimentos)
@@ -3898,6 +3916,8 @@ def _responder(chat, nome, minha):
         nota = e.get("notas_dono", {}).get(chat)
         if nota and nota.get("t", 0) > time.time() - 72 * 3600:
             aviso = (aviso + " " if aviso else "") + f"INSTRUÇÃO DO DONO PARA ESTA CONVERSA (siga): {nota['x']}"
+        if aud or PAPEL == "auditor":
+            aviso = (aviso + " " if aviso else "") + auditor.identidade()
         _salvar_estado(e)
     erro = None
     if resposta is None:  # a IA responde FORA da trava: um cliente não espera pelo outro
@@ -3914,17 +3934,32 @@ def _responder(chat, nome, minha):
                 _bruto_ia = bruto
                 _TURNO.modelo_resposta = getattr(_TURNO, "modelo_usado", "")
                 resposta, ficha_n = separar_saida(bruto, ficha)
-                motivo_r = "vazou" if vazou_raciocinio(resposta) else ("repetiu" if _repetiu_ia(chat, resposta) else "")
+                falso_r = ""
+                if painel_api.configurado() and "[[LIBERAR" not in resposta and "[[TRANSFERIR" not in resposta:
+                    try:
+                        falso_r = pagamentos.afirmacao_falsa(chat, resposta)
+                    except Exception:  # noqa: BLE001
+                        falso_r = ""
+                sou_paulo = bool(aud) or PAPEL == "auditor"
+                motivo_r = ("vazou" if vazou_raciocinio(resposta) else "repetiu" if _repetiu_ia(chat, resposta) else
+                            "de_si" if sou_paulo and auditor.fala_de_si(resposta) else "afirmou" if falso_r else "")
                 if motivo_r:  # ♻️ uma segunda tentativa (com o aviso do que deu errado)
                     usado = (_TURNO.modelo_resposta or "").split(" ")[0]
                     print(f"atendimento: ♻️ resposta refeita ({motivo_r}, {usado}): {resposta[:120]!r}", flush=True)
                     _TURNO.mudancas = getattr(_TURNO, "mudancas", []) + [
                         "♻️ a IA mandou o RACIOCÍNIO (texto interno) no lugar da resposta: refeita com outro modelo"
                         + f" (veio: “{re.sub(chr(10), ' ', bruto)[:110]} … {re.sub(chr(10), ' ', bruto)[-110:]}”)"
-                        if motivo_r == "vazou" else "♻️ a IA repetiu uma resposta que já tinha mandado: refeita"]
+                        if motivo_r == "vazou" else "♻️ a IA repetiu uma resposta que já tinha mandado: refeita" if motivo_r == "repetiu"
+                        else f"♻️ o Paulo ia dizer que espera o Paulo: refeita (queria dizer: “{resposta[:140]}”)" if motivo_r == "de_si"
+                        else f"♻️ a IA ia dizer que renovou/liberou sem ter renovado: refeita (queria dizer: “{resposta[:140]}”)"]
                     _TURNO.pular = {usado} if motivo_r == "vazou" and usado else set()
                     extra = (" ATENÇÃO: escreva SÓ no formato pedido (<ficha> e <resposta>), em português, sem raciocinar "
                              "fora de <pensar>." if motivo_r == "vazou" else
+                             " ATENÇÃO: " + auditor.identidade() if motivo_r == "de_si" else
+                             f" ATENÇÃO: você ia dizer “{resposta[:220]}”, mas o sistema NÃO renovou nem liberou nada para este cliente "
+                             "agora. Escreva de novo SEM dizer nem insinuar que foi renovado/liberado/ativado: responda ao que ele "
+                             "pediu e diga o que falta. Se ele já mandou pagamento e login, escreva [[LIBERAR: login]]."
+                             if motivo_r == "afirmou" else
                              " ATENÇÃO: a resposta que você ia mandar é IGUAL a uma que você JÁ mandou nesta conversa. "
                              "Responda o que o cliente disse AGORA (leia a última mensagem dele) e avance: use o que ele já "
                              "mandou, não peça de novo o que já está na conversa; se não tiver como avançar, chame o Paulo "
@@ -3933,7 +3968,9 @@ def _responder(chat, nome, minha):
                     r2, f2 = separar_saida(bruto2, ficha)
                     if vazou_raciocinio(r2):
                         raise ErroModelo("o modelo mandou o raciocínio (texto interno) no lugar da resposta, 2 vezes")
-                    if r2.strip() and (motivo_r == "vazou" or not _repetiu_ia(chat, r2)):
+                    if sou_paulo and auditor.fala_de_si(r2):
+                        r2 = auditor.sem_falar_de_si(r2, aud)
+                    if r2.strip() and (motivo_r in ("vazou", "de_si", "afirmou") or not _repetiu_ia(chat, r2)):
                         resposta, ficha_n, bruto, _bruto_ia = r2, f2, bruto2, bruto2
                         _TURNO.modelo_resposta = getattr(_TURNO, "modelo_usado", "")
                 ficha = ficha_n
@@ -4080,7 +4117,10 @@ def _responder(chat, nome, minha):
                 falso = ""
             if falso:
                 print(f"atendimento: 🛑 resposta barrada ({falso}): {resposta[:160]!r}", flush=True)
-                resposta = random.choice([  # neutra: a trava pode não ter visto uma renovação feita por outro caminho
+                resposta = ("Entendo, e sinto muito por isso 🙏 Já estou com o seu caso em prioridade para resolver agora."
+                            + ("" if pagamentos._logins_da_conversa(chat) else " Me passa o *login* que aparece no aplicativo, por favor?")
+                            ) if pagamentos.ESTORNO_RE.search(texto or "") else random.choice([
+                    # neutra: a trava pode não ter visto uma renovação feita por outro caminho
                     "Deixa eu conferir aqui no sistema se a renovação já entrou e já te confirmo 🙏",
                     "Estou conferindo a renovação aqui no sistema, um instante que já te confirmo 🙏"])
                 pagamentos.confirmar_depois(LINHA, chat)  # se já renovou (ou renovar já já), confirma sozinho
@@ -4152,7 +4192,7 @@ def _responder(chat, nome, minha):
             if resposta != antes_o:
                 _TURNO.mudancas = getattr(_TURNO, "mudancas", []) + ["📌 app/link trocado pelo oficial"]
             lk_o = oficiais.ler().get("link_pagamento") or ""
-            if erro is None and not pend and lk_o and pede_link(texto) and "http" not in resposta.lower() \
+            if erro is None and not pend and lk_o and _falta_o_link(chat, texto, lk_o) and "http" not in resposta.lower() \
                     and lk_o.split("//")[-1].split("/")[0].lower() not in resposta.lower():
                 # 🔗 o cliente PEDIU o link de pagamento e a resposta veio sem link (comprovante de 2024 no laboratório:
                 # 5 respostas sem o link): o link oficial vai junto, sempre
@@ -4231,8 +4271,8 @@ def _seguir_com_jarvis(chat, nome, pergunta, caso_id=None):
             _TURNO.perfil = None
         texto, _ = separar_saida(bruto, {})
         texto = re.sub(r"\[\[[A-Z]+[^\]]*\]\]", "", texto).strip()
-        if not texto:
-            return
+        if not texto or vazou_raciocinio(texto):
+            return  # (o ⏳ retorno.py volta ao cliente em poucos minutos)
         import oficiais
         texto = oficiais.corrigir(texto)
         try:
@@ -4243,7 +4283,8 @@ def _seguir_com_jarvis(chat, nome, pergunta, caso_id=None):
             pass
         if aud and PAPEL != "auditor":
             import auditor
-            texto = f"{auditor.assinatura()}\n{texto}"
+            texto = auditor.sem_falar_de_si(texto, aud) if auditor.fala_de_si(texto) else texto
+            texto = auditor._com_assinatura(re.sub(r"\[\[[A-Z]+[^\]]*\]\]", "", texto).strip())
         enviar(chat, texto)
         _guardar(chat, "bot", texto, caixa_papel="auditor" if aud and PAPEL != "auditor" else None)
     except Exception as x:  # noqa: BLE001

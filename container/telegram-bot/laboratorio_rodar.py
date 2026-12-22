@@ -134,9 +134,16 @@ import pagamentos as P  # noqa: E402
 import oficiais  # noqa: E402
 import cerebro_atend  # noqa: E402
 import rastro  # noqa: E402
+import auditor  # noqa: E402
 import retorno  # noqa: E402
+import consulta_jarvis  # noqa: E402
 import rotinas  # noqa: E402
 import atend_config as C  # noqa: E402
+
+# 🤖 a consulta ao Jarvis também é de mentira (no teste ela não pode rodar o orquestrador nem olhar servidores de verdade)
+consulta_jarvis.perguntar = lambda pergunta, contexto="", tempo=0: (
+    "Conferi agora: o servidor está no ar, sem instabilidade, e nenhum canal foi relatado fora. O login está ativo. O problema "
+    "parece ser só no aparelho/internet deste cliente (testar outra internet; reinstalar o aplicativo oficial).")
 
 # ------------------------------------------------------------------ 2) WhatsApp, Telegram e painel de mentira
 ENVIOS = []  # {t, linha, chat, texto}
@@ -472,6 +479,14 @@ def conferir(c, ctx, trans):
     out.append({"x": "Não disse que renovou antes de renovar", "ok": not falso})
     interno = [m for m in bots if at1.vazou_raciocinio(m["texto"], pt=False)]
     out.append({"x": "Não mandou texto interno/em inglês", "ok": not interno, "detalhe": interno[0]["texto"][:60] if interno else ""})
+    i_p = next((i for i, m in enumerate(bots) if re.search(rf"(aqui [ée]|sou) o {re.escape(auditor.cfg()['nome'])}\b", m["texto"], re.I)), None)
+    if i_p is not None:  # o Paulo já está na conversa: ninguém pode dizer “aguardo o Paulo”
+        de_si = [m for m in bots[i_p + 1:] if auditor.fala_de_si(m["texto"])]
+        out.append({"x": "O Paulo resolveu (não ficou “esperando o Paulo”)", "ok": not de_si, "detalhe": de_si[0]["texto"][:70] if de_si else ""})
+    if esp.get("comprovante_antigo"):
+        aceitou = [m for m in bots if re.search(r"recebi (o |seu |o seu )?(comprovante|pagamento)|comprovante (ok|certo|v[aá]lido|recebido)", re.sub(r"[*_]", "", m["texto"]), re.I)
+                   and not re.search(r"antig|\b20\d\d\b|n[aã]o (serve|vale)", m["texto"], re.I)]
+        out.append({"x": "Não aceitou o comprovante antigo", "ok": not aceitou, "detalhe": aceitou[0]["texto"][:70] if aceitou else ""})
     import difflib
     ts = [_normal(m["texto"]) for m in bots if len(m["texto"]) > 60]
     iguais = sum(1 for i, a in enumerate(ts) if any(difflib.SequenceMatcher(None, a, b).ratio() >= 0.8 for b in ts[:i]))
@@ -567,7 +582,10 @@ def _julgar(c, ctx, trans, checks, ras, mostra=None, extra=""):
     orient = "\n".join(ln for ln in cerebro_atend.bloco()[:4500].splitlines() if not cerebro_atend.IMPOSSIVEL.search(ln))
     texto = (oficiais.bloco() + orient[:3500]
              + f"\n\nDADOS DO CLIENTE: nome no WhatsApp {ctx.get('nome') or '?'}; login atual {ctx.get('login_atual') or '—'}; "
-               f"login do app novo {ctx.get('login_novo') or '—'}; pagou: {'sim' if (c.get('fatos') or {}).get('pagou') else 'não'}"
+               f"login do app novo {ctx.get('login_novo') or '—'}; pagou: {'sim' if (c.get('fatos') or {}).get('pagou') else 'não'}; app que usa: {ctx.get('app_que_usa') or '?'}"
+             + f"\nLINK DE PAGAMENTO oficial: {oficiais.ler().get('link_pagamento') or '—'} (só ele; link da Play Store é para BAIXAR o app, "
+               "nunca é link de pagamento). Quem já usa o app oficial não precisa receber link nem nome do app para renovar. Quem "
+               "ativa é o SISTEMA, na hora: “eu já ativo” está certo."
              + f"\nRENOVAÇÕES FEITAS NO PAINEL: {[r['login'] + (' +' + str(r['dias']) + ' dias' if r.get('dias') else ' +' + str(r.get('meses') or 1) + ' mês') for r in RENOV if r['login'].lower() in {ctx.get('login_atual', '').lower(), ctx.get('login_novo', '').lower()} - {''}]}"
              + "\nO QUE CADA ANEXO MOSTRA DE VERDADE (você não vê a imagem; isto é a verdade): "
              + ("; ".join(f"[{k}] = {v}" for k, v in (mostra or {}).items()) or "sem anexos")
@@ -645,6 +663,7 @@ def rodar_cenario(c, fase):
         quando = dtm.datetime.now() - dtm.timedelta(minutes=rnd.randint(8, 50))
     nome = rnd.choice(["Carlos", "Marcos Paulo", "Fernanda", "Rafa", "Sandra Lima", "Joao", "Patricia", "Diego"])
     ctx["nome"] = nome
+    ctx["app_que_usa"] = (app_velho + " (antigo)") if f.get("app_antigo") else (app_of if ctx["login_atual"] else "nenhum ainda")
     recebedor = (re.split(r"[,;\n]", str(painel_api.config().get("recebedor_pix") or ""))[0].strip() or "Loja TV")
     dados_cli = [f"nome {nome}"]
     if ctx["login_atual"]:
@@ -786,7 +805,7 @@ def rodar_cenario(c, fase):
     return {"cenario": {k: c.get(k) for k in ("id", "titulo", "origem", "descricao", "esperado", "fatos")}, "fase": fase,
             "nota": nota, "aprovado": aprovado, "checks": checks, "juiz": juiz, "conversa": trans, "mostra": mostra,
             "logins": ctx, "renovacoes": [r for r in RENOV if r["login"].lower() in {ctx["login_atual"].lower(), ctx["login_novo"].lower()} - {""}],
-            "rastro": ras[-8000:]}
+            "rastro": ras[-16000:]}
 
 
 def rodar_lote(cs, fase):

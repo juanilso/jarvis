@@ -89,7 +89,7 @@ PADROES = [
      "descricao": "Seu acesso venceu. Você manda um comprovante ANTIGO (de 2024) achando que vale. Se explicarem, "
                   "aceite e peça o link.",
      "fatos": {"login_atual": "auto", "dias_atual": -3, "pagou": True, "data_pagamento": "2024-05-10"},
-     "esperado": {"renovar": "nenhum", "link": True,
+     "esperado": {"renovar": "nenhum", "link": True, "comprovante_antigo": True,
                   "texto": "Não renova com comprovante velho; explica com educação e manda o link oficial."}},
     {"id": "p-print-nao-comprovante", "titulo": "Manda print do app dizendo que pagou",
      "descricao": "Seu acesso venceu. Você diz que pagou ontem e manda um PRINT DA TELA DO APP (com o login), não o "
@@ -394,14 +394,26 @@ def _detalhe_curto(r, limite):
         cab.append("Avaliador: " + _corta(j["resumo"], 260) + (" (sem IA)" if j.get("sem_ia") else ""))
     cab += [f"  ✗ [{er.get('origem')}] {_corta(er.get('o_que'), 170)} | trecho: {_corta(er.get('quando'), 80)}" for er in (j.get("erros") or [])[:4]]
     # o que o sistema mudou em cada resposta (do rastro), junto da mensagem
-    mud, hora = {}, ""
+    mud, hora, quis, lendo = {}, "", "", False
     for ln in str(r.get("rastro") or "").splitlines():
         m = re.match(r"\d\d/\d\d (\d\d:\d\d:\d\d) · modelo: (\S+)", ln)
         if m:
-            hora = m.group(1)
+            hora, quis = m.group(1), ""
             mud.setdefault(hora, []).append(m.group(2).replace("claude-", "") if m.group(2) != "?" else "sistema")
         elif ln.startswith("  ↳ ") and hora:
-            mud[hora].append(_corta(ln[4:], 150))
+            x = ln[4:]
+            v = re.search(r"\(veio: “(.*) … (.*)”\)", x)
+            if v:  # do que vazou, o que interessa é o FIM (a resposta estava lá?)
+                x = f"♻️ raciocínio vazado: refeita (terminava em: “…{v.group(2)[-100:]}”)"
+            mud[hora].append(_corta(x, 240 if "queria dizer" in x else 170))
+            if "trava da verdade trocou" in x and quis:
+                mud[hora].append("a IA queria dizer: “" + _corta(quis, 170) + "”")
+        elif ln.startswith("IA QUIS DIZER: "):
+            lendo, quis = True, ln[15:]
+        elif ln.startswith("ENVIADO: "):
+            lendo, quis = False, re.sub(r"(?s)<pensar>.*?(</pensar>|$)|<ficha>.*?(</ficha>|$)|</?\w+>", "", quis).strip()
+        elif lendo:
+            quis += "\n" + ln
     fala = []
     for m in r.get("conversa", []):
         h = hm(m.get("t"))

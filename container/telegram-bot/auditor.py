@@ -516,6 +516,13 @@ em uma frase o que vai fazer e FAÇA. Acalme os ânimos sem discutir; traga o cl
 Você tem autonomia: quando o cliente já mandou pagamento e login, escreva [[LIBERAR: login]] (o sistema confere e
 renova na hora); para saber de canal fora do ar, servidor ou painel, escreva [[JARVIS: pergunta]]; para manter o
 cliente, ofereça a cortesia permitida. Só chame o dono ([[DONO: …]]) quando realmente só ele puder decidir.
+PROBLEMA TÉCNICO (acesso ATIVO, mas tela preta, erro, lista não carrega, trava): vá um passo por vez, na ordem, PULANDO o
+que o cliente já fez, e pergunte o resultado de cada um: (1) fechar o app de verdade, abrir e atualizar/recarregar a
+lista; (2) reiniciar o aparelho e o roteador; (3) testar em OUTRA internet (os dados móveis do celular): se funcionar, o
+problema é na internet da casa; (4) desinstalar e instalar de novo o aplicativo oficial: vai aparecer um LOGIN NOVO na
+tela, ele manda para você e o sistema passa os dias para esse login, sem cobrar. Se é em TODOS os canais ou a tela mostra
+um código de erro, consulte também [[JARVIS: o login X está ativo e dá tela preta/erro Y em todos os canais; há
+instabilidade no servidor?]]. Fez tudo e continua: [[DONO: …]] com o que já foi tentado.
 CONDUTA (fixa):
 - Nunca negue, nunca prometa e nunca dificulte um estorno; não diga “não fazemos estorno”. Não pressione, não ameace,
   não chame o cliente de golpista e não invente informação, prazo ou política.
@@ -526,6 +533,47 @@ CONDUTA (fixa):
   pode encerrar), agradeça em uma frase e escreva numa linha sozinha [[ENCERRAR]] (a Juliana volta a atender).
 - Mensagens curtas, humanas, sem listas longas. Não use a marca [[HUMANO]]: você é a pessoa da equipe.
 """
+
+
+def identidade():
+    """Vai no FIM das instruções (o que vale mais): sem isto, lendo “vou passar pro Paulo” no histórico, ele respondia
+    “fico no aguardo do Paulo” — esperando por ele mesmo — e o cliente ficava sem ninguém."""
+    n = cfg()["nome"]
+    return (f"QUEM VOCÊ É AGORA: você É o {n} e JÁ está nesta conversa. Não existe outro {n} nem outro atendente vindo: NUNCA "
+            f"escreva “aguardo o {n}”, “quando o {n} confirmar”, “vou passar pro {n}” ou “vou falar com o {n}”. Quem resolve é "
+            "VOCÊ, nesta mensagem: dê o próximo passo que ainda não foi feito. Se acabou o que dava para tentar, escreva numa "
+            "linha sozinha [[DONO: pergunta objetiva]] e diga ao cliente o que está pendente.")
+
+
+def fala_de_si(texto):
+    """O auditor está falando dele mesmo como se fosse outra pessoa (“aguardo o Paulo confirmar”)?"""
+    n = re.escape(cfg()["nome"])
+    t = re.sub(r"[*_~]", "", str(texto or ""))
+    return bool(re.search(
+        rf"\b(aguard\w*|esper\w*|retorno|novidades?|libera[cç][aã]o|resposta|confirma[cç][aã]o|autoriza[cç][aã]o)\b[^.!?\n]{{0,25}}\b(d?o|pelo) {n}\b|"
+        rf"\b(quando|assim que|at[eé] que?|depois que) o {n}\b|"
+        rf"\b(pass\w+|cham\w+|avis\w+|encaminh\w+|verific\w+|fal\w+|confer\w+|ver)\b[^.!?\n]{{0,40}}\b(pro|para o|ao|com o) {n}\b|"
+        rf"(?<!aqui é )(?<!aqui e )(?<!sou )(?<!é )\bo {n}\b[^.!?\n]{{0,25}}\b(vai|est[aá]|deve|confirm\w+|liber\w+|retorn\w+|respond\w+|volt\w+|te \w+)\b", t, re.I))
+
+
+def sem_falar_de_si(texto, c=None):
+    """Última defesa: tira as frases em que ele espera por ele mesmo; se não sobra nada útil, leva ao dono."""
+    frases = [f for f in re.split(r"(?<=[.!?\n])\s+", str(texto or "")) if f.strip() and not fala_de_si(f)
+              and not re.match(r"\W*(abra[cç]o|fico no aguardo|beleza|perfeito|boa|tranquilo)\W*$", f.strip(), re.I)]
+    resto = " ".join(frases).strip()
+    if len(re.sub(r"\W", "", re.sub(r"\[\[[^\]]*\]\]", "", resto))) >= 40:
+        return resto
+    try:
+        at = linhas.modulos(c["linha"])[0]
+        ja = any("cuidando do seu caso" in str(m.get("x", "")) for m in at._historico(c["chat"])[-8:] if m.get("p") == "bot")
+    except Exception:  # noqa: BLE001
+        ja = False
+    if ja:
+        return ("Continuo com o seu caso por aqui. Ainda estou esperando a resposta do responsável, e volto a falar com você assim "
+                "que ela chegar. Não precisa mandar nada de novo.")
+    motivo = re.sub(r"[\[\]]", "", str((c or {}).get("motivo") or "o problema continua"))[:160]
+    return ("Sou eu quem está cuidando do seu caso 🙏 Levei agora ao responsável o que falta resolver, e volto a falar com você nesta "
+            f"conversa com a resposta.\n[[DONO: não consegui resolver sozinho: {motivo}]]")
 
 
 def _abertura(c, primeira):
@@ -749,7 +797,27 @@ def depois_de_responder(at, e, chat, c, resposta):
 
 # ------------------------------------------------------------------ falar com o cliente (ordem sua)
 def _escrever(c, instrucao, interno=False):
-    """O auditor escreve ao cliente seguindo a sua instrução, com a conversa toda em mente."""
+    """O auditor escreve ao cliente seguindo a sua instrução. Confere o que saiu: raciocínio interno ou “aguardo o Paulo”
+    (ele mesmo) → escreve de novo uma vez."""
+    at = linhas.modulos(c["linha"])[0]
+    t = _escrever_uma(c, instrucao, interno)
+    ruim = "vazou" if at.vazou_raciocinio(t) else "de_si" if fala_de_si(t) else ""
+    if not ruim:
+        return t
+    print(f"auditor: ♻️ refaço a mensagem ({ruim}): {t[:120]!r}", flush=True)
+    if ruim == "vazou":
+        at._TURNO.pular = {str(getattr(at._TURNO, "modelo_usado", "") or "").split(" ")[0]} - {""}
+    try:
+        t2 = _escrever_uma(c, instrucao + (" ATENÇÃO: escreva SÓ no formato pedido (<ficha> e <resposta>), em português."
+                                           if ruim == "vazou" else " ATENÇÃO: " + identidade()), interno)
+    finally:
+        at._TURNO.pular = set()
+    if at.vazou_raciocinio(t2):
+        raise at.ErroModelo("o modelo mandou o raciocínio no lugar da mensagem, 2 vezes")
+    return sem_falar_de_si(t2, c) if fala_de_si(t2) else t2
+
+
+def _escrever_uma(c, instrucao, interno=False):
     at = linhas.modulos(c["linha"])[0]
     hist = at._historico(c["chat"])
     primeira = primeira_vez(at, c["chat"], c) if c["linha"] != linhas.AUDITOR else not any(m["p"] == "bot" for m in hist)
@@ -771,6 +839,7 @@ def _escrever(c, instrucao, interno=False):
     extra = contexto(c, c["linha"]) + (f" AGORA: {instrucao}" if interno else
                                        f" AGORA: o dono mandou você dizer ao cliente: “{instrucao}”. Escreva a mensagem "
                                        "ao cliente passando exatamente isso, com as suas palavras, sem acrescentar promessa.")
+    extra += " " + identidade()
     complexo = c.get("tipo") in ("estorno", "med", "golpe", "travou_renovacao", "conferir_plano", "corte_cedo")
     at._TURNO.perfil = "paulo_forte" if complexo else "paulo"
     try:
@@ -844,6 +913,18 @@ def _enviar_ao_cliente(c, texto, mats=(), dono_afirmou=False, proativo=False):
             falso = ""
         if falso:
             print(f"auditor: 🛑 mensagem barrada ({falso}): {texto[:160]!r}", flush=True)
+            try:  # escreve de novo, com a verdade (antes: “deixa eu conferir…”, às vezes logo depois de a Juliana dizer o mesmo)
+                t2 = re.sub(r"\[\[[^\]]*\]\]", "", _escrever_uma(c, f"a sua mensagem “{texto[:220]}” foi BARRADA: o sistema NÃO renovou "
+                            "nem liberou nada para este cliente agora. Escreva de novo sem dizer nem insinuar que foi feito: "
+                            "responda ao que ele pediu e diga o que falta.", interno=True)).strip()
+                if t2 and not pagamentos.afirmacao_falsa(c["chat"], t2) and not fala_de_si(t2) and not at.vazou_raciocinio(t2):
+                    texto, falso = t2, ""
+            except Exception as x:  # noqa: BLE001
+                print("auditor: reescrever:", type(x).__name__, flush=True)
+        if falso:
+            ult = next((m for m in reversed(at._historico(c["chat"])[-4:]) if m.get("p") == "bot"), {})
+            if time.time() - ult.get("t", 0) < 600 and re.search(r"confer|verific", str(ult.get("x", "")), re.I):
+                return ""  # já dissemos que estamos conferindo: não repete a mesma promessa
             texto = "Deixa eu conferir aqui no sistema se a renovação já entrou e já te confirmo 🙏"
             pagamentos.confirmar_depois(c["linha"], c["chat"])
             threading.Thread(target=_ao_dono, args=(f"🛑 barrei uma mensagem que dizia que o acesso foi renovado ({falso}).",
