@@ -274,8 +274,8 @@ services:
     mem_limit: 1g
     restart: unless-stopped
 
-  # Leitor de pagamentos (opcional): lê na SUA conta do Telegram só a conversa com o bot de pagamentos
-  # (@DastDePixPartnerBot) e repassa ao Jarvis. ./pagamentos-configurar.sh
+  # Leitor de pagamentos (opcional): lê na SUA conta do Telegram só a conversa com o bot de pagamentos (de qualquer
+  # gateway) e repassa ao Jarvis. ./pagamentos-configurar.sh · trocar de bot: ./pagamentos-configurar.sh bot @usuario
   leitor:
     image: jarvis-dev:latest
     container_name: jarvis-leitor-pagamentos

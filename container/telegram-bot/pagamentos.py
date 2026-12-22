@@ -1,7 +1,9 @@
-"""Pagamentos FastFlow (mensagem do Telegram) -> confere o login no painel -> confirma ou pede o login no WhatsApp.
+"""Pagamentos (aviso no Telegram, de qualquer gateway: aviso_pagamento.py) -> confere o login no painel -> confirma ou pede o login no WhatsApp.
 
 Regras fixas (nada aqui é decidido pelo modelo de IA):
 - cada pagamento (#id) é processado UMA vez;
+- o Status do aviso manda: “renovado” (o sistema do dono já renovou) → o Jarvis NÃO renova, só anota; “não renovado” →
+  ele resolve; Status que não dá para entender → não renova sozinho (confere no painel e, se preciso, chama o dono);
 - "Nome informado" só é tratado como login se o painel confirmar que o login existe;
 - cada pagamento novo renova pela API (mesmo se o cliente ainda tem dias: quem paga adiantado ganha os dias a mais);
   se a API falhar, tenta de novo sozinho e avisa você;
@@ -128,7 +130,18 @@ def _valor(txt):
 
 
 def ler_mensagem(texto):
-    """Extrai os dados de uma mensagem 'PAGAMENTO FASTFLOW RECEBIDO'. Devolve None se não for uma."""
+    """Extrai os dados do aviso de pagamento (formato novo, de qualquer gateway, ou o antigo do FastFlow). None se não for."""
+    import aviso_pagamento
+    novo = aviso_pagamento.ler(texto)
+    velho = _ler_fastflow(texto)
+    if velho:
+        novo = novo or {}
+        return dict(velho, gateway="FastFlow", status=novo.get("status", ""), renovou=novo.get("renovou", ""))
+    return novo
+
+
+def _ler_fastflow(texto):
+    """O formato antigo: 'PAGAMENTO FASTFLOW RECEBIDO' + 'FastFlow #123'."""
     if not texto or "FASTFLOW" not in texto.upper() or "RECEBIDO" not in texto.upper():
         return None
     linha = lambda rotulo: (re.search(rf"{rotulo}\s*:?\s*(.+)", texto, re.I) or [None, None])[1]  # noqa: E731
@@ -263,9 +276,16 @@ def simular(texto):
     linhas = ["🧪 TESTE (nada foi renovado nem enviado)"]
     pag = ler_mensagem(texto)
     if not pag:
-        return ("🧪 Não reconheci como mensagem de pagamento. Ela precisa ter “FASTFLOW” e “RECEBIDO”, o número "
-                "(“FastFlow #123”) e uma linha “Telefone: …” com DDD.")
-    linhas.append(f"• Pagamento #{pag['id']} · {pag['pagador'] or '-'} · +{pag['telefone']} · R$ {pag.get('valor') or '?'}")
+        return ("🧪 Não reconheci como aviso de pagamento. Ele precisa começar com “Pagamento recebido” e ter as linhas "
+                "“Pagador: …”, “Valor: …” e “Nome informado: …” (ou “Telefone: …”).")
+    linhas.append(f"• Pagamento #{pag['id']} · {pag.get('gateway')} · {pag['pagador'] or '-'} · "
+                  f"{'+' + pag['telefone'] if pag['telefone'] else 'sem telefone'} · R$ {pag.get('valor') or '?'}")
+    if pag.get("renovou"):
+        linhas.append(f"• Status: “{pag['status'] or '(não veio)'}” → " + {
+            "renovado": "✅ o SEU sistema já renovou: o Jarvis NÃO renova de novo, só anota para responder o cliente",
+            "nao": "o seu sistema NÃO renovou: o Jarvis resolve (abaixo)",
+            "pendente": "ainda pendente: o Jarvis não renova; confere no painel em 10 min",
+            "?": "⚠️ não entendi se renovou: o Jarvis não renova sozinho; confere no painel em 10 min e te chama"}[pag["renovou"]])
     with _lock:
         ja = pag["id"] in _ler().get("processados", {})
     if ja:
@@ -289,28 +309,42 @@ def simular(texto):
         try:
             info = painel_api.consultar(cand)
             linhas.append(f"• Login {cand}: ✅ existe · vence {info.get('vencimento')} · {info.get('telas') or '?'} tela(s)")
-            if meses:
+            if meses and pag.get("renovou") in ("", None, "nao"):
                 linhas.append(f"• Faria: renovar {cand} por {round(meses * 30)} dias"
                               + (f" com {telas} tela(s)" if telas else "") + " pela API (tudo certo para a renovação).")
             if not str(painel_api.config().get("acao_renovar") or "").strip():
                 linhas.append("• ⚠️ “Ação de renovar” está vazia na configuração: a renovação falharia.")
         except painel_api.ErroPainel as e:
             linhas.append(f"• Login “{cand}”: ❌ {e}" + (" → trataria como sem login" if e.nao_encontrado else ""))
+    if pag.get("renovou") in ("pendente", "?"):
+        return "\n".join(linhas)
     linhas.append("• Cliente: " + ("receberia mensagem (" + str(painel_api.config().get('linha_aviso', '1')) + ")"
                                   if avisar_ativo() else "📴 não recebe nada agora; o robô responde quando ele chamar"))
     return "\n".join(linhas)
+
+
+def _achar_pid(arg):
+    """O que você digitou (“881”, “#881”, “mercadopago-881”) → a chave do pagamento guardado."""
+    a = str(arg or "").strip().lstrip("#").strip().lower()
+    with _lock:
+        d = _ler()
+    chaves = list(d.get("recebidos", {})) + [k for k in d.get("textos", {}) if k not in d.get("recebidos", {})]
+    if a in {k.lower() for k in chaves}:
+        return next(k for k in chaves if k.lower() == a)
+    fim = [k for k in chaves if k.lower().endswith("-" + a)] if a else []
+    return fim[0] if len(fim) == 1 else a
 
 
 def refazer(arg):
     """“/pagamentos refazer 172685” (texto guardado) ou “/pagamentos refazer <mensagem colada>”: processa DE VERDADE."""
     arg = (arg or "").strip()
     if not ler_mensagem(arg):
-        pid = re.sub(r"\D", "", arg)
+        pid = _achar_pid(arg)
         with _lock:
             arg = _ler().get("textos", {}).get(pid, "")
         if not arg:
             return ("Não tenho a mensagem desse pagamento guardada. Mande “/pagamentos refazer” e cole a mensagem "
-                    "do FastFlow inteira logo abaixo.")
+                    "de pagamento inteira logo abaixo.")
         with _lock:
             rec = _ler().get("recebidos", {}).get(pid, {})
         if rec.get("situacao") == "renovado":
@@ -332,7 +366,7 @@ def recebidos(dias=7):
 def pendentes_texto():
     with _lock:
         rec = [x for x in _ler().get("recebidos", {}).values()
-               if x["situacao"] in ("sem_login", "falhou") and time.time() - x["ts"] < 7 * 86400]
+               if x["situacao"] in ("sem_login", "falhou", "conferir") and time.time() - x["ts"] < 7 * 86400]
     if not rec:
         return "Nenhum pagamento sem login ou com falha nos últimos 7 dias. ✅"
     return "⏳ Pagamentos sem login / com falha (7 dias):\n" + "\n".join(
@@ -359,7 +393,7 @@ def _avisar_cliente_recebido(r, msg):
 def completar_login(pid, login):
     """/pagamentos login 172685 90045297 → renova esse login com aquele pagamento (sem login) e avisa o cliente."""
     import painel_api
-    pid = re.sub(r"\D", "", str(pid or ""))
+    pid = _achar_pid(pid)
     with _lock:
         r = dict(_ler().get("recebidos", {}).get(pid) or {})
     if not r:
@@ -525,10 +559,11 @@ def status_texto(n=10):
         rec = sorted(_ler().get("recebidos", {}).values(), key=lambda x: x["ts"], reverse=True)[:n]
     if not rec:
         return "Nenhum pagamento processado ainda nesta versão."
-    icone = {"renovado": "✅", "sem_login": "⏳", "falhou": "⚠️"}
+    icone = {"renovado": "✅", "sem_login": "⏳", "falhou": "⚠️", "conferir": "❓"}
     return "💰 Últimos pagamentos:\n" + "\n".join(
         f"{icone.get(x['situacao'], '•')} #{x['id']} · {time.strftime('%d/%m %H:%M', time.localtime(x['ts']))} · "
         f"R$ {x.get('valor') or '?'} · {x.get('login') or 'sem login'} · {x['situacao']}"
+        + (" (pelo seu sistema)" if x.get("origem") == "sistema" and x["situacao"] == "renovado" else "")
         + (f" até {x['vencimento']}" if x.get("vencimento") and x["situacao"] == "renovado" else "") for x in rec) + \
         f"\nModo: {'📤 avisa o cliente' if avisar_ativo() else '📴 passivo (espera o cliente chamar)'} · planos: " + \
         ", ".join(f"R$ {v:g}={m:g}m" + (f":{t}t" if t else "") for v, (m, t) in sorted(planos_detalhe().items()))
@@ -541,7 +576,8 @@ def _registrar(pag, login, situacao, vencimento=None, telas=None):
         r = d.setdefault("recebidos", {})
         r[str(pag["id"])] = {"id": str(pag["id"]), "tel": _tel(pag.get("telefone")), "telefone": pag.get("telefone"),
                              "login": login, "situacao": situacao, "vencimento": vencimento, "telas": telas,
-                             "valor": pag.get("valor"), "pagador": pag.get("pagador"), "ts": time.time()}
+                             "valor": pag.get("valor"), "pagador": pag.get("pagador"), "ts": time.time(),
+                             **{k: pag[k] for k in ("gateway", "data", "status") if pag.get(k)}}
         d["recebidos"] = dict(sorted(r.items(), key=lambda kv: kv[1]["ts"])[-1500:])
         _salvar(d)
 
@@ -774,6 +810,9 @@ def _validar_comprovante(c, max_dias=3):
 def _renovar_por_comprovante(chat, login, info, c, texto):
     """Renova com base no comprovante. Fica marcado “a conciliar”: quando o FastFlow avisar o pagamento, não renova
     de novo; se ele não aparecer em 24 h, o resumo pede para você conferir."""
+    ja = _pago_e_ja_renovado(chat, login, info, c, texto)
+    if ja is not None:
+        return ja
     _anotar_exp(login, info)  # vencimento de ANTES da renovação (a trava da verdade confere a subida depois)
     imp = _impressao(c)
     pag = {"id": "comp-" + imp[:8], "telefone": re.sub(r"\D", "", _tel_do_chat(chat)) or "", "valor": c["valor"],
@@ -797,7 +836,7 @@ def _renovar_por_comprovante(chat, login, info, c, texto):
     import atendimento
     atendimento.lembrar_login(chat, login)
     _relatar(f"🧾 renovei {login} pelo COMPROVANTE (R$ {c['valor']:g}, {c.get('data')}, pagador {c.get('pagador') or '?'}"
-             f", id {c.get('id') or '?'}) · {resumo}. Aguardando o pagamento aparecer no FastFlow para conciliar.",
+             f", id {c.get('id') or '?'}) · {resumo}. Aguardando o aviso desse pagamento no Telegram para conciliar.",
              "ok" if ok else "precisa")
     return msg + _dica_app(chat, login) if ok and msg else msg
 
@@ -1610,6 +1649,10 @@ def varrer_pendentes():
     with _lock:
         d = _ler()
     agora = time.time()
+    try:
+        resolver_incertos()
+    except Exception as x:  # noqa: BLE001
+        print("pagamentos: status incerto:", type(x).__name__, str(x)[:120], flush=True)
     chats = {c for c, a in d.get("aguardando", {}).items() if a.get("comprovante") and agora - a.get("ts", agora) < 2 * 86400}
     pend = [r for r in d.get("recebidos", {}).values() if r.get("situacao") in ("sem_login", "falhou")
             and agora - r.get("ts", 0) < 7 * 86400]
@@ -2208,7 +2251,7 @@ def comprovantes_sem_fastflow():
             _salvar(d)
     for x in out:
         _relatar(f"🧾 {x['login']} foi renovado pelo comprovante (R$ {x['valor']:g}, {x.get('data')}, pagador "
-                 f"{x.get('pagador') or '?'}, id {x.get('id') or '?'}) e o pagamento NÃO apareceu no FastFlow em 24 h. "
+                 f"{x.get('pagador') or '?'}, id {x.get('id') or '?'}) e o aviso desse pagamento NÃO chegou no Telegram em 24 h. "
                  "Confira no banco.", "precisa", f"conc-{x['login']}")
     return out
 
@@ -2241,6 +2284,7 @@ def fato_para_ia(chat):
     with _lock:
         d = _ler()
         rec = [x for x in d.get("recebidos", {}).values() if x["situacao"] == "renovado" and time.time() - x["ts"] < 2 * 86400
+               and x.get("login")
                and ((tel and x.get("tel") == tel) or x.get("chat") == chat or (sabido and (x.get("login") or "").lower() == sabido))]
         if not rec:
             return extra
@@ -2341,6 +2385,22 @@ def atender_cliente(chat, texto):
                 _salvar(d)
         return _texto("pag_ja_renovado", None, nome, valor=valor, login=p["login"], vencimento=venc,
                       telas=f" ({telas} tela{'s' if str(telas) != '1' else ''})" if telas else "")
+    if p["situacao"] == "renovado":  # o seu sistema renovou, mas o aviso não trouxe um login que o painel reconheça
+        _fato(chat, f"PAGAMENTO RECEBIDO ({valor}) e JÁ RENOVADO pelo sistema. Não peça comprovante nem pagamento. Pergunte só qual é o "
+                    "login que ele usa, para confirmar a validade.")
+        return None
+    if p["situacao"] == "conferir" and p.get("login"):
+        try:
+            info_c = painel_api.consultar(p["login"])
+        except painel_api.ErroPainel:
+            info_c = {}
+        if _cobre(p, info_c.get("exp")):
+            with _lock:
+                d = _ler()
+                if p["id"] in d.get("recebidos", {}):
+                    d["recebidos"][p["id"]].update(situacao="renovado", origem="sistema", vencimento=info_c.get("vencimento"), avisado=True)
+                    _salvar(d)
+            return _texto("pag_ja_renovado", None, nome, valor=valor, login=p["login"], vencimento=info_c.get("vencimento"), telas="")
     if p["situacao"] == "sem_login":
         with _lock:
             d = _ler()
@@ -2353,8 +2413,10 @@ def atender_cliente(chat, texto):
         if ag.get("login") and time.time() - ag.get("ts", 0) < 2 * 86400:  # o login ele já mandou antes: não pede de novo
             return concluir_pendente(chat, ag["login"])
         return _texto("pag_pedir_login", None, nome, valor=valor)
-    _relatar(f"#{p['id']}: o cliente {p.get('login') or ''} (+{p.get('telefone')}) chamou dizendo que pagou, e a "
-             "renovação automática tinha falhado. Renove manualmente.", "precisa", f"ren-{p['id']}")
+    _relatar(f"#{p['id']}: o cliente {p.get('login') or ''} (+{p.get('telefone')}) chamou dizendo que pagou, e "
+             + (f"o Status do aviso veio como “{p.get('status') or '(vazio)'}”. Renove: /pagamentos login {p['id']} {p.get('login') or 'LOGIN'}"
+                if p["situacao"] == "conferir" else "a renovação automática tinha falhado. Renove manualmente."),
+             "precisa", f"ren-{p['id']}")
     return _texto("pag_liberando", None, nome, valor=valor, login=p.get("login"))
 
 
@@ -2451,6 +2513,19 @@ def liberar(login, pag, ja_conferido=None, chat=None, retentativa=False, dono=Fa
         return None, "o cliente pediu ESTORNO deste pagamento: não renovei (decida no 🕵️ caso)", False
     if ja_conferido:
         _anotar_exp(login, ja_conferido)
+    if not dono and not retentativa:
+        with _lock:
+            rec_a = dict(_ler().get("recebidos", {}).get(str(pag.get("id"))) or {})
+        inf_a = (ja_conferido or painel_api.consultar(login)) if rec_a.get("status") else {}
+        if rec_a.get("status") and _ja_aplicado(dict(rec_a, valor=pag.get("valor")), inf_a):
+            # o login só chegou agora, mas o painel já mostra os dias deste pagamento (você renovou à mão?): não soma de novo
+            _registrar(dict(pag, **{k: rec_a[k] for k in ("gateway", "data", "status") if rec_a.get(k)}), login, "renovado",
+                       inf_a.get("vencimento"), inf_a.get("telas"))
+            _relatar(f"❓ #{pag['id']} · {login}: o painel já mostrava vencimento em {inf_a.get('vencimento')}, então não renovei de novo. "
+                     "Se o cliente pagou adiantado e faltou somar, renove pelo 📋 Status.", "precisa", f"ren-{pag['id']}")
+            return (_texto("pag_confirmado", pag, nome, login=login, vencimento=inf_a.get("vencimento"),
+                           valor=f"R$ {pag['valor']:.2f}".replace(".", ",") if pag.get("valor") else "seu pagamento"),
+                    f"já estava com dias até {inf_a.get('vencimento')}: não renovei de novo", True)
     meses, telas, v_plano, exato = plano_para_valor(pag.get("valor"))
     valor = f"R$ {pag.get('valor'):.2f}".replace(".", ",") if pag.get("valor") else "o valor"
     info = ja_conferido or painel_api.consultar(login)
@@ -2501,7 +2576,12 @@ def processar(texto, fonte="telegram", forcar=False):
         return processar_med(med, fonte)
     pag = ler_mensagem(texto)
     if not pag:
-        return {"ok": False, "erro": "não é uma mensagem de pagamento FastFlow reconhecida"}
+        return {"ok": False, "erro": "não é um aviso de pagamento reconhecido"}
+    if pag.get("renovou"):
+        with _lock:
+            repetido = pag["id"] in _ler()["processados"]
+        if repetido and not forcar:  # o mesmo aviso de novo: só interessa se o Status mudou (“não renovado” → “renovado”)
+            return _status_mudou(pag) or {"ok": True, "repetido": True, "id": pag["id"]}
     with _lock:
         d = _ler()
         if pag["id"] in d["processados"] and not forcar:
@@ -2514,9 +2594,20 @@ def processar(texto, fonte="telegram", forcar=False):
         _relatar(f"#{pag['id']} · {pag['pagador']} · +{pag['telefone']} · R$ {pag.get('valor') or '?'} · login informado: "
                  f"{pag['nome_informado'] or '-'} (automação de pagamentos DESLIGADA no 📱: não renovei)", "precisa")
         return {"ok": True, "id": pag["id"], "resumo": "automação desligada: só avisei você", "whatsapp": "não enviado"}
+    if pag.get("renovou"):
+        with _lock:
+            d = _ler()
+            d["sistema_renova"] = time.time()  # o seu sistema também renova: antes de renovar por comprovante, confere
+            _salvar(d)
+    if pag.get("renovou") == "renovado":
+        return _sistema_renovou(pag, fonte)
+    if pag.get("renovou") in ("pendente", "?"):
+        return _status_incerto(pag)
     ativo = avisar_ativo()
     mod_aviso, n_linha = _modulo_aviso() if ativo else (atendimento, 1)
-    chat = mod_aviso.chat_do_telefone(pag["telefone"]) if ativo else (re.sub(r"\D", "", pag["telefone"]) + "@c.us")
+    ativo = ativo and bool(pag["telefone"])  # aviso sem telefone: não há para quem escrever
+    chat = (mod_aviso.chat_do_telefone(pag["telefone"]) if ativo else re.sub(r"\D", "", pag["telefone"]) + "@c.us"
+            if pag["telefone"] else "")
     nome = _primeiro_nome(pag["pagador"])
     login, info = None, None
     for cand in [c for c in (pag.get("login"), pag["nome_informado"]) if c]:  # linha “Login:” primeiro
@@ -2555,9 +2646,17 @@ def processar(texto, fonte="telegram", forcar=False):
         _relatar(f"💸 #{pag['id']} · R$ {pag.get('valor')} · {pag['pagador']}: o pagamento apareceu, mas este cliente pediu ESTORNO. "
                  f"Não renovei o {login}: decida no caso da 🕵️ auditoria.", "precisa", f"est-{pag['id']}")
         return {"ok": True, "id": pag["id"], "login": login, "resumo": "cliente pediu estorno: não renovei", "whatsapp": "-"}
+    if login and pag.get("renovou") == "nao" and _ja_aplicado(pag, info, fonte):
+        # aviso recuperado (o leitor ficou desligado, ou acabou de ser ligado): você pode ter renovado à mão nesse meio tempo
+        _registrar(pag, login, "conferir", info.get("vencimento"))
+        _relatar(f"❓ #{pag['id']} · {login} · R$ {pag.get('valor')} · {pag['pagador']}: o aviso diz “{pag['status']}”, mas o painel já "
+                 f"mostra vencimento em {info.get('vencimento')}. Não renovei para não dar dias em dobro. Se faltou renovar: "
+                 f"/pagamentos login {pag['id']} {login}", "precisa", f"ren-{pag['id']}")
+        return {"ok": True, "id": pag["id"], "login": login, "resumo": "já está com dias no painel: não renovei, confira", "whatsapp": "-"}
     if login:
         msg, resumo, ok = liberar(login, pag, info, chat=(chat_ag or chat) if (ativo or chat_ag) else None)
-        atendimento.lembrar_login(chat_ag or chat, login, pag["telefone"])
+        if chat_ag or chat:
+            atendimento.lembrar_login(chat_ag or chat, login, pag["telefone"])
         if chat_ag:  # o cliente está esperando: avisa ele mesmo no modo passivo
             with _lock:
                 d = _ler()
@@ -2595,9 +2694,269 @@ def processar(texto, fonte="telegram", forcar=False):
             enviado, ok = f"⚠️ WhatsApp não enviado ({type(e).__name__})", False
     _relatar(f"#{pag['id']} · {pag['pagador']} · +{pag['telefone']} · R$ {pag.get('valor') or '?'} · login: "
              f"{login or '(não informado)'} · {resumo} · {enviado}", "ok" if ok and login else "info" if ok else "precisa")
-    rotinas.registrar({"id": f"pag-{pag['id']}", "rotina": f"Pagamento FastFlow #{pag['id']}", "acao": "pagamento",
+    rotinas.registrar({"id": f"pag-{pag['id']}", "rotina": f"Pagamento {pag.get('gateway') or 'FastFlow'} #{pag['id']}", "acao": "pagamento",
                        "projeto": "", "ok": ok, "resultado": f"{resumo} · {enviado}"})
     return {"ok": ok, "id": pag["id"], "login": login, "resumo": resumo, "whatsapp": enviado}
+
+
+def _cobre(pag, exp, folga=2):
+    """O vencimento no painel já inclui este pagamento? (vai além do dia do pagamento + o plano comprado)"""
+    import aviso_pagamento
+    dias = (plano_para_valor(pag.get("valor"))[0] or 0) * 30
+    t = aviso_pagamento.quando(pag.get("data")) or pag.get("ts") or time.time()
+    return bool(dias and exp and float(exp) >= t + (dias - folga) * 86400)
+
+
+def _aviso_velho(pag, fonte="", minutos=20):
+    """O aviso não é de agora (o leitor ficou desligado e recuperou as últimas 24 h)?"""
+    import aviso_pagamento
+    t = aviso_pagamento.quando(pag.get("data"))
+    return bool("recuperada" in str(fonte) if t is None else time.time() - t > minutos * 60)
+
+
+def _ja_aplicado(pag, info, fonte=""):
+    """Aviso ANTIGO dizendo “não renovado”, mas o painel já mostra os dias: alguém renovou depois."""
+    return _aviso_velho(pag, fonte) and _cobre(pag, (info or {}).get("exp"))
+
+
+def _login_do_aviso(pag):
+    """(login, info) do aviso. O painel confirma; com o painel fora do ar, vale o que o aviso diz."""
+    import painel_api
+    for cand in [c for c in (pag.get("login"), pag.get("nome_informado")) if c and LOGIN_RE.match(c)]:
+        if not painel_api.configurado():
+            return cand, {}
+        try:
+            info = painel_api.consultar(cand)
+            return info.get("login") or cand, info
+        except painel_api.ErroPainel as e:
+            if not e.nao_encontrado:
+                return cand, {}
+    return None, {}
+
+
+def _em_dobro(login, info, comp=None, venc_antes=None):
+    """Depois de o Jarvis renovar, o seu sistema também renovou? (o vencimento passou do que um plano só daria)"""
+    exp = float((info or {}).get("exp") or 0)
+    if not exp:
+        return False
+    if venc_antes:
+        return exp > venc_antes + 5 * 86400
+    with _lock:
+        base = (_ler().get("exp_visto", {}).get(str(login).lower()) or {}).get("exp") or 0
+    t = (comp or {}).get("ts") or time.time()
+    return exp > max(base, t) + ((plano_para_valor((comp or {}).get("valor"))[0] or 1) * 30 + 5) * 86400
+
+
+def _sistema_renovou(pag, fonte=""):
+    """✅ O aviso diz que o SEU sistema já renovou: o Jarvis não renova. Guarda, para responder o cliente quando ele chamar e
+    para o comprovante deste mesmo pagamento não renovar de novo."""
+    import atendimento
+    import rotinas
+    login, info = _login_do_aviso(pag)
+    chat_ag, _ag = _casar_aguardando(pag)
+    comp = _conciliar(pag, login)
+    quem = f"#{pag['id']} · {pag.get('gateway')} · {pag['pagador'] or '-'} · R$ {pag.get('valor') or '?'} · login: {login or '(não achei)'}"
+    _registrar(pag, login, "renovado", info.get("vencimento"), info.get("telas"))
+    with _lock:
+        d = _ler()
+        d["recebidos"][pag["id"]].update({"origem": "sistema"}, **({"chat": chat_ag or comp.get("chat")} if chat_ag or comp else {}))
+        if comp:
+            d["recebidos"][pag["id"]]["avisado"] = True
+        _salvar(d)
+    if comp and login and _em_dobro(login, info, comp):
+        resumo = f"⚠️ renovado DUAS vezes: por mim (comprovante) e pelo seu sistema. O {login} vence {info.get('vencimento')}: confira"
+        _relatar(f"{quem} · {resumo}", "precisa", f"dobro-{pag['id']}")
+        return {"ok": True, "id": pag["id"], "login": login, "resumo": resumo, "whatsapp": "-"}
+    resumo = "o seu sistema já renovou" + (f" (vence {info['vencimento']})" if info.get("vencimento") else "") + ": não renovei de novo"
+    enviado = "-"
+    if login and (pag["telefone"] or chat_ag):
+        atendimento.lembrar_login(chat_ag or re.sub(r"\D", "", pag["telefone"]) + "@c.us", login, pag["telefone"])
+    if _pediu_o_dinheiro(chat_ag or re.sub(r"\D", "", pag["telefone"]) + "@c.us"):
+        _relatar(f"💸 {quem}: este cliente pediu ESTORNO e o seu sistema renovou. Decida no caso da 🕵️ auditoria.", "precisa",
+                 f"est-{pag['id']}")
+    elif login and info.get("vencimento") and not comp and (
+            chat_ag or (avisar_ativo() and pag["telefone"] and not _aviso_velho(pag, fonte))):
+        try:
+            valor = f"R$ {pag['valor']:.2f}".replace(".", ",") if pag.get("valor") else "seu pagamento"
+            msg = _texto("pag_renovado", None, _primeiro_nome(pag["pagador"]), valor=valor, login=login,
+                         vencimento=info["vencimento"])
+            mod, _n = (atendimento, 1) if chat_ag else _modulo_aviso()
+            alvo = chat_ag or mod.chat_do_telefone(pag["telefone"])
+            atendimento.caixa_registrar(alvo, "sistema", msg)
+            enviado = mod.enviar_sistema(alvo, msg, agora=_pagou_agora(pag))
+            with _lock:
+                d = _ler()
+                d["recebidos"][pag["id"]].update(avisado=True, chat=alvo)
+                d.get("aguardando", {}).pop(alvo, None)
+                d.get("pendentes", {}).pop(alvo, None)
+                _salvar(d)
+        except Exception as x:  # noqa: BLE001
+            enviado = f"⚠️ WhatsApp não enviado ({type(x).__name__})"
+    _relatar(f"{quem} · {resumo}" + (f" · {enviado}" if enviado != "-" else ""), "ok" if login else "info")
+    rotinas.registrar({"id": f"pag-{pag['id']}", "rotina": f"Pagamento {pag.get('gateway')} #{pag['id']}", "acao": "pagamento",
+                       "projeto": "", "ok": True, "resultado": resumo})
+    return {"ok": True, "id": pag["id"], "login": login, "resumo": resumo, "whatsapp": enviado}
+
+
+def _status_incerto(pag):
+    """❓ Status pendente ou que não dá para entender: não renova (poderia ser em dobro). `resolver_incertos` volta nele."""
+    login, info = _login_do_aviso(pag)
+    if login and _cobre(pag, info.get("exp")):
+        return _sistema_renovou(pag)
+    _registrar(pag, login, "conferir", info.get("vencimento"))
+    return {"ok": True, "id": pag["id"], "login": login, "whatsapp": "-",
+            "resumo": f"o Status veio como “{pag.get('status') or '(vazio)'}”: não renovei; confiro no painel em 10 min"}
+
+
+def _status_mudou(pag):
+    """O aviso foi editado/reenviado com outro Status."""
+    with _lock:
+        rec = dict(_ler().get("recebidos", {}).get(pag["id"]) or {})
+    if pag["renovou"] == "nao" and rec.get("situacao") == "conferir" and not rec.get("conferir_avisado"):
+        with _lock:
+            d = _ler()
+            d["processados"].pop(pag["id"], None)
+            _salvar(d)
+        return processar(_montar(pag), "status mudou")
+    if pag["renovou"] != "renovado" or not rec or rec.get("origem") == "sistema":
+        return None
+    if rec["situacao"] in ("sem_login", "falhou", "conferir"):
+        r = _sistema_renovou(dict(pag, login=pag.get("login") or rec.get("login") or ""))
+        if rec.get("chat"):
+            with _lock:
+                d = _ler()
+                d["recebidos"][pag["id"]].setdefault("chat", rec["chat"])
+                d.get("pendentes", {}).pop(rec["chat"], None)
+                _salvar(d)
+        return r
+    if rec["situacao"] == "renovado":  # o Jarvis já tinha renovado e agora o sistema diz que renovou também
+        with _lock:
+            d = _ler()
+            d["recebidos"][pag["id"]]["origem"] = "sistema"
+            _salvar(d)
+        login, info = _login_do_aviso(dict(pag, login=rec.get("login") or ""))
+        try:
+            antes = time.mktime(time.strptime(str(rec.get("vencimento"))[:10], "%d/%m/%Y"))
+        except (ValueError, OverflowError):
+            antes = None
+        mesma = str(rec.get("vencimento"))[:10] == str(info.get("vencimento"))[:10]
+        if login and antes and not mesma and _em_dobro(login, info, venc_antes=antes):
+            _relatar(f"⚠️ #{pag['id']} · {login}: eu renovei até {rec.get('vencimento')} e o seu sistema renovou também "
+                     f"(agora vence {info.get('vencimento')}). Confira se foi em dobro.", "precisa", f"dobro-{pag['id']}")
+            return {"ok": True, "id": pag["id"], "login": login, "resumo": "⚠️ pode ter renovado em dobro: confira", "whatsapp": "-"}
+    return None
+
+
+def _montar(pag):
+    """O aviso de volta em texto (para processar de novo com o Status novo)."""
+    with _lock:
+        t = _ler().get("textos", {}).get(pag["id"], "")
+    linhas = [x for x in t.splitlines() if not re.match(r"^\W*(status|situa[cç][aã]o)\b", x, re.I)]
+    return "\n".join(linhas + [f"Status: {pag.get('status')}"])
+
+
+def resolver_incertos():
+    """❓ Avisos com Status pendente/ilegível há mais de 10 min: o painel já mostra os dias → resolvido; senão, chama você."""
+    import painel_api
+    with _lock:
+        rec = [dict(x) for x in _ler().get("recebidos", {}).values() if x.get("situacao") == "conferir"
+               and not x.get("conferir_avisado") and 600 < time.time() - x["ts"] < 3 * 86400]
+    for r in rec:
+        info = {}
+        if r.get("login"):
+            try:
+                info = painel_api.consultar(r["login"])
+            except painel_api.ErroPainel as e:
+                if not e.nao_encontrado:
+                    continue  # painel fora do ar: tenta na próxima volta
+        aplicado = _cobre(r, info.get("exp"))
+        with _lock:
+            d = _ler()
+            x = d["recebidos"].get(r["id"])
+            if not x or x.get("situacao") != "conferir":
+                continue
+            if aplicado:
+                x.update(situacao="renovado", origem="sistema", vencimento=info.get("vencimento"))
+            else:
+                x["conferir_avisado"] = time.time()
+            _salvar(d)
+        if not aplicado:
+            _relatar(f"❓ #{r['id']} · {r.get('gateway') or ''} · {r.get('pagador') or '-'} · R$ {r.get('valor')} · login "
+                     f"{r.get('login') or '(não informado)'}: o Status do aviso veio como “{r.get('status') or '(vazio)'}” e o painel não "
+                     f"mostra a renovação. Para eu renovar: /pagamentos login {r['id']} {r.get('login') or 'LOGIN'}",
+                     "precisa", f"ren-{r['id']}")
+
+
+def _pago_e_ja_renovado(chat, login, info, c, texto):
+    """O comprovante é de um pagamento que JÁ renovou (o aviso chegou e o seu sistema, ou eu, renovou)? Então não renova de
+    novo: usa o comprovante, liga o cliente a esse pagamento e responde. Devolve a mensagem, "" (a IA responde) ou None."""
+    if not c.get("ts") or not c.get("valor"):
+        return None
+    tel = _tel_do_chat(chat)
+    imp = _impressao(c)
+    dia = str(c.get("data") or "")[:10]
+
+    def mesmo_dia(r):
+        d_r = str(r.get("data") or "")[:10]
+        return d_r == dia if re.match(r"\d{2}/\d{2}/\d{4}", d_r) and re.match(r"\d{2}/\d{2}/\d{4}", dia) else \
+            c["ts"] - 14 * 3600 <= r.get("ts", 0) <= c["ts"] + 36 * 3600
+    with _lock:
+        d = _ler()
+        livres = [r for r in d.get("recebidos", {}).values() if r.get("situacao") == "renovado" and r.get("valor") == c["valor"]
+                  and not str(r["id"]).startswith(("comp-", "corr-")) and r.get("comprovante") in (None, imp)
+                  and r.get("origem") != "comprovante" and mesmo_dia(r)]
+        por = [[r for r in livres if login and str(r.get("login") or "").lower() == login.lower()],
+               [r for r in livres if tel and r.get("tel") == tel],
+               [r for r in livres if _nome_bate(c.get("pagador"), r.get("pagador") or "")]]
+        r = next((g[0] for g in por if g), None)
+        if r:
+            r.update(comprovante=imp, chat=chat)
+            d.setdefault("comprovantes", {})[imp] = {
+                "login": r.get("login") or login, "chat": chat, "valor": c["valor"], "tel": tel, "pagador": c.get("pagador"),
+                "data": c.get("data"), "id": c.get("id"), "ts": time.time(), "conciliado": r["id"], "conferido": c.get("conferido"),
+                "leitura": c.get("leitura"), "recebedor": c.get("recebedor"), "meu_pix": True}
+            d.get("aguardando", {}).pop(chat, None)
+            _salvar(d)
+        sistema = time.time() - d.get("sistema_renova", 0) < 7 * 86400
+    if r:
+        feito = r.get("login") or login
+        if login and feito.lower() != login.lower() and not _ativo(info) and (
+                _login_explicito(texto, login) or TROCA.search(_sem_midia(texto))):
+            # ele DISSE agora que usa outro login (só o login guardado na memória não basta: renovaria dois com um pagamento)
+            corr = _corrigir_login(chat, login, info, texto, c)
+            if corr:
+                return corr
+        venc = r.get("vencimento") or ""
+        try:
+            import painel_api
+            venc = painel_api.consultar(feito).get("vencimento") or venc
+        except Exception:  # noqa: BLE001
+            pass
+        with _lock:
+            d = _ler()
+            if r["id"] in d.get("recebidos", {}):
+                d["recebidos"][r["id"]]["avisado"] = True
+                _salvar(d)
+        import atendimento
+        atendimento.lembrar_login(chat, feito)
+        return _texto("pag_ja_renovado", None, _primeiro_nome(r.get("pagador")), login=feito, vencimento=venc, telas="",
+                      valor=f"R$ {c['valor']:.2f}".replace(".", ","))
+    # o aviso não chegou aqui (leitor desligado?), mas o seu sistema renova sozinho e o painel já mostra os dias deste pagamento
+    if sistema and login and _recebedor_ok(c) is not False and _cobre({"valor": c["valor"], "data": "", "ts": c["ts"]}, (info or {}).get("exp")):
+        with _lock:
+            d = _ler()
+            d.setdefault("comprovantes", {})[imp] = {
+                "login": login, "chat": chat, "valor": c["valor"], "tel": tel, "pagador": c.get("pagador"), "data": c.get("data"),
+                "id": c.get("id"), "ts": time.time(), "conciliado": None, "conferido": c.get("conferido"), "leitura": c.get("leitura"),
+                "recebedor": c.get("recebedor"), "meu_pix": True}
+            d.get("aguardando", {}).pop(chat, None)
+            _salvar(d)
+        _relatar(f"🧾 {login}: chegou o comprovante (R$ {c['valor']:g}, {c.get('data')}, pagador {c.get('pagador') or '?'}), mas o painel já "
+                 f"mostra vencimento em {info.get('vencimento')}. Entendi que o seu sistema já renovou e NÃO renovei de novo. Se o "
+                 "cliente pagou adiantado e faltou somar, renove pelo 📋 Status.", "precisa", f"jatem-{login}")
+        return _texto("pag_confirmado", None, _primeiro_nome(c.get("pagador")), login=login, vencimento=info.get("vencimento") or "",
+                      valor=f"R$ {c['valor']:.2f}".replace(".", ","))
+    return None
 
 
 def _teste_e_ativar(chat, pag, motivo):

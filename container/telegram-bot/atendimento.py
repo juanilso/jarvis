@@ -556,8 +556,9 @@ def casos(dias=7):
             st, rot = "aberto", f"⏳ mandou o login {ags[chat]['login']}, pagamento não achado (outro nome/telefone?)"
         elif pg and pg["situacao"] == "sem_login" and (pagamentos.pendente(chat) or {}).get("unitv"):
             st, rot = "resolvido", "📲 orientado a baixar o UniTV Brasil (ativa quando ele mandar o login)"
-        elif pg and pg["situacao"] in ("sem_login", "falhou"):
-            st, rot = "aberto", "💰 pagou, falta o login" if pg["situacao"] == "sem_login" else "⚠️ renovação falhou"
+        elif pg and pg["situacao"] in ("sem_login", "falhou", "conferir"):
+            st, rot = "aberto", "💰 pagou, falta o login" if pg["situacao"] == "sem_login" else (
+                "❓ confira se renovou" if pg["situacao"] == "conferir" else "⚠️ renovação falhou")
         elif marca.get("status") == "aberto":
             st, rot = "aberto", "📌 marcado em aberto"
         else:
@@ -573,14 +574,15 @@ def casos(dias=7):
     for pg in pags:  # pagou e ainda não chamou no WhatsApp
         if pg["tel"] in tels_vistos or pg.get("chat"):
             continue
-        aberto = pg["situacao"] in ("sem_login", "falhou")
+        aberto = pg["situacao"] in ("sem_login", "falhou", "conferir")
         marca = marcados.get(f"pag:{pg['id']}", {})
         if marca.get("status") == "resolvido":
             aberto = False
         out.append({"id": f"pag:{pg['id']}", "chat": "", "numero": pg.get("telefone") or "", "nome": pg.get("pagador") or "",
                     "login": pg.get("login") or "", "assunto": f"pagamento R$ {pg.get('valor')} (#{pg['id']})",
                     "status": "aberto" if aberto else "resolvido",
-                    "rotulo": ("💰 pagou sem login, ainda não chamou" if pg["situacao"] == "sem_login" else "⚠️ renovação falhou")
+                    "rotulo": ("💰 pagou sem login, ainda não chamou" if pg["situacao"] == "sem_login" else
+                               "❓ confira se renovou" if pg["situacao"] == "conferir" else "⚠️ renovação falhou")
                     if aberto else ("✅ resolvido por você" if marca else "🤖 renovado automaticamente"),
                     "motivo": "", "t": pg["ts"], "pagamento": {"id": pg["id"], "situacao": pg["situacao"], "valor": pg.get("valor"),
                                                                "vencimento": pg.get("vencimento")}})

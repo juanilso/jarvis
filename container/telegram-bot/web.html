@@ -536,8 +536,8 @@ main{grid-template-columns:260px minmax(0,1fr) 290px}
     <pre id="domRes" class="waDica" style="white-space:pre-wrap;margin-top:6px"></pre>
   </details>
   <details style="margin-top:8px"><summary style="cursor:pointer" class="waDica">💰 Testar um pagamento (sem renovar e sem mandar nada)</summary>
-    <div class="waDica">Cole aqui a mensagem do FastFlow como chegou no Telegram (“PAGAMENTO FASTFLOW RECEBIDO…”). O Jarvis mostra o que faria: se reconhece, o plano (meses/telas), se o login existe no painel e se a renovação daria certo.</div>
-    <textarea id="cfgPagTxt" rows="6" style="width:100%;margin-top:4px" placeholder="PAGAMENTO FASTFLOW RECEBIDO&#10;FastFlow #123&#10;Telefone: …&#10;Nome informado: …&#10;Valor: R$ 30,00"></textarea>
+    <div class="waDica">Cole aqui o aviso como chegou no Telegram (“Pagamento recebido…”, de qualquer gateway). O Jarvis mostra o que faria: se reconhece, o que entendeu do Status (o seu sistema já renovou ou não), o plano (meses/telas), se o login existe no painel e se a renovação daria certo.</div>
+    <textarea id="cfgPagTxt" rows="6" style="width:100%;margin-top:4px" placeholder="Pagamento recebido&#10;123 Nome do gateway&#10;Pagador: …&#10;Nome informado: …&#10;Telefone: …&#10;Valor: R$ 30,00&#10;Data: …&#10;Status: …"></textarea>
     <div style="display:flex;gap:6px;margin-top:4px"><button id="cfgPagTestar">🧪 Testar</button></div>
     <pre id="cfgPagRes" class="waDica" style="white-space:pre-wrap;margin-top:4px"></pre></details>
   <details style="margin-top:8px"><summary style="cursor:pointer" class="waDica">🧪 Abrir um endereço pela VPS (comparar com o navegador)</summary>
@@ -1131,12 +1131,12 @@ main{grid-template-columns:260px minmax(0,1fr) 290px}
    <code>/devolver &lt;número&gt;</code> para devolver. Comandos: <code>/atendimento</code> (status, on, off), <code>/assumir</code>.
    <b>Atenção:</b> não é a API oficial da Meta; use um número só da empresa, só para responder (nada de mensagens em massa),
    porque o WhatsApp pode bloquear números com uso automatizado.</details>
-  <details><summary>Como funcionam os pagamentos FastFlow e o autoatendimento?</summary>
-   Quando chega "PAGAMENTO FASTFLOW RECEBIDO" no Telegram (pelo leitor da conversa com o @DastDePixPartnerBot, grupo/canal
-   com o bot do Jarvis, ou mensagem encaminhada a ele),
-   o Jarvis confere o login no painel: se já está renovado, confirma ao cliente no WhatsApp; se não, renova (ou te avisa);
-   se não veio o login, pergunta ao cliente e conclui quando ele responder. No WhatsApp, o cliente também pode perguntar
-   "quando vence?" e pedir teste grátis (1 a cada 30 dias por telefone). Configure em 📱 → <b>Painel (API) e regras</b>; o leitor de pagamentos liga com <code>./pagamentos-configurar.sh</code>.
+  <details><summary>Como funcionam os avisos de pagamento e o autoatendimento?</summary>
+   Quando chega "Pagamento recebido" no Telegram (pelo leitor da conversa com o seu bot de pagamentos, grupo/canal
+   com o bot do Jarvis, ou mensagem encaminhada a ele), a linha <b>Status</b> decide: <b>renovado</b> = o seu sistema já renovou, o Jarvis
+   não renova de novo, só anota para responder o cliente; <b>não renovado</b> = o Jarvis confere o login no painel e renova (ou te avisa);
+   Status que ele não entende = não renova sozinho, confere no painel em 10 minutos e te chama. Se não veio o login, pergunta ao cliente e conclui quando ele responder. No WhatsApp, o cliente também pode perguntar
+   "quando vence?" e pedir teste grátis (1 a cada 30 dias por telefone). Configure em 📱 → <b>Painel (API) e regras</b>; o leitor de pagamentos liga com <code>./pagamentos-configurar.sh</code> e troca de bot com <code>./pagamentos-configurar.sh bot @usuario</code>.
    Quem chama a API é código com regras fixas: a IA só entende o pedido.</details>
   <details><summary>Como ver como o site está ficando e testar (🖼)?</summary>
    <b>🖼 no painel</b> (ou <code>/print</code> no Telegram) tira prints do site do projeto no computador e no celular, mesmo sem ligar o 👁.

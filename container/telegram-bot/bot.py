@@ -612,7 +612,7 @@ PAGAMENTOS_CHATS = {c.strip() for c in os.environ.get("PAGAMENTOS_CHAT_ID", "").
 
 
 def encaminhar_pagamento(texto, origem):
-    """Passa a mensagem do FastFlow ao painel (é lá que ficam as chaves do WhatsApp e da API)."""
+    """Passa o aviso de pagamento ao painel (é lá que ficam as chaves do WhatsApp e da API)."""
     import urllib.request
     token = os.environ.get("JARVIS_GATILHO_TOKEN", "")
     if not token:
@@ -632,8 +632,8 @@ def encaminhar_pagamento(texto, origem):
 def tratar_pagamento(msg):
     """Mensagens de pagamento: do grupo/canal configurado ou encaminhadas por você. True = era pagamento."""
     texto = msg.get("text") or msg.get("caption") or ""
-    t_up = texto.upper()
-    if "FASTFLOW" not in t_up or not ("RECEBIDO" in t_up or "MED FASTFLOW" in t_up or "MED:" in t_up):
+    import aviso_pagamento
+    if not aviso_pagamento.eh_pagamento(texto) and not aviso_pagamento.eh_med(texto):
         return False
     chat_id = str(msg["chat"]["id"])
     if chat_id not in PAGAMENTOS_CHATS and chat_id not in ALLOWED:

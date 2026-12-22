@@ -111,6 +111,18 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.52.0 — 💰 avisos de pagamento do bot novo, de qualquer gateway, respeitando o Status
+
+O dono criou um bot próprio que reúne todos os gateways e já diz se o sistema renovou. Antes o Jarvis só reconhecia “FASTFLOW”, ignorava o Status e renovaria de novo o que o sistema já tinha renovado.
+
+- **Trocar de bot** (na VPS, em `container/`, sem novo login): `./pagamentos-configurar.sh bot painel-novo_bot`. Vale o @usuário ou o nome, de bot ou de grupo/canal seu. O registro mostra quantos avisos reconheceu nas últimas 24 h e avisa se o formato não bateu. Voltar: `./pagamentos-configurar.sh bot DastDePixPartnerBot`.
+- **Formato** (`aviso_pagamento.py`): “Pagamento recebido”, id e gateway em qualquer ordem, Pagador, Nome informado, Telefone, Valor, Data, Status. O antigo do FastFlow continua valendo. O mesmo número em dois gateways não se confunde (`mercadopago-881`, `asaas-881`).
+- **O Status manda**: *renovado* → não renova, só anota para responder o cliente (e avisa quem estava esperando); *não renovado* → resolve como antes (renova, ou pede o login); pendente ou texto que ele não entende → não renova, confere no painel em 10 min e te chama. Aviso editado de “não” para “renovado” é atualizado.
+- **Contra dias em dobro**: comprovante de um pagamento que o aviso já deu como renovado não renova de novo, mesmo vindo de outro telefone; se o aviso não chegou, mas o painel já mostra os dias, não renova e te avisa; aviso recuperado (leitor desligado) que diz “não renovado”, com o painel já em dia, vai para você conferir. Se mesmo assim o sistema e o Jarvis renovarem os dois, você é avisado.
+- **Segurança**: só vale aviso escrito por um bot, ou em grupo/canal seu; pessoa com o nome igual ao do bot é ignorada.
+- **MED**: as contestações continuam vindo do bot antigo (só elas; os pagamentos dele deixam de ser lidos). Para mudar: `PAGAMENTOS_BOT_MED` no `.env.pagamentos`.
+- `/pagamentos login ID LOGIN` aceita o número ou a chave com o gateway. Teste sem renovar: 📱 → 💰 Testar um pagamento.
+
 ## Jarvis 2.51.0 — 🕵️ “vou chamar o Paulo” e ele vem mesmo
 
 Rodada do laboratório 235227 (12/14, nenhuma “CONFERÊNCIA FALHOU”). Conferindo o cenário da tela preta apareceram falhas que o teste não mostrava:

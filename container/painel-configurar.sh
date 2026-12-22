@@ -32,10 +32,10 @@ gravar PAINEL_ACAO_RENOVAR "$ACAO" .env.atendimento
 echo "✔ .env.atendimento atualizado"
 
 echo
-echo "== Onde chegam os pagamentos FastFlow no Telegram =="
+echo "== Onde chegam os avisos de pagamento no Telegram =="
 echo "  • Grupo: adicione o bot do Jarvis ao grupo e, no @BotFather, /setprivacy → Disable (ou deixe o bot como admin)."
 echo "  • Canal: adicione o bot do Jarvis como ADMIN do canal."
-echo "  • Conversa privada com o bot do FastFlow: o Jarvis não lê; encaminhe as mensagens para o bot do Jarvis."
+echo "  • Conversa privada com o bot de pagamentos: use o leitor (./pagamentos-configurar.sh) ou encaminhe para o bot do Jarvis."
 echo "  Para descobrir o ID do grupo/canal: mande uma mensagem lá e rode:"
 echo "    docker compose --profile telegram logs --tail 20 telegram"
 ATUAL="$(ler PAGAMENTOS_CHAT_ID .env.claude)"

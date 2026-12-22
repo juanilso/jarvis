@@ -265,4 +265,5 @@ def msg(chave, **v):
     texto = random.choice(todas) if todas else ""
     texto = texto.format_map(_Seguro({k: ("" if x is None else x) for k, x in v.items()})) if "{" in texto else texto
     texto = re.sub(r"\s+([,!?.])", r"\1", texto)       # "Olá !" -> "Olá!" quando {nome} está vazio
+    texto = re.sub(r",(?=[!?.])", "", texto)            # "R$ 30,00, !" -> "R$ 30,00!"
     return re.sub(r"[ \t]{2,}", " ", texto).strip()

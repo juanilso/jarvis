@@ -338,7 +338,7 @@ def executar(dados, publicar, pool, estado):
             return 200, {"ok": True, "texto": bm.recusar(str(dados.get("id") or ""), quem="dono (Telegram)")}
         except bm.Erro as e:
             return 400, {"ok": False, "erro": str(e)}
-    if acao == "pagamento":  # mensagem "PAGAMENTO FASTFLOW RECEBIDO" (Telegram ou n8n)
+    if acao == "pagamento":  # aviso “Pagamento recebido” de qualquer gateway (Telegram ou n8n)
         import pagamentos
         r = pagamentos.processar(str(dados.get("texto", ""))[:4000], fonte=str(dados.get("fonte") or "gatilho"))
         return (200 if r.get("ok") or r.get("repetido") else 422), r
@@ -373,7 +373,7 @@ def executar(dados, publicar, pool, estado):
             return 200, {"ok": True, "texto": pagamentos.pendentes_texto()}
         if t.lower().startswith("varrer"):
             return 200, {"ok": True, "texto": pagamentos.varrer()}
-        m_l = re.match(r"login\s+#?(\d+)\s+(\S+)", t, re.I)
+        m_l = re.match(r"login\s+#?([\w.-]+)\s+(\S+)", t, re.I)
         if m_l:
             return 200, {"ok": True, "texto": pagamentos.completar_login(m_l.group(1), m_l.group(2))}
         return 200, {"ok": True, "texto": pagamentos.simular(t) if t else pagamentos.status_texto()}
