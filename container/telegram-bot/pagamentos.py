@@ -143,6 +143,19 @@ def ler_mensagem(texto):
             "valor": _valor(linha(r"Valor") or ""), "data": (linha(r"Data") or "").strip()}
 
 
+def _pagou_agora(pag, minutos=60):
+    """O pagamento é de agora há pouco (o leitor também recupera os das últimas 24 h ao ligar)?"""
+    m = re.search(r"(\d{1,2})/(\d{1,2})/(\d{2,4})\D{1,6}(\d{1,2}):(\d{2})", str((pag or {}).get("data") or ""))
+    if not m:
+        return False
+    d, mes, a, h, mi = (int(x) for x in m.groups())
+    try:
+        t = time.mktime((a + 2000 if a < 100 else a, mes, d, h, mi, 0, 0, 0, -1))
+    except (ValueError, OverflowError):
+        return False
+    return -600 < time.time() - t < minutos * 60
+
+
 def ler_med(texto):
     """Alerta “MED FASTFLOW” (o banco do pagador abriu/decidiu uma contestação de um PIX). None se não for um."""
     t = str(texto or "")
@@ -1621,8 +1634,11 @@ def varrer_pendentes():
         if not msg:
             continue
         try:
-            atendimento.enviar(chat, msg)
-            atendimento._guardar(chat, "bot", msg, caixa_papel="sistema")
+            if atendimento._no_silencio(atendimento.C.protecao()) and not atendimento.escreveu_ha_pouco(chat):
+                atendimento.enviar_sistema(chat, msg)  # 🌙 liberado de madrugada, mas o cliente já dormiu: avisa às 8h
+            else:
+                atendimento.enviar(chat, msg)
+                atendimento._guardar(chat, "bot", msg, caixa_papel="sistema")
         except Exception as x:  # noqa: BLE001
             print("pagamentos: varredura (enviar):", x, flush=True)
         try:
@@ -2573,7 +2589,8 @@ def processar(texto, fonte="telegram", forcar=False):
         enviado = "📴 cliente não avisado (modo passivo: respondo quando ele chamar)"
     else:
         try:
-            enviado = mod_aviso.enviar_sistema(chat, msg) + f" (número {n_linha})"  # fila protegida
+            # acabou de pagar (mesmo de madrugada): a confirmação sai agora, não às 8h
+            enviado = mod_aviso.enviar_sistema(chat, msg, agora=_pagou_agora(pag)) + f" (número {n_linha})"  # fila protegida
         except Exception as e:  # noqa: BLE001
             enviado, ok = f"⚠️ WhatsApp não enviado ({type(e).__name__})", False
     _relatar(f"#{pag['id']} · {pag['pagador']} · +{pag['telefone']} · R$ {pag.get('valor') or '?'} · login: "

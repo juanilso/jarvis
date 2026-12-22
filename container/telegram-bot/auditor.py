@@ -38,7 +38,7 @@ PADRAO = {"nome": "Paulo", "voz_eleven": "", "numero_publico": "", "passar_numer
           "med_bonus_dias": 7, "bonus_auto": True, "bonus_max": 7, "versao": 4,
           "avisos": "resumo", "resumo_min": 30,
           "resumo_horas": "12:00,19:00", "devolver_h": 24, "lote_min": 10,
-          "retorno": True, "retorno_paulo_min": 4, "retorno_dono_min": 15, "retorno_cliente_min": 60,  # ⏳ retorno.py
+          "retorno": True, "retorno_paulo_min": 4, "retorno_dono_min": 15, "retorno_cliente_min": 60, "retorno_noite": True,  # ⏳ retorno.py
           "cabecalho": False}  # “🕵️ Paulo · Auditoria” no topo das mensagens ao cliente (o dono pediu para tirar)
 
 TIPOS = {"travou_renovacao": "🛑 Renovação não concluída", "conferir_plano": "💰 Pagou valor fora da tabela", "med": "🧾 MED: contestação do PIX no banco", "estorno": "💸 Pediu estorno/cancelamento", "golpe": "🚨 Falou em golpe/reclamação",
@@ -84,7 +84,7 @@ def salvar_cfg(novo):
     c = cfg()
     for k in ("nome", "numero_publico", "passar_numero", "avisar", "resumo_horas", "devolver_h", "lote_min",
               "med_bonus_dias", "bonus_auto", "bonus_max", "voz_eleven", "avisos", "resumo_min",
-              "retorno", "retorno_paulo_min", "retorno_dono_min", "retorno_cliente_min"):
+              "retorno", "retorno_noite", "retorno_paulo_min", "retorno_dono_min", "retorno_cliente_min"):
         if k in novo:
             c[k] = novo[k]
     if isinstance(novo.get("entrar"), dict):
@@ -95,6 +95,7 @@ def salvar_cfg(novo):
     c["devolver_h"] = max(1, min(int(float(c.get("devolver_h") or 24)), 168))
     c["lote_min"] = max(2, min(int(float(c.get("lote_min") or 10)), 240))
     c["retorno"] = bool(c.get("retorno"))
+    c["retorno_noite"] = bool(c.get("retorno_noite"))
     c["retorno_paulo_min"] = max(2, min(int(float(c.get("retorno_paulo_min") or 4)), 120))
     c["retorno_dono_min"] = max(5, min(int(float(c.get("retorno_dono_min") or 15)), 720))
     c["retorno_cliente_min"] = max(20, min(int(float(c.get("retorno_cliente_min") or 60)), 720))
@@ -553,6 +554,16 @@ def identidade():
             "linha sozinha [[DONO: pergunta objetiva]] e diga ao cliente o que está pendente.")
 
 
+def madrugada():
+    """Das 22h às 8h: o que é do sistema segue normal; só o que depende de você espera a manhã (e o cliente fica sabendo)."""
+    h = time.localtime()
+    if 8 <= h.tm_hour < 22:
+        return ""
+    return (f"AGORA SÃO {time.strftime('%H:%M', h)} (fora do horário do responsável). Renovar com pagamento conferido, passar os dias, mandar o "
+            "link, orientar o app: tudo isso funciona AGORA, resolva normalmente. SÓ o que depende do responsável fica para depois "
+            "das 8h: se for o caso, diga isso com clareza (“o responsável confere a partir das 8h”), sem prometer antes. ")
+
+
 def fala_de_si(texto):
     """O auditor está falando dele mesmo como se fosse outra pessoa (“aguardo o Paulo confirmar”)?"""
     n = re.escape(cfg()["nome"])
@@ -854,7 +865,7 @@ def _escrever_uma(c, instrucao, interno=False):
     extra = contexto(c, c["linha"]) + (f" AGORA: {instrucao}" if interno else
                                        f" AGORA: o dono mandou você dizer ao cliente: “{instrucao}”. Escreva a mensagem "
                                        "ao cliente passando exatamente isso, com as suas palavras, sem acrescentar promessa.")
-    extra += " " + identidade()
+    extra += " " + madrugada() + identidade()
     complexo = c.get("tipo") in ("estorno", "med", "golpe", "travou_renovacao", "conferir_plano", "corte_cedo")
     at._TURNO.perfil = "paulo_forte" if complexo else "paulo"
     try:
@@ -1521,8 +1532,8 @@ def _mandar_resumo_lote(forcar=False):
         d = _ler()
         ultimo = d.get("ultimo_lote", 0)
     novidade = any(c.get("novidade", 0) > ultimo or c.get("fim", 0) > ultimo for c in casos(abertos=False))
-    if not forcar and (not novidade or time.time() - ultimo < cfg()["resumo_min"] * 60):
-        return False
+    if not forcar and (not novidade or time.time() - ultimo < cfg()["resumo_min"] * 60 or madrugada()):
+        return False  # (de madrugada o resumo espera as 8h; pagamento travado avisa pelo retorno.py)
     txt = resumo_lote(ultimo)
     with _trava:
         d = _ler()

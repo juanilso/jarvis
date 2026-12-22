@@ -220,7 +220,9 @@ def _passar(agora, so, so_paulo):
             elif not so_paulo:
                 # 2) o dono: juntos numa mensagem só
                 n_c = len(r["dono"])
-                if n_c < len(COBRAR_DONO) and _dia(agora) and cfg["avisar"] \
+                # 🌙 de madrugada, só o que não pode esperar: pagou e está sem acesso (uma vez)
+                noite = cfg.get("retorno_noite", True) and n_c == 0 and (c or {}).get("tipo") in ("travou_renovacao", "conferir_plano")
+                if n_c < len(COBRAR_DONO) and (_dia(agora) or noite) and cfg["avisar"] \
                         and espera >= cfg["retorno_dono_min"] * 60 + COBRAR_DONO[n_c]:
                     para_dono.append((k, at, chat, c, ab, r, e))
                 # 3) o cliente: uma atualização honesta

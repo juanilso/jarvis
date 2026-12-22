@@ -1545,17 +1545,35 @@ def _salvar_fila(f):
     os.replace(tmp, FILA)
 
 
-def enviar_sistema(chat, texto):
-    """Mensagem que o ROBÔ inicia (pagamento): entra na fila protegida. Devolve um texto de situação."""
+def escreveu_ha_pouco(chat, horas=3):
+    """O cliente está acordado e esperando (mandou mensagem nas últimas horas)?"""
+    corte = time.time() - horas * 3600
+    return any(m.get("p") == "cliente" and m.get("t", 0) > corte for m in _historico(chat)[-12:])
+
+
+def _ja_soube(item):
+    """Enquanto a mensagem esperava na fila, a conversa já contou ao cliente que esse login foi renovado?"""
+    lg = {x.lower() for x in re.findall(r"\*([\w.@-]{4,40})\*", item.get("texto", "")) if re.search(r"\d", x) and "/" not in x}
+    if not lg or time.time() - item.get("ts", 0) < 120:
+        return False
+    return any(m.get("p") == "bot" and m.get("t", 0) > item["ts"] and re.search(r"renovad|ativ[oa] at[eé]|v[aá]lid", str(m.get("x", "")), re.I)
+               and any(x in str(m.get("x", "")).lower() for x in lg) for m in _historico(item["chat"])[-12:])
+
+
+def enviar_sistema(chat, texto, agora=False):
+    """Mensagem que o ROBÔ inicia (pagamento): entra na fila protegida. Devolve um texto de situação.
+    🌙 No horário de silêncio só passa quem está acordado esperando: o cliente que escreveu nas últimas 3 h, ou o pagamento
+    que acabou de ser feito (agora=True). Antes a confirmação de quem pagava às 2h só chegava às 8h."""
     caixa_registrar(chat, "sistema", texto)
+    urgente = bool(agora) or escreveu_ha_pouco(chat)
     with _fila_lock:
         f = _ler_fila()
-        f["itens"].append({"chat": chat, "texto": texto, "ts": time.time()})
+        f["itens"].append({"chat": chat, "texto": texto, "ts": time.time(), "urgente": urgente})
         _salvar_fila(f)
         pos = len(f["itens"])
     iniciar_fila()
     p = C.protecao()
-    if _no_silencio(p):
+    if _no_silencio(p) and not urgente:
         return f"WhatsApp na fila (horário de silêncio até {p.get('silencio_fim')})"
     return "WhatsApp enviado" if pos == 1 else f"WhatsApp na fila ({pos}º, sai em instantes)"
 
@@ -1568,28 +1586,33 @@ def _trabalhar_fila():
                 f = _ler_fila()
                 agora = time.time()
                 f["enviadas"] = [t for t in f.get("enviadas", []) if t > agora - 3600]
-                pode = (f["itens"] and not _no_silencio(p)
-                        and len(f["enviadas"]) < max(1, int(p.get("max_proativas_hora") or 30))
+                calado = _no_silencio(p)
+                vez = next((x for x in f["itens"] if not calado or x.get("urgente") or escreveu_ha_pouco(x["chat"], 1)), None)
+                pode = (vez and len(f["enviadas"]) < max(1, int(p.get("max_proativas_hora") or 30))
                         and agora - max(f["enviadas"], default=0) >= int(p.get("intervalo_proativas") or 45))
-                item = f["itens"][0] if pode else None
+                item = vez if pode else None
             if not item:
                 time.sleep(5)
                 continue
             try:
-                enviar(item["chat"], item["texto"])
-                with _lock:
-                    e = _ler_estado()
-                    _guardar(item["chat"], "bot", item["texto"])
-                    _evento(e, item["chat"], "💰 mensagem automática enviada", item["texto"])
-                    _salvar_estado(e)
+                if _ja_soube(item):
+                    print(f"fila do WhatsApp: {item['chat'].split('@')[0]} já soube na conversa: não mando de novo", flush=True)
+                else:
+                    enviar(item["chat"], item["texto"])
+                    with _lock:
+                        e = _ler_estado()
+                        _guardar(item["chat"], "bot", item["texto"])
+                        _evento(e, item["chat"], "💰 mensagem automática enviada", item["texto"])
+                        _salvar_estado(e)
                 ok = True
             except Exception as erro:  # noqa: BLE001
                 print("fila do WhatsApp: falha ao enviar:", erro, flush=True)
                 ok = False
             with _fila_lock:
                 f = _ler_fila()
-                if f["itens"] and f["itens"][0].get("ts") == item["ts"]:
-                    x = f["itens"].pop(0)
+                pos_i = next((i for i, x in enumerate(f["itens"]) if x.get("ts") == item["ts"] and x.get("chat") == item["chat"]), None)
+                if pos_i is not None:
+                    x = f["itens"].pop(pos_i)
                     if not ok and x.get("tentativas", 0) < 3:  # tenta de novo mais tarde, no fim da fila
                         x["tentativas"] = x.get("tentativas", 0) + 1
                         f["itens"].append(x)
@@ -3935,6 +3958,7 @@ def _responder(chat, nome, minha):
         nota = e.get("notas_dono", {}).get(chat)
         if nota and nota.get("t", 0) > time.time() - 72 * 3600:
             aviso = (aviso + " " if aviso else "") + f"INSTRUÇÃO DO DONO PARA ESTA CONVERSA (siga): {nota['x']}"
+        aviso = (aviso + " " + auditor.madrugada()).strip()
         if aud or PAPEL == "auditor":
             aviso = (aviso + " " if aviso else "") + auditor.identidade()
         _salvar_estado(e)

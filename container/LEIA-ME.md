@@ -111,6 +111,14 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.50.0 — 🌙 madrugada: quem paga às 2h recebe a confirmação às 2h
+
+O dono recebe pagamentos de madrugada. O que já funcionava 24 h: responder quem chama, ler comprovante, renovar. O que ficava preso:
+
+- **A confirmação do pagamento** era uma “mensagem iniciada pelo robô” e entrava no horário de silêncio (22h–8h): o PIX chegava às 2h, o sistema renovava, e o cliente só era avisado às 8h. Agora ela sai na hora para quem está acordado esperando (escreveu nas últimas 3 h) ou acabou de pagar. Pagamento antigo recuperado de madrugada continua esperando as 8h, e se a conversa já contou ao cliente, não repete.
+- **A Juliana e o Paulo sabem que é madrugada**: renovam, passam os dias e orientam normalmente; só o que depende de você fica “a partir das 8h”, e o cliente ouve isso com clareza.
+- **Você**: de madrugada recebe um aviso, uma vez, só quando alguém PAGOU e ficou travado. Dúvida, desconto e resumo esperam as 8h. Para não receber nem esse: 💬 Conversas → 🕵️ Auditoria → 🌙.
+
 ## Jarvis 2.49.0 — 💸 estorno e cancelamento em etapas + quem pagou há dias e não foi atendido é liberado na hora
 
 Pedido do dono: “quero que seja resolvido, estorno e cancelamento, da melhor forma”.
