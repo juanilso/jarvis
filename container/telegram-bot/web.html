@@ -1135,7 +1135,7 @@ main{grid-template-columns:260px minmax(0,1fr) 290px}
    Quando chega "Pagamento recebido" no Telegram (pelo leitor da conversa com o seu bot de pagamentos, grupo/canal
    com o bot do Jarvis, ou mensagem encaminhada a ele), a linha <b>Status</b> decide: <b>renovado</b> = o seu sistema já renovou, o Jarvis
    não renova de novo e avisa o cliente que o pagamento chegou e o app está renovado; <b>não renovado</b> = avisa que recebeu, mas não ativou
-   porque faltou o login, e ativa quando o cliente mandar (se o login veio e existe no painel, já renova e avisa);
+   porque faltou o login, e ativa quando o cliente mandar; se ele não responder em 2 horas, vai um único lembrete (se o login veio e existe no painel, já renova e avisa);
    Status que ele não entende = não renova sozinho, confere no painel em 10 minutos e te chama. Se não veio o login, pergunta ao cliente e conclui quando ele responder. No WhatsApp, o cliente também pode perguntar
    "quando vence?" e pedir teste grátis (1 a cada 30 dias por telefone). Configure em 📱 → <b>Painel (API) e regras</b>; o leitor de pagamentos liga com <code>./pagamentos-configurar.sh</code> e troca de bot com <code>./pagamentos-configurar.sh bot @usuario</code>.
    Quem chama a API é código com regras fixas: a IA só entende o pedido.</details>

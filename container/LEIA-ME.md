@@ -111,6 +111,14 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.55.0 — ⏰ um lembrete para quem pagou e não mandou o login
+
+Quem paga sem login recebe o pedido na hora. Se em **2 horas** não responder (ou só disser “ok”), recebe **um único lembrete** por pagamento: o dinheiro está guardado, falta só o login, e a gente ajuda a achar.
+
+- Só de dia (respeita o horário de silêncio: pedido da madrugada é lembrado de manhã) e só até 24 h depois do pedido.
+- Não vai para quem respondeu qualquer outra coisa, para conversa que você assumiu, para quem pediu estorno, nem quando o pedido ainda está preso na fila.
+- Aparece no resumo. Texto em 📱 → Mensagens automáticas: “Lembrete único”. Quem segue sem responder fica em `/pagamentos pendentes`.
+
 ## Jarvis 2.54.0 — ⚖️ os avisos de pagamento divididos entre os números + mensagem que tranquiliza quem paga e não fala
 
 O motivo do dono: muita gente paga, não chama, fica sem saber se ativou, acha que caiu num golpe e pede a devolução no banco.

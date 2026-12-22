@@ -35,6 +35,12 @@ MENSAGENS = {
     "pag_nao_ativou_errado": ("Olá {nome}! ✅ Recebemos o seu pagamento de {valor}. Só não consegui fazer a ativação automática porque "
                               "não encontrei o login *{login}*, que veio no pagamento. Confere no aplicativo e me manda o *login "
                               "(usuário)* certinho (pode ser um print da tela) que eu ativo na hora. 🙏"),
+    "pag_lembrete_login": ("Oi {nome}! O seu pagamento de {valor} está guardado aqui ✅ e só falta o seu *login (usuário)* para eu "
+                           "ativar. Me manda ele por aqui, ou um print da tela do aplicativo (sem a senha). Se não achar, me avisa "
+                           "que eu te ajudo. 🙏"
+                           " || Oi {nome}, passando para lembrar: recebemos o seu pagamento de {valor} ✅ e estou só esperando o seu "
+                           "*login (usuário)* para liberar. Pode ser um print da tela do app. Não sabe onde ver? Me chama que eu "
+                           "te mostro. 🙏"),
     "pag_aviso_renovado": ("Olá {nome}! ✅ Recebemos o seu pagamento de {valor} e o seu acesso *{login}* já está renovado até "
                            "*{vencimento}*. Pode abrir o aplicativo e usar normalmente, não precisa fazer mais nada. Se algo não "
                            "abrir, é só me responder aqui. 🙌"
@@ -99,6 +105,7 @@ NOMES_MENSAGENS = {
     "pag_pedir_login": "Pagamento recebido sem login: pedir o login",
     "pag_nao_ativou": "Aviso “não renovado”: recebemos, mas faltou o login para ativar",
     "pag_nao_ativou_errado": "Aviso “não renovado”: recebemos, mas o login informado não existe",
+    "pag_lembrete_login": "Lembrete único: pagou, pedimos o login e não respondeu em 2 h",
     "pag_aviso_renovado": "Todo pagamento renovado: avisar o cliente que não chamou",
     "pag_app_renovado": "Aviso “renovado” sem dar para mostrar login e validade",
     "pag_ja_renovado": "Cliente avisa que pagou e o Jarvis já tinha renovado",

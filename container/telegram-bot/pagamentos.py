@@ -3045,6 +3045,46 @@ def _montar(pag):
     return "\n".join(linhas + [f"Status: {pag.get('status')}"])
 
 
+LEMBRETE_H = 2  # horas sem resposta ao pedido do login → um único lembrete
+
+
+def lembrar_login():
+    """⏰ Pagou, pedi o login e ele não respondeu (ou só disse “ok”) em 2 h: UM lembrete por pagamento, de dia. Quem fica sem
+    resposta acha que perdeu o dinheiro e pede a devolução no banco. Devolve os chats lembrados."""
+    if not avisar_ativo() or not C.recurso("pagamentos"):
+        return []
+    agora = time.time()
+    with _lock:
+        d = _ler()
+    feitos = []
+    for chat, p in list(d.get("pendentes", {}).items()):
+        rec = d.get("recebidos", {}).get(str(p.get("id"))) or {}
+        if rec.get("situacao") != "sem_login" or rec.get("lembrete") or not agora - 86400 < p.get("ts", 0) < agora - LEMBRETE_H * 3600:
+            continue
+        mod, _n = _numero_da_conversa(chat)
+        depois = [m for m in mod._historico(chat) if m.get("t", 0) >= p["ts"] - 5]
+        pedido = max([m["t"] for m in depois if m.get("p") == "bot"] or [0])
+        if not pedido or agora - pedido < LEMBRETE_H * 3600:
+            continue  # o pedido ainda não saiu (fila, número caído) ou saiu há pouco
+        if any(m.get("p") == "dono" or (m.get("p") == "cliente" and not mod._so_ack(m.get("x"))) for m in depois):
+            continue  # ele respondeu, ou você está cuidando
+        if mod._no_silencio(mod.C.protecao()) or mod._ler_estado().get("humano", {}).get(chat, 0) > agora or _pediu_o_dinheiro(chat):
+            continue
+        with _lock:  # marca antes de mandar: nunca dois lembretes do mesmo pagamento
+            d2 = _ler()
+            r2 = d2.get("recebidos", {}).get(str(p["id"])) or {}
+            if chat not in d2.get("pendentes", {}) or r2.get("situacao") != "sem_login" or r2.get("lembrete"):
+                continue
+            r2["lembrete"] = agora
+            _salvar(d2)
+        valor = f"R$ {p['valor']:.2f}".replace(".", ",") if p.get("valor") else "seu pagamento"
+        enviado, _c = _avisar_cliente(_texto("pag_lembrete_login", None, _primeiro_nome(p.get("pagador")), valor=valor), chat=chat)
+        _relatar(f"⏰ #{p['id']} · {p.get('pagador') or '-'} · {valor}: pagou e não mandou o login; mandei um lembrete · {enviado}",
+                 "info", f"lembrete-{p['id']}")
+        feitos.append(chat)
+    return feitos
+
+
 def resolver_incertos():
     """❓ Avisos com Status pendente/ilegível há mais de 10 min: o painel já mostra os dias → resolvido; senão, chama você."""
     import painel_api

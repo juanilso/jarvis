@@ -1667,6 +1667,11 @@ def _laco():
                         print(f"auditor: 🤖 liberado sozinho {ch.split('@')[0]}: {mot}", flush=True)
                 except Exception as x:  # noqa: BLE001
                     print("auditor: varredura:", x, flush=True)
+                try:  # ⏰ pagou, pedimos o login e ele não respondeu em 2 h: um lembrete
+                    import pagamentos
+                    pagamentos.lembrar_login()
+                except Exception as x:  # noqa: BLE001
+                    print("auditor: lembrete do login:", type(x).__name__, str(x)[:120], flush=True)
             # 2c) 📋 resumo agrupado (no lugar dos avisos por caso)
             if c_cfg.get("avisos") == "resumo" and c_cfg["avisar"]:
                 _mandar_resumo_lote()
