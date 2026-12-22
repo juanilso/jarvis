@@ -389,6 +389,8 @@ def relatorio(rid):
     pac = e.get("pacote") or {}
     if pac.get("ajustes"):
         out.append("\nPACOTE DE AJUSTES:\n" + "\n".join(f"- [{a['tipo']}] {a.get('chave') or a.get('para') or ''}: {a['texto']}" for a in pac["ajustes"]))
+    if pac.get("sem_prova"):
+        out.append(f"\n({pac['sem_prova']} sugestão(ões) para o programa sem prova na conversa ou impossíveis: descartadas)")
     if pac.get("precisa_programa"):
         out.append("\nPRECISA MUDAR O PROGRAMA:\n" + "\n".join("- " + x for x in pac["precisa_programa"]))
     out.append("\nDETALHES (dos piores para os melhores):")

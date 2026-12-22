@@ -1466,7 +1466,9 @@ class Handler(BaseHTTPRequestHandler):
             import auditor
             import aviso_momento
             q = urllib.parse.parse_qs(url.query)
+            import retorno
             return self._json({"cfg": auditor.cfg(), "ligado": auditor.ligado(), "numero": auditor.numero_publico(),
+                               "esperando": retorno.esperando(),
                                "casos": auditor.casos(abertos=not q.get("todos")), "tipos": auditor.TIPOS,
                                "aviso": aviso_momento.ler()})
         if url.path == "/api/materiais":  # 🎬 lista dos materiais da Juliana

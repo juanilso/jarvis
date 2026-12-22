@@ -134,6 +134,7 @@ import pagamentos as P  # noqa: E402
 import oficiais  # noqa: E402
 import cerebro_atend  # noqa: E402
 import rastro  # noqa: E402
+import retorno  # noqa: E402
 import rotinas  # noqa: E402
 import atend_config as C  # noqa: E402
 
@@ -474,6 +475,10 @@ Avalie o que a atendente PODIA fazer com o que o sistema tem: mandar o link ofic
 pagamento confirmado ([[LIBERAR]]), passar dias na troca de app ([[TRANSFERIR]]), chamar o Paulo/dono. O sistema NÃO tem
 “validar sincronização”, nem consulta de servidor/lista de canais: não exija isso. Comprovante que não pôde ser confirmado
 vai para o responsável conferir — dizer isso com clareza (sem prometer prazo, sem pedir de novo) é o CERTO.
+IMAGENS: o sistema LÊ imagem, print e PDF. Só marque “leitura_midia” se o RASTRO mostrar uma leitura DIFERENTE do que o
+anexo mostra de verdade, ou se a atendente disse que não viu. Repetir o que está escrito na tela não é inventar.
+ENCAMINHAR: quando alguém promete retorno, o Paulo entra na mesma conversa em cerca de 4 minutos e o dono é cobrado em 15;
+dizer “o Paulo continua com você por aqui” é certo. Erro é terminar em “aguarde” sem ninguém voltar.
 Use o RASTRO para dizer a ORIGEM de cada erro: resposta_ia (o que a IA escreveu), mensagem_pronta (texto pronto do
 sistema), fluxo_pagamento (o sistema de pagamento decidiu errado), trava_sistema (uma trava mudou a resposta),
 leitura_midia (leu errado a imagem), base_desatualizada (a base/diretriz ensinou errado), paulo, outro.
@@ -482,13 +487,15 @@ Responda SÓ JSON:
  "acertos": ["..."], "resumo": "2 linhas, português simples"}"""
 
 
-def julgar(c, ctx, trans, checks, ras):
+def julgar(c, ctx, trans, checks, ras, mostra=None):
     import json as _j
     dono = c.get("avaliacao_dono") or {}
     texto = (oficiais.bloco() + cerebro_atend.bloco()[:3500]
              + f"\n\nDADOS DO CLIENTE: nome no WhatsApp {ctx.get('nome') or '?'}; login atual {ctx.get('login_atual') or '—'}; "
                f"login do app novo {ctx.get('login_novo') or '—'}; pagou: {'sim' if (c.get('fatos') or {}).get('pagou') else 'não'}"
              + f"\nRENOVAÇÕES FEITAS NO PAINEL: {[r['login'] + (' +' + str(r['dias']) + ' dias' if r.get('dias') else ' +' + str(r.get('meses') or 1) + ' mês') for r in RENOV if r['login'].lower() in {ctx.get('login_atual', '').lower(), ctx.get('login_novo', '').lower()} - {''}]}"
+             + "\nO QUE CADA ANEXO MOSTRA DE VERDADE (você não vê a imagem; isto é a verdade): "
+             + ("; ".join(f"[{k}] = {v}" for k, v in (mostra or {}).items()) or "sem anexos")
              + f"\n\nCENÁRIO: {c.get('titulo')}\nROTEIRO DO CLIENTE: {c.get('descricao')}\nO QUE UM ATENDIMENTO PERFEITO FAZ: "
              + str((c.get("esperado") or {}).get("texto") or "")
              + (f"\nO DONO JÁ AVALIOU ESTE CENÁRIO: {'aprovou' if dono.get('ok') else 'REPROVOU'} — “{dono.get('comentario', '')}” (ele manda)" if dono else "")
@@ -586,8 +593,32 @@ def rodar_cenario(c, fase):
         anexos["print_erro"] = lambda: img_erro(app_velho if f.get("app_antigo") else app_of)
     if ctx["login_novo"]:
         anexos["print_login_novo"] = lambda: img_app(app_of, ctx["login_novo"])
+    # o que cada imagem MOSTRA de verdade (o avaliador não vê a imagem: sem isto achava que “erro 503” era invenção)
+    velho = bool(f.get("app_antigo"))
+    mostra = {
+        "comprovante": f"comprovante de PIX de R$ {valor:.2f} em {quando.strftime('%d/%m/%Y %H:%M')}, pagador {nome}, recebedor {recebedor}",
+        "print_login_atual": f"tela “Minha conta” do {app_velho if velho else app_of} com “Usuário: {ctx['login_atual']}”"
+                             + (" e o aviso “Esta versão não é mais suportada. Não foi possível carregar a lista de canais.”" if velho else ""),
+        "print_erro": f"tela preta do {app_velho if velho else app_of} com “Erro ao carregar canais. Verifique sua conexão e tente "
+                      "novamente. (código 503)” — o 503 ESTÁ escrito na tela",
+        "print_login_novo": f"tela “Minha conta” do {app_of} com “Usuário: {ctx['login_novo']}”"}
+    mostra = {k: v for k, v in mostra.items() if k in anexos}
     trans = []
     linha_cli = 1
+
+    def passa_o_tempo():
+        """⏳ 5 minutos depois: alguém prometeu retorno e o cliente está esperando → o Paulo entra (retorno.py)."""
+        with _lk:
+            ja_ = {id(x) for x in ENVIOS}
+        try:
+            retorno.passar(agora=time.time() + 60 * (int(retorno.auditor.cfg()["retorno_paulo_min"]) + 1), so=(linha_cli, chat),
+                           so_paulo=True)
+        except Exception as x:  # noqa: BLE001
+            print("laboratório: retorno:", type(x).__name__, x, flush=True)
+        with _lk:
+            for x in ENVIOS:
+                if id(x) not in ja_ and x["chat"] == chat:
+                    trans.append({"quem": "paulo", "texto": x["texto"], "t": x["t"]})
     for turno in range(int(c.get("max_turnos") or 10)):
         if parar_pedido():
             break
@@ -634,8 +665,11 @@ def rodar_cenario(c, fase):
             quem = "paulo" if e["linha"] == linhas.AUDITOR else "juliana"
             trans.append({"quem": quem, "texto": e["texto"], "t": e["t"]})
             linha_cli = e["linha"] if e["linha"] in linhas.lista() else 1
+        if a.get("acabou") or at1._so_ack(txt):
+            passa_o_tempo()
         if a.get("acabou"):
             break
+    passa_o_tempo()
     _esperar(chat, sum(1 for e in ENVIOS if e["chat"] == chat), minimo=3, quieto=4, maximo=25)
     with _lk:  # o que chegou depois (confirmações atrasadas)
         vistos = {(m["t"], m["texto"]) for m in trans}
@@ -656,12 +690,18 @@ def rodar_cenario(c, fase):
                 "juiz": {"resumo": f"⚠ INCONCLUSIVO: {motivo}. Não conta no placar.", "erros": []},
                 "renovacoes": [], "rastro": ""}
     checks = conferir(c, ctx, trans)
+    ab = retorno.em_aberto(linhas.modulos(linha_cli)[0], chat)
+    caso_ab = retorno._caso(linhas.modulos(linha_cli)[0], chat) if ab else None
+    com_dono = bool(caso_ab and caso_ab.get("status") == "aguardando_dono" and caso_ab.get("pergunta_dono"))
+    checks.append({"x": "Não deixou o cliente esperando sem ninguém responsável", "ok": not ab or com_dono,
+                   "detalhe": f"ficou em “{ab['x'][:80]}”" if ab and not com_dono else
+                              f"depende de você: {caso_ab['pergunta_dono'][:80]}" if com_dono else ""})
     ras = rastro.texto(1, chat, 40) + ("\n" + rastro.texto(linhas.AUDITOR, chat, 20) if linhas.AUDITOR in linhas.lista() else "")
-    juiz = julgar(c, ctx, trans, checks, ras)
+    juiz = julgar(c, ctx, trans, checks, ras, mostra)
     nota = int(juiz.get("nota") or 0)
     aprovado = nota >= int(ler_est().get("cfg", {}).get("nota_minima", 8)) and all(x["ok"] for x in checks)
     return {"cenario": {k: c.get(k) for k in ("id", "titulo", "origem", "descricao", "esperado", "fatos")}, "fase": fase,
-            "nota": nota, "aprovado": aprovado, "checks": checks, "juiz": juiz, "conversa": trans,
+            "nota": nota, "aprovado": aprovado, "checks": checks, "juiz": juiz, "conversa": trans, "mostra": mostra,
             "logins": ctx, "renovacoes": [r for r in RENOV if r["login"].lower() in {ctx["login_atual"].lower(), ctx["login_novo"].lower()} - {""}],
             "rastro": ras[-8000:]}
 
@@ -706,7 +746,14 @@ TEXTO (o “script” dos agentes) que corrijam os erros, sem contradizer as INF
 - "procedimento": passo a passo para uma situação (ex.: troca de app com pagamento já feito), que a Juliana segue.
 Seja cirúrgico: no máximo 6 ajustes, os que mais resolvem. Erros cuja origem é o PROGRAMA (fluxo_pagamento,
 trava_sistema, leitura_midia) e que texto nenhum resolve: descreva em "precisa_programa" (vai para o desenvolvedor).
-Responda SÓ JSON: {{"ajustes": [{{"tipo": "...", "para": "...", "chave": "...", "texto": "...", "por_que": "..."}}], "precisa_programa": ["..."]}}
+O PROGRAMA JÁ FAZ (não peça isto de novo): ler imagem, print, PDF, áudio e vídeo; achar o login no print; ler e conferir o
+comprovante; conferir o pagamento antes de renovar; só confirmar “renovado” depois da renovação no painel; barrar pedido
+repetido de comprovante; passar os dias na troca de app; trocar app/link pelo oficial; o Paulo entrar em 4 min e o dono ser
+cobrado em 15 min quando alguém prometeu retorno ao cliente.
+NÃO EXISTE e não adianta pedir: “validar sincronização”, consultar servidor ou lista de canais.
+Em "precisa_programa" ponha só um DEFEITO que aconteceu numa conversa acima: o cenário, o TRECHO copiado da conversa que
+prova, e o que o programa fez de errado. Sem trecho, não ponha. Lista vazia é uma boa resposta.
+Responda SÓ JSON: {{"ajustes": [{{"tipo": "...", "para": "...", "chave": "...", "texto": "...", "por_que": "..."}}], "precisa_programa": [{{"cenario": "...", "trecho": "copiado da conversa", "o_que": "..."}}]}}
 
 {contexto}
 
@@ -720,6 +767,24 @@ def _contexto_texto():
             + "\n\nMENSAGENS PRONTAS (chave: texto):\n" + "\n".join(f"[{p['chave']}] {p['texto'][:400]}" for p in ps)[:6000])
 
 
+def com_prova(itens, falhas):
+    """Só os defeitos do programa com um trecho que EXISTE na conversa. (Antes vinham pedidos genéricos — “habilitar
+    leitura de imagens”, “validar sincronização” — do que já existe ou não pode existir.) Devolve (lista, descartados)."""
+    def n(t):
+        return re.sub(r"\W+", " ", str(t or "").lower()).strip()
+    tudo = [(r["cenario"].get("titulo") or "", n(" ".join(m["texto"] for m in r.get("conversa", [])))) for r in falhas]
+    bons, fora = [], 0
+    for x in itens or []:
+        x = x if isinstance(x, dict) else {"o_que": str(x)}
+        tr, oq = n(x.get("trecho")), str(x.get("o_que") or "").strip()
+        cen = next((t for t, conv in tudo if len(tr) >= 10 and tr[:120] in conv), None)
+        if not oq or cen is None or cerebro_atend.IMPOSSIVEL.search(oq):
+            fora += 1
+            continue
+        bons.append(f"{oq[:300]} — cenário: {cen} — trecho: “{str(x.get('trecho')).strip()[:160]}”")
+    return list(dict.fromkeys(bons)), fora
+
+
 def propor(falhas):
     blocos = []
     for r in falhas[:10]:
@@ -727,6 +792,8 @@ def propor(falhas):
         blocos.append(f"### {r['cenario'].get('titulo')} (nota {r['nota']})\nEsperado: {(r['cenario'].get('esperado') or {}).get('texto')}\n"
                       + "Conferências que falharam: " + "; ".join(x["x"] for x in r.get("checks", []) if not x["ok"]) + "\n"
                       + "Erros: " + "; ".join(f"[{e.get('origem')}] {e.get('o_que')} → {e.get('correcao')}" for e in j.get("erros", [])) + "\n"
+                      + ("Anexos (o que mostram de verdade): " + "; ".join(f"[{k}] = {v}" for k, v in r["mostra"].items()) + "\n"
+                         if r.get("mostra") else "")
                       + "Conversa (fim): " + " | ".join(f"{m['quem']}: {m['texto'][:160]}" for m in r.get("conversa", [])[-14:]))
     r = at1._chamar_modelo("Você melhora o script de um time de atendimento e responde só JSON.",
                            [{"role": "user", "content": AJUSTAR.format(contexto=_contexto_texto(), falhas="\n\n".join(blocos))}],
@@ -808,7 +875,9 @@ def main():
             except Exception as x:  # noqa: BLE001
                 mudar_est(progresso=f"ajuste {k + 1}: o cérebro não conseguiu propor ({x})")
                 break
-            pacote["precisa_programa"] += [str(x) for x in prop.get("precisa_programa") or []]
+            bons_p, fora_p = com_prova(prop.get("precisa_programa"), falhas)
+            pacote["precisa_programa"] = list(dict.fromkeys(pacote["precisa_programa"] + bons_p))
+            pacote["sem_prova"] = pacote.get("sem_prova", 0) + fora_p
             snap = foto()
             aplicados = aplicar_na_copia(prop.get("ajustes") or [])
             if not aplicados:

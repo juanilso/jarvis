@@ -38,6 +38,7 @@ PADRAO = {"nome": "Paulo", "voz_eleven": "", "numero_publico": "", "passar_numer
           "med_bonus_dias": 7, "bonus_auto": True, "bonus_max": 7, "versao": 4,
           "avisos": "resumo", "resumo_min": 30,
           "resumo_horas": "12:00,19:00", "devolver_h": 24, "lote_min": 10,
+          "retorno": True, "retorno_paulo_min": 4, "retorno_dono_min": 15, "retorno_cliente_min": 60,  # ⏳ retorno.py
           "cabecalho": False}  # “🕵️ Paulo · Auditoria” no topo das mensagens ao cliente (o dono pediu para tirar)
 
 TIPOS = {"travou_renovacao": "🛑 Renovação não concluída", "conferir_plano": "💰 Pagou valor fora da tabela", "med": "🧾 MED: contestação do PIX no banco", "estorno": "💸 Pediu estorno/cancelamento", "golpe": "🚨 Falou em golpe/reclamação",
@@ -82,7 +83,8 @@ def cfg():
 def salvar_cfg(novo):
     c = cfg()
     for k in ("nome", "numero_publico", "passar_numero", "avisar", "resumo_horas", "devolver_h", "lote_min",
-              "med_bonus_dias", "bonus_auto", "bonus_max", "voz_eleven", "avisos", "resumo_min"):
+              "med_bonus_dias", "bonus_auto", "bonus_max", "voz_eleven", "avisos", "resumo_min",
+              "retorno", "retorno_paulo_min", "retorno_dono_min", "retorno_cliente_min"):
         if k in novo:
             c[k] = novo[k]
     if isinstance(novo.get("entrar"), dict):
@@ -92,6 +94,10 @@ def salvar_cfg(novo):
                                                                               str(c.get("resumo_horas") or "")))
     c["devolver_h"] = max(1, min(int(float(c.get("devolver_h") or 24)), 168))
     c["lote_min"] = max(2, min(int(float(c.get("lote_min") or 10)), 240))
+    c["retorno"] = bool(c.get("retorno"))
+    c["retorno_paulo_min"] = max(2, min(int(float(c.get("retorno_paulo_min") or 4)), 120))
+    c["retorno_dono_min"] = max(5, min(int(float(c.get("retorno_dono_min") or 15)), 720))
+    c["retorno_cliente_min"] = max(20, min(int(float(c.get("retorno_cliente_min") or 60)), 720))
     c["med_bonus_dias"] = max(0, min(int(float(c.get("med_bonus_dias") or 0)), 90))
     c["bonus_auto"] = bool(c.get("bonus_auto"))
     c["bonus_max"] = max(0, min(int(float(c.get("bonus_max") or 0)), 30))
@@ -225,7 +231,7 @@ def _info_cliente(linha, chat):
             "login": e.get("logins", {}).get(chat, "") or (e.get("fichas", {}).get(chat, {}).get("f", {}).get("login") or "")}
 
 
-def sinal(linha, chat, texto, tipo, login="", nome="", e=None):
+def sinal(linha, chat, texto, tipo, login="", nome="", e=None, apresentar=True):
     """Algo que o auditor precisa olhar. Abre (ou atualiza) o caso do cliente, avisa você e, se marcado, entra.
     Devolve o caso. `e` = estado da linha já aberto (quando chamado de dentro da trava do atendimento)."""
     if not chat or tipo not in TIPOS:
@@ -269,7 +275,7 @@ def sinal(linha, chat, texto, tipo, login="", nome="", e=None):
     if entrar:
         assumir(caso_["id"], por="auto", e=e)
         caso_ = caso(caso_["id"]) or caso_
-        if tipo in ("nao_resolvido", "humano", "corte_cedo"):  # o sinal veio depois da resposta: ele se apresenta já
+        if apresentar and tipo in ("nao_resolvido", "humano", "corte_cedo"):  # o sinal veio depois da resposta: ele se apresenta já
             threading.Timer(12, _apresentar, args=(caso_["id"],)).start()
     if (novo or subiu) and c_cfg["avisar"] and tipo in URGENTES:
         threading.Thread(target=_avisar_caso, args=(caso_["id"], entrar), daemon=True).start()
@@ -462,6 +468,8 @@ def devolver(cid, status="devolvido", motivo=""):
             e = at._ler_estado()
             if (e.get("auditor") or {}).get(c["chat"], {}).get("caso") == cid:
                 e["auditor"].pop(c["chat"], None)
+            if status == "resolvido":  # ninguém mais está esperando atendente nesta conversa
+                (e.get("esperando") or {}).pop(c["chat"], None)
             at._salvar_estado(e)
         at.caixa_registrar(c["chat"], "sistema", f"🕵️ {cfg()['nome']} saiu da conversa ({'resolvido' if status == 'resolvido' else 'devolvido'})"
                                                  " · a Juliana volta a atender")
@@ -549,6 +557,10 @@ def contexto(c, linha_atual):
             partes.append(dos)
     except Exception as x:  # noqa: BLE001
         print("auditor: dossiê:", x, flush=True)
+    if c.get("status") == "aguardando_dono" and c.get("pergunta_dono"):
+        partes.append(f"VOCÊ JÁ PERGUNTOU AO DONO (ainda sem resposta): “{c['pergunta_dono']}”. Não pergunte de novo a mesma "
+                      "coisa. Diga ao cliente, com clareza, o que está pendente e que você volta a falar por aqui; siga "
+                      "ajudando no que não depende disso.")
     partes.append(f"CASO {c['id']}: {TIPOS.get(c['tipo'], c['tipo'])} — {c.get('motivo', '')[:300]}")
     bmax = int(cfg().get("bonus_max") or 0)
     if bmax and not c.get("med") and not c.get("bonus"):
@@ -605,8 +617,13 @@ def regras_assumido(linha, chat, c, primeira):
 
 def primeira_vez(at, chat, c):
     """O auditor já falou nesta conversa desde que entrou?"""
+    c = caso(c.get("id")) or c
     desde = c.get("assumiu_em") or c.get("criado") or 0
-    return not any(m["p"] == "bot" and m["t"] >= desde and m["x"].startswith("🕵️") for m in at._historico(chat))
+    if (c.get("falou_em") or 0) >= desde and c.get("falou_em"):
+        return False
+    # (sem o cabeçalho “🕵️ Paulo · Auditoria”, só procurar o 🕵️ fazia ele se apresentar em TODA mensagem)
+    eu = re.compile(rf"^\s*🕵️|\b(aqui [ée]|sou) o {re.escape(cfg()['nome'])}\b", re.I)
+    return not any(m["p"] == "bot" and m["t"] >= desde and eu.search(m["x"]) for m in at._historico(chat))
 
 
 # ------------------------------------------------------------------ ganchos do atendimento
@@ -670,6 +687,26 @@ def _regra_numero():
             "prometa estorno.\n")
 
 
+def _pedir_ao_dono(cid, foco):
+    """O Paulo precisa de você neste caso. (Se você não responder no prazo, o ⏳ retorno.py cobra de novo.)"""
+    cc = caso(cid)
+    if not cc:
+        return
+    if cfg().get("avisos") == "resumo":
+        _ao_dono(f"precisa de você: {foco}", caso=cid)
+        return
+    _ao_dono(f"🙋 *{cid} precisa de você*\n{_panorama(cc, foco)}\n{RODAPE.format(id=cid)}")
+
+
+def _falou(cid):
+    """Marca que o auditor já falou com o cliente neste caso (para não se apresentar de novo a cada mensagem)."""
+    with _trava:
+        d = _ler()
+        if cid in d["casos"]:
+            d["casos"][cid]["falou_em"] = time.time()
+            _salvar(d)
+
+
 def depois_de_responder(at, e, chat, c, resposta):
     """Trata [[ENCERRAR]] e [[DONO: …]] e põe a assinatura. Devolve o texto para o cliente."""
     linha = int(getattr(at, "LINHA", 1))
@@ -687,19 +724,14 @@ def depois_de_responder(at, e, chat, c, resposta):
         if cc:
             if resposta:
                 _ev(cc, f"🕵️ {resposta[:300]}")
+                cc["falou_em"] = time.time()
             if dono_m:
                 cc["status"] = "aguardando_dono"
                 cc["pergunta_dono"] = dono_m.group(1).strip()[:300]
                 _ev(cc, f"🙋 precisa de você: {dono_m.group(1).strip()}")
             _salvar(d)
     if dono_m:
-        def _pedir(cid=c["id"], foco=dono_m.group(1).strip()):
-            cc = caso(cid) or c
-            if cfg().get("avisos") == "resumo":
-                _ao_dono(f"precisa de você: {foco}", caso=cid)
-                return
-            _ao_dono(f"🙋 *{cid} precisa de você*\n{_panorama(cc, foco)}\n{RODAPE.format(id=cid)}")
-        threading.Thread(target=_pedir, daemon=True).start()
+        threading.Thread(target=_pedir_ao_dono, args=(c["id"], dono_m.group(1).strip()), daemon=True).start()
     if encerrar:
         def _fim():
             time.sleep(2)
@@ -767,6 +799,16 @@ def _enviar_ao_cliente(c, texto, mats=(), dono_afirmou=False, proativo=False):
         texto = oficiais.corrigir(texto)  # 📌 app/link oficiais
     except Exception:  # noqa: BLE001
         pass
+    m_d = re.search(r"\[\[DONO:?\s*([^\]]+)\]\]", texto or "")
+    if m_d and not dono_afirmou:  # ele pergunta a você (antes a pergunta era apagada aqui e você nunca ficava sabendo)
+        with _trava:
+            d = _ler()
+            cc = d["casos"].get(c["id"])
+            if cc:
+                cc["status"], cc["pergunta_dono"] = "aguardando_dono", m_d.group(1).strip()[:300]
+                _ev(cc, f"🙋 precisa de você: {m_d.group(1).strip()}")
+                _salvar(d)
+        threading.Thread(target=_pedir_ao_dono, args=(c["id"], m_d.group(1).strip()), daemon=True).start()
     texto = re.sub(r"\[\[(DONO|ENCERRAR|HUMANO|BONUS|PAULO)[^\]]*\]\]", "", texto or "").strip()
     m_l = re.search(r"\[\[LIBERAR:?\s*([^\]]*)\]\]", texto)
     if m_l:  # 🤖 o auditor pede a liberação: o sistema confere o pagamento e renova
@@ -820,6 +862,7 @@ def _enviar_ao_cliente(c, texto, mats=(), dono_afirmou=False, proativo=False):
     if texto:
         at.enviar(c["chat"], texto)
         at._guardar(c["chat"], "bot", texto, caixa_papel="auditor")
+        _falou(c["id"])
     if ids:
         at._mandar_materiais(c["chat"], ids)
     return texto
@@ -1488,3 +1531,8 @@ def iniciar():
         return
     _vivo["ok"] = True
     threading.Thread(target=_laco, daemon=True, name="auditor").start()
+    try:
+        import retorno
+        retorno.iniciar()  # ⏳ ninguém fica esperando: Paulo resolve, você é cobrado, o cliente é atualizado
+    except Exception as x:  # noqa: BLE001
+        print("auditor: retorno:", x, flush=True)

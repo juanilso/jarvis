@@ -111,6 +111,18 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.46.0 — ⏳ ninguém fica esperando (Paulo em 4 min, você em 15) + leitura de imagem não joga fora a leitura certa
+
+Da lista “precisa mudar o programa” do 🧪 laboratório:
+
+- **⏳ Encaminhamento com dono e prazo** (`retorno.py`). O buraco: a Juliana dizia “já avisei o atendente”, o Paulo assumia em silêncio e só falava se o cliente escrevesse de novo; o cliente dizia “ok, aguardo” e a conversa morria. Agora toda promessa de retorno tem prazo: **o Paulo** entra na mesma conversa em 4 min e resolve; se depende de **você**, uma mensagem só junta todos que esperam (15 min, depois 1 h e 3 h); **o cliente** recebe uma atualização honesta em 1 h (no máximo 2). Só vale para promessas feitas depois da atualização: conversa antiga não recebe nada. Não mexe quando você está na conversa, com o robô desligado, nem depois de 24 h; ao dono e nas atualizações, só das 8h às 22h. Ajuste em 💬 Conversas → 🕵️ Auditoria → “Ninguém fica esperando”.
+- **A pergunta do Paulo para você não se perde mais**: quando ele escrevia por conta própria, o “preciso de você” era apagado antes de chegar.
+- **Paulo se apresentava em toda mensagem** (desde a 2.38, quando o cabeçalho saiu): corrigido.
+- **👁 Leitura de imagem**: a conferência da 2.45 comparava a descrição inteira com o texto da tela e jogava fora leituras CERTAS que só resumiam (“TV mostrando a grade de canais”). Agora a IA copia algumas palavras da tela e só isso é conferido: texto copiado que não existe na imagem = inventou (outro modelo lê); resumo vale, com o texto lido pelo servidor do lado. Senha que aparece no print é mascarada.
+- **“Repasso pro Juanilson ativar”** vira “eu já ativo” (quem ativa é o sistema, na hora).
+- Print com erro: a Juliana diz o que está escrito e o passo; não diz a causa (“servidor caiu”) sem diagnóstico.
+- 🧪 Laboratório: o avaliador recebe o que cada imagem mostra de verdade; o teste simula os 4 minutos de espera; conferência nova “Não deixou o cliente esperando sem ninguém responsável”; “precisa mudar o programa” só traz defeito com o trecho da conversa que prova (pedido genérico ou impossível é descartado).
+
 ## Jarvis 2.45.0 — 👁 leitura de imagem INVENTADA é descartada (conferida com o OCR) + troca de app passa os dias (sem renovar 2 vezes)
 
 Do 7º relatório do 🧪 laboratório. Nesta rodada o gateway de IA teve problema: em vez de ler as imagens, a IA **inventou** o que estava nelas — para o print do UniTV com “Usuário: 307229” descreveu “Tivimate com 5 playlists”; para a tela “Erro ao carregar canais (código 503)”, um “boleto Bradesco de R$ 27,90 pago”. E caiu de vez por alguns minutos (respostas que não eram JSON).
