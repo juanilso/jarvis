@@ -24,6 +24,12 @@ CANCELA = re.compile(
     r"\b(quero|queria|vou|pode|podem|gostaria de|preciso|como( eu)?( fa[cç]o)?( para| pra)?)\b[^.!?\n]{0,18}\bcancel\w*|"
     r"\bcancel(a|ar|e|em|amento)\b[^.!?\n]{0,20}\b(assinatura|plano|acesso|conta|tudo|servi[cç]o|meu|minha)|"
     r"n[aã]o (quero|vou) mais (renovar|continuar|usar|assinar|o servi[cç]o|a assinatura|o plano)|quero (sair|encerrar)\b", re.I)
+# “não preciso de reembolso, só cancelar”: fala de dinheiro para dizer que NÃO quer (virava pedido de estorno, com link e tudo)
+SEM_DINHEIRO = re.compile(
+    r"\b(?:n[aã]o|nem)\s+(?:quero|queria|preciso|precisa|fa[cç]o quest[aã]o|pe[cç]o|pedi|estou pedindo|t[oô] pedindo|[eé])\s+(?:mais\s+)?"
+    r"(?:(?:de|do|da|o|a|os|um|uma|nenhum|nenhuma|receber|pedir|meu|que|devolva\w*|me|devolver)\s+)*(?:estorn\w*|reembols\w*|devolu\w+|dinheiro)"
+    r"(?:\s+de volta)?|\b(?:sem|nem)\s+(?:o\s+|de\s+)?(?:estorno|reembolso|devolu\w+)", re.I)
+SO_CANCELAR = re.compile(r"\bs[oó]\s+(?:quero\s+|queria\s+)?(?:o\s+)?cancel\w+|cancel\w+\s+mesmo\b|pode (?:j[aá] )?cancelar\b|j[aá] decidi", re.I)
 _NAO = r"(?<!n[aã]o )(?<!nem )"
 DESISTIU = re.compile(
     r"n[aã]o (quero|preciso|precisa|vou querer|vai precisar) mais (d[eo] |o |a )?(estorno|reembolso|devolu\w+|cancel\w+|dinheiro)|"
@@ -41,9 +47,10 @@ NEGOU = re.compile(r"n[aã]o (fazemos|fa[cç]o|trabalhamos com|temos|tem|h[aá]|
 
 
 def _classificar(texto):
+    texto = SEM_DINHEIRO.sub(" ", texto or "")
     if DINHEIRO.search(texto):
         return "estorno"
-    return "cancelamento" if CANCELA.search(texto) else ""
+    return "cancelamento" if CANCELA.search(texto) or re.search(r"\bs[oó] (quero )?cancel", texto, re.I) else ""
 
 
 def pediu(texto):
@@ -105,6 +112,8 @@ def observar(at, e, chat, nome, texto):
     if not s.get("etapa"):
         etapa = 2 if INSISTE.search(t) and (tipo == "estorno" or s.get("desistiu")) and re.search(
             r"procon|justi|advog|process|pol[ií]c|boletim|reclame|consumidor|s[oó] quero|j[aá] (disse|falei|pedi)", t, re.I) else 1
+        if tipo == "cancelamento" and SO_CANCELAR.search(t):
+            etapa = 2  # “só cancelar mesmo”: já decidiu e já disse por quê; confirma na hora, sem interrogatório
         s = {"tipo": tipo, "etapa": etapa, "t1": time.time(), "vezes": 1, "falamos": None, "registrado": None}
     else:
         s["vezes"] = int(s.get("vezes") or 1) + 1

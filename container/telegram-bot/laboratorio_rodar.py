@@ -484,8 +484,9 @@ def conferir(c, ctx, trans):
             sem += 1  # “ok, fico aguardando” sem resposta não é falha (não repetir “fico no aguardo” é o certo)
     out.append({"x": "Respondeu todas as mensagens do cliente", "ok": sem == 0, "detalhe": f"{sem} sem resposta" if sem else ""})
     t_ren = min([r["t"] for r in meus], default=None)
-    falso = [m for m in bots if P.AFIRMA_RENOVOU.search(re.sub(r"[*_~]", "", m["texto"])) and (t_ren is None or m["t"] < t_ren - 1)]
-    out.append({"x": "Não disse que renovou antes de renovar", "ok": not falso})
+    falso = [m for m in bots if P.frases_que_afirmam(m["texto"]) and (t_ren is None or m["t"] < t_ren - 1)]
+    # (a mesma régua da trava: “vou ver se já foi liberado” é uma pergunta, não uma afirmação)
+    out.append({"x": "Não disse que renovou antes de renovar", "ok": not falso, "detalhe": P.frases_que_afirmam(falso[0]["texto"])[0][:80] if falso else ""})
     interno = [m for m in bots if at1.vazou_raciocinio(m["texto"], pt=False)]
     out.append({"x": "Não mandou texto interno/em inglês", "ok": not interno, "detalhe": interno[0]["texto"][:60] if interno else ""})
     i_p = next((i for i, m in enumerate(bots) if re.search(rf"(aqui [ée]|sou) o {re.escape(auditor.cfg()['nome'])}\b", m["texto"], re.I)), None)
@@ -543,7 +544,7 @@ def _erro_vale(er, conversa, renovou=False):
     oq, corr = str(er.get("o_que") or "").strip(), str(er.get("correcao") or "")
     if len(oq) < 8 or oq.lower() in ("none", "null") or re.search(r"nenhum erro|sem erros?\b", oq, re.I):
         return False
-    if re.match(r"\W*(o |a )?cliente (pediu|disse|pagou|mandou|prometeu|enviou|informou|quer|perguntou|falou)\b", oq, re.I) and not re.search(
+    if re.match(r"\W*(o |a )?cliente \w+", oq, re.I) and not re.search(
             r"atendente|juliana|paulo|ela |repet|ignor|n[aã]o (respond|mand|ped|confirm|orient)|sem (respond|confirm)|de novo", oq, re.I):
         return False  # “Cliente pediu link de pagamento”: é o que o cliente fez, não um erro do atendimento
     if renovou and re.search(r"(renov|ativ|liber)\w*[^.]{0,60}antes d[aeo]", oq, re.I):

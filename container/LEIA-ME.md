@@ -111,6 +111,20 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.57.0 — 🙅 nome de outro cliente, comprovante já usado, cancelamento ≠ estorno
+
+Rodada do laboratório 102645 (6/14 na 1ª fase, 6 “CONFERÊNCIA FALHOU”). Erros de verdade, reproduzidos e corrigidos:
+
+- **Nome de outro cliente**: para não repetir frases, a IA via as últimas respostas dadas a outros clientes, com nome (o Carlos foi chamado de Diego). Agora essas frases vão sem nome, login, valor e link; e, antes de enviar, o nome que não é deste cliente sai da mensagem.
+- **Mês em dobro**: quem pagou há 2 dias, já estava renovado e mandou o comprovante ganhava outro mês. Se pagou antes de hoje e o vencimento já inclui o plano comprado, não renova: responde até quando vale.
+- **Quer o dinheiro de volta e o acesso funciona**: não pede mais login nem comprovante e não renova; trata do pedido.
+- **“Não preciso de reembolso, só cancelar”** era lido como estorno (com link de estorno). Agora é cancelamento, confirmado na hora.
+- **Comprovante antigo mandado de novo** e lido com dúvida voltava a valer. E a IA não diz mais “recebemos o seu pagamento” quando não há pagamento: o sistema troca pela verdade.
+- **App antigo que parou**: qualquer erro nele leva à instalação do app oficial, em vez de “vou verificar o servidor com o responsável”.
+- **Demora**: a IA às vezes manda o raciocínio em inglês com a resposta no fim (“Thus answer. …”): a resposta é aproveitada, sem refazer. Reescrever mensagem pronta tem limite de 15 s (chegou a levar 3 minutos).
+- “Já tá liberado aqui, obrigado!” não recebe a confirmação de novo.
+- **🧪 Laboratório**: “vou ver se já foi liberado” não conta como “disse que renovou”; o que o cliente fez não conta como erro do atendimento.
+
 ## Jarvis 2.56.0 — 📲 quem ainda tem dias não ouve mais “pague pelo link” + nome certo + login inventado no print
 
 Rodada do laboratório 091802 (10/14, uma “CONFERÊNCIA FALHOU” em “Ainda tem dias, mas o app antigo parou”).

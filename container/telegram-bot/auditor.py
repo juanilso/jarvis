@@ -198,6 +198,7 @@ def detectar(texto):
         import saida
         if saida.DESISTIU.search(t) and not saida._classificar(saida.DESISTIU.sub(" ", t)):
             return None
+        t = saida.SEM_DINHEIRO.sub(" ", t)
         if saida.CANCELA.search(t):
             return "estorno"
     except Exception:  # noqa: BLE001
@@ -953,6 +954,10 @@ def _enviar_ao_cliente(c, texto, mats=(), dono_afirmou=False, proativo=False):
     if texto and not dono_afirmou:  # (quando VOCÊ disse que liberou/renovou, a sua palavra vale)
         try:
             import pagamentos
+            certo = pagamentos.pagamento_inventado(c["chat"], texto)
+            if certo:
+                print(f"auditor: 🧾 ia dizer que recebeu um pagamento que não existe: {texto[:120]!r}", flush=True)
+                texto = certo
             falso = pagamentos.afirmacao_falsa(c["chat"], texto)
         except Exception:  # noqa: BLE001
             falso = ""

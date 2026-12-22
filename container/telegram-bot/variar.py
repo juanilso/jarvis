@@ -67,8 +67,25 @@ def _inventou(original, novo):
     return bool(_IDENTIDADE.search(novo)) and not _IDENTIDADE.search(original)
 
 
+PRAZO_IA = 15  # segundos
+
+
 def personalizar(texto, fatos=(), nome="", usar_ia=True):
-    """Devolve uma versão nova do texto com os mesmos fatos. Nunca falha (no pior caso, a variação local)."""
+    """Devolve uma versão nova do texto com os mesmos fatos. Nunca falha, nunca demora: com o gateway lento, em 15 s sai a variação
+    local (o cliente esperou 3 minutos por uma mensagem que já estava pronta)."""
+    if not usar_ia:
+        return _personalizar(texto, fatos, nome, False)
+    saiu = []
+    t = threading.Thread(target=lambda: saiu.append(_personalizar(texto, fatos, nome, True)), daemon=True)
+    t.start()
+    t.join(PRAZO_IA)
+    if saiu:
+        return saiu[0]
+    print("variar: a IA demorou, usei a variação local", flush=True)
+    return _personalizar(texto, fatos, nome, False)
+
+
+def _personalizar(texto, fatos=(), nome="", usar_ia=True):
     fatos = [str(f) for f in fatos if f]
     if usar_ia:
         try:

@@ -1001,12 +1001,71 @@ def sem_marca_ia(texto):
     return re.sub(r"[ \t]{2,}", " ", " ".join(saida)).strip()
 
 
+_VOCATIVO = re.compile(
+    r"((?:^|(?<=[.!?\n]\s)|(?<=\n))(?i:oi|ol[aá]|opa|certo|perfeito|tranquil[oa]|beleza|entendi|entendo|obrigad[oa]|de nada|valeu|combinado|"
+    r"pronto|bom dia|boa tarde|boa noite|show|claro|desculpa|imagina|maravilha|[oó]timo|legal|ok|isso|sim|poxa|puxa|calma|fica tranquil[oa]|"
+    r"pode deixar|tudo (?:bem|certo|bom)|t[aá] bom|feito|que bom|sem problemas?))(,?\s+)([A-ZÀ-Ý][a-zà-ÿ]{2,})(?=\s*[,!.:?]|\s*$|\s+[a-zà-ÿ])")
+_NAO_NOME = {"tudo", "bom", "boa", "aqui", "android", "play", "paulo", "juliana", "juanilson", "pode", "vou", "seu", "sua", "esse", "este", "obrigado",
+             "obrigada", "claro", "certo", "amigo", "amiga", "senhor", "senhora", "deus", "sim", "nao", "por", "agora", "que", "com", "voce"}
+
+
+def _nome_norm(t):
+    return re.sub(r"[^a-z]", "", unicodedata.normalize("NFKD", str(t or "")).encode("ascii", "ignore").decode().lower())
+
+
+def _sem_dados(frase):
+    """A frase para a IA não repetir vai SEM nome, login, valor nem link: “Tranquilo, Diego” guardado de um cliente fez a IA chamar o
+    Carlos de Diego (e o número de login de um poderia ir parar em outro)."""
+    f = _VOCATIVO.sub(r"\1", str(frase or ""))
+    f = re.sub(r",\s+[A-ZÀ-Ý][a-zà-ÿ]{2,}(?=[.!?])", "", f)
+    f = re.sub(r"^[A-ZÀ-Ý][a-zà-ÿ]{2,},\s+", "", f)
+    return re.sub(r"https?://\S+|\*[^*]*\*|\S*\d\S*", "…", f).strip()
+
+
+def nome_de_outro(chat, texto):
+    """🙅 A resposta chama o cliente pelo nome de OUTRA pessoa (outro cliente, ou quem pagou)? Tira o nome. Só mexe quando conhecemos o
+    nome deste cliente ou quando o nome é de outro contato."""
+    t = str(texto or "")
+    if not re.search(r"[A-ZÀ-Ý][a-zà-ÿ]{2,}", t):
+        return t
+    try:
+        nomes = _ler_estado().get("nomes", {})
+        meu = {_nome_norm(w) for w in str(nomes.get(chat, "")).split()} - {""}
+        dito = {_nome_norm(w) for m in _historico(chat) if m.get("p") == "cliente" for w in re.findall(r"[A-Za-zÀ-ÿ]{3,}", _sem_img(m.get("x")))}
+        outros = {_nome_norm(str(n).split(" ")[0]) for c, n in nomes.items() if c != chat and str(n).strip()} - {""}
+    except Exception as x:  # noqa: BLE001
+        print("atendimento: nome de outro:", type(x).__name__, flush=True)
+        return t
+
+    def errado(n):
+        k = _nome_norm(n)
+        if k in _NAO_NOME or k in meu or len(k) < 3:
+            return False
+        return (k in outros and (k not in dito or bool(meu))) or (bool(meu) and k not in dito)
+
+    def sem_nome(m):
+        colado = re.match(r"\s+[a-zà-ÿ]", m.string[m.end():])  # “Oi Diego tudo certo”: sem vírgula, só se for nome de outro contato
+        return m.group(1) if errado(m.group(3)) and (not colado or _nome_norm(m.group(3)) in outros) else m.group(0)
+    novo = _VOCATIVO.sub(sem_nome, t)
+    m = re.match(r"([A-ZÀ-Ý][a-zà-ÿ]{2,}),\s+(\S)", novo)
+    if m and _nome_norm(m.group(1)) in outros and errado(m.group(1)):
+        novo = m.group(2).upper() + novo[m.end():]
+    novo = re.sub(r",\s+([A-ZÀ-Ý][a-zà-ÿ]{2,})(?=[.!?])", lambda m: "" if _nome_norm(m.group(1)) in outros and errado(m.group(1)) else m.group(0), novo)
+    if novo != t:
+        print(f"atendimento: 🙅 tirei o nome de outra pessoa da resposta: {t[:80]!r}", flush=True)
+    return novo
+
+
+def _sem_img(x):
+    return re.sub(r"\[(IMAGEM|V[ÍI]DEO|DOCUMENTO|PDF)[^\]]*\]", " ", str(x or ""))
+
+
 def _frases_recentes():
-    return [x[0] for x in _ler_estado().get("frases_recentes", [])][-10:]
+    return [f for f in (_sem_dados(x[0]) for x in _ler_estado().get("frases_recentes", [])) if len(f) >= 8][-10:]
 
 
 def _lembrar_frase(resposta):
-    primeira = resposta.strip().split("\n", 1)[0][:120]
+    primeira = _sem_dados(resposta.strip().split("\n", 1)[0][:120])
     if len(primeira) < 8:
         return
     with _lock:
@@ -1177,6 +1236,27 @@ def separar_saida(bruto, ficha_antiga=None):
         resposta = re.sub(r"<ficha>.*?(</ficha>|$)", "", resposta, flags=re.S)
     resposta = re.sub(r"</?(pensar|ficha|resposta)>", "", resposta).strip()
     return resposta, ficha
+
+
+_FIM_RACIOCINIO = re.compile(
+    r"\b(?:thus|so|therefore|hence|okay|ok|now|finally|final|then)\b[^.\n:]{0,60}?\b(?:answer|respond|response|reply|output|write|message|final)\w*"
+    r"[^.\n:]{0,25}[.:]\s*", re.I)
+
+
+def _resposta_no_fim(bruto):
+    """♻️ O gateway às vezes devolve o raciocínio em inglês, sem as marcas, e a resposta de verdade logo depois de “Thus answer.”.
+    Aproveita só esse fim, se for português limpo (refazer com outro modelo custava 30 a 90 s ao cliente). "" se não der."""
+    b = re.sub(r"</?(pensar|ficha|resposta)>", "", str(bruto or ""))
+    achados = list(_FIM_RACIOCINIO.finditer(b))
+    if not achados:
+        return ""
+    fim = b[achados[-1].end():].strip().strip('"“”').strip()
+    limpo = re.sub(r"\[\[[^\]]*\]\]", "", fim).strip()
+    if not 15 <= len(limpo) <= 900 or "{" in fim or vazou_raciocinio(limpo):
+        return ""
+    pal = re.findall(r"[a-zà-ÿ']+", limpo.lower())
+    return "" if sum(p in _EN_PALAVRAS for p in pal) > 1 or not re.search(
+        r"\b(voc[eê]|seu|sua|para|que|n[aã]o|me|vou|aqui|j[aá])\b", limpo, re.I) else fim
 
 
 def _texto_ficha(ficha):
@@ -1395,6 +1475,8 @@ def _outro_pagamento(a, b):
 
 
 def enviar(chat, texto, proteger=True, da_fila=False):
+    if proteger and not da_fila and not str(chat).endswith("@g.us"):
+        texto = nome_de_outro(chat, texto)
     if not str(chat).endswith("@g.us"):  # 🔁 a MESMA mensagem para o mesmo cliente em 2 min (dois caminhos responderam): 1 só
         norm = re.sub(r"\W+", " ", str(texto or "").lower()).strip()[:400]
         try:  # só conta repetida se o cliente NÃO escreveu nada entre uma e outra (aí são dois caminhos respondendo igual)
@@ -4104,6 +4186,13 @@ def _responder(chat, nome, minha):
                     except Exception:  # noqa: BLE001
                         falso_r = ""
                 sou_paulo = bool(aud) or PAPEL == "auditor"
+                if vazou_raciocinio(resposta):
+                    fim_r = _resposta_no_fim(bruto)
+                    if fim_r and not _repetiu_ia(chat, fim_r) and not (sou_paulo and auditor.fala_de_si(fim_r)):
+                        resposta = fim_r
+                        _TURNO.mudancas = getattr(_TURNO, "mudancas", []) + ["♻️ veio o raciocínio junto: aproveitei a resposta que estava no fim"]
+                        if painel_api.configurado() and "[[LIBERAR" not in resposta and "[[TRANSFERIR" not in resposta:
+                            falso_r = pagamentos.afirmacao_falsa(chat, resposta)
                 motivo_r = ("vazou" if vazou_raciocinio(resposta) else "repetiu" if _repetiu_ia(chat, resposta) else
                             "de_si" if sou_paulo and auditor.fala_de_si(resposta) else "afirmou" if falso_r else "")
                 if motivo_r:  # ♻️ uma segunda tentativa (com o aviso do que deu errado)
@@ -4280,6 +4369,16 @@ def _responder(chat, nome, minha):
                     _TURNO.mudancas = getattr(_TURNO, "mudancas", []) + ["🧾 trava do comprovante: tirou o pedido repetido"]
             except Exception as e_g:  # noqa: BLE001
                 print("atendimento: trava do comprovante:", e_g, flush=True)
+        if erro is None and not pend and painel_api.configurado():  # 🧾 “recebemos o seu pagamento” sem pagamento nenhum
+            try:
+                certo_p = pagamentos.pagamento_inventado(chat, resposta)
+            except Exception as e_i:  # noqa: BLE001
+                certo_p = ""
+                print("atendimento: pagamento inventado:", type(e_i).__name__, str(e_i)[:100], flush=True)
+            if certo_p:
+                print(f"atendimento: 🧾 a IA ia dizer que recebeu um pagamento que não existe: {resposta[:120]!r}", flush=True)
+                _TURNO.mudancas = getattr(_TURNO, "mudancas", []) + ["🧾 a IA ia dizer que recebeu um pagamento que não existe: troquei"]
+                resposta = certo_p
         if erro is None and not pend and painel_api.configurado():  # 🛑 trava da verdade: só o SISTEMA diz que renovou
             try:
                 falso = pagamentos.afirmacao_falsa(chat, resposta)
@@ -4464,6 +4563,7 @@ def _seguir_com_jarvis(chat, nome, pergunta, caso_id=None):
         texto = oficiais.corrigir(texto)
         try:
             import pagamentos
+            texto = pagamentos.pagamento_inventado(chat, texto) or texto
             if pagamentos.afirmacao_falsa(chat, texto):
                 if not chamou:
                     return
