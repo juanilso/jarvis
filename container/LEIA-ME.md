@@ -111,6 +111,27 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.62.0 — 📲 só o app oficial é ativado, 🔞 conteúdo adulto liberado pela Juliana
+
+**📲 App oficial** — antes o programa só barrava os apps de uma lista (UniTV…); qualquer outro passava e era ativado. Agora é o contrário: só o oficial (📱 WhatsApp → 💬 Conversas → informações oficiais) é ativado por print.
+
+- A leitura de cada print de app responde “é o oficial, é outro ou não dá para saber”. Ela conhece as telas do Xcloud TV (início azul, “Autenticando…”, lista de canais, conta com o cartão roxo, página da loja). O que está **escrito** na imagem vale mais que a impressão da IA.
+- **Outro app** → nada é ativado. O cliente recebe: está em manutenção, baixe o oficial e mande o login de lá. Se já pagou, o pagamento fica guardado e ativa no login novo, sem outro comprovante. Se o pagamento já tinha renovado o login do app errado, os dias passam para o novo.
+- O aviso de pagamento do Telegram também respeita: login que só apareceu em print de outro app não é ativado.
+- **Não dá para saber** (login só digitado, foto cortada) → segue como antes, mas a confirmação avisa qual é o app que funciona e que os dias passam para ele.
+- Cliente já renovado dizendo que “continua sem abrir” em outro app: em vez de “é só usar normalmente”, é orientado a trocar.
+- “Mas é o Xcloud!” → vale a palavra do cliente. Mandou o print errado 3 vezes → o Paulo é avisado. Renovação que **você** manda (`/pagamentos login …`) sempre é feita.
+- Limite: se o **seu** sistema já marca o aviso como “Renovado”, o Jarvis não tem como impedir; ele orienta a troca.
+
+**🔞 Conteúdo adulto** — a Juliana libera e tira pela API do painel (`add_adult` / `remove_adult`, com o endereço e o token que já estão lá). Não precisa mais do ID dos pacotes nem do banco.
+
+- Pediu → confirma **uma vez** que é o titular e tem 18 anos ou mais → liberado na hora, só no login dele. Outro login: só com print mostrando que também é dele.
+- Disse que é menor: não libera, nem se depois disser “sim”. Tirar o conteúdo não pede confirmação.
+- “Bouquets adicionados.” → liberado (feche e abra o app). “Nada a alterar” → já estava. “Cliente não encontrado” → pede o login certo. Qualquer outra resposta → **não** diz que liberou: “vou verificar” e o caso vai para você.
+- Token e senha nunca aparecem na conversa, no registro nem nos avisos. Tudo fica em 🗄 Alterações no banco, com ⟲ Desfazer. Para desligar: 📡 Xtream UI → 🔞 Conteúdo adulto.
+
+Todas as frases estão em 📱 WhatsApp → Configurar atendimento → mensagens (📲 e 🔞). O laboratório, a Prova final e a bateria ganharam 5 situações: print de outro app (pago e sem pagar), pedir adulto, menor pedindo, tirar.
+
 ## Jarvis 2.61.1 — 🩺 VPS que trava, cai e nem o SSH responde
 
 A mudança de servidor levava os dados, mas não o **swap** (memória reserva no disco), que é ajuste da máquina. Sem ele, quando a memória enche, a VPS inteira congela. E, ao ligar de novo, o Docker subia tudo de uma vez e ela travava outra vez.

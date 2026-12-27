@@ -345,6 +345,57 @@ def _chamar(acao, _url=None, _post=None, **params):
     return j
 
 
+def adulto(login, incluir=True):
+    """🔞 Libera (add_adult) ou tira (remove_adult) o conteúdo adulto de UM cliente.
+    POST …/api.php, token no cabeçalho (Authorization: Bearer), formulário action + username. Devolve {"login", "mudou"}.
+    Só vale como feito o que a API confirma com as palavras dela (“Bouquets adicionados.” / “Nada a alterar”)."""
+    if not configurado():
+        raise ErroPainel("API do painel não configurada (./painel-configurar.sh)")
+    vs = variantes_login(login)
+    if not vs:
+        raise ErroPainel("login inválido", nao_encontrado=True)
+    ultimo = None
+    for v in vs:
+        try:
+            return _adulto_um(v, incluir)
+        except ErroPainel as e:
+            if not e.nao_encontrado:
+                raise
+            ultimo = e
+    raise ultimo
+
+
+def _adulto_um(login, incluir):
+    c = config()
+    acao = "add_adult" if incluir else "remove_adult"
+    base = url_api(c["url"])
+    req = urllib.request.Request(base, method="POST", data=urllib.parse.urlencode({"action": acao, "username": login}).encode(), headers={
+        "User-Agent": _ua(), "Accept": "application/json", "Content-Type": "application/x-www-form-urlencoded",
+        "Authorization": f"Bearer {c['token']}"})
+    try:
+        bruto = _abrir(req)
+    except urllib.error.HTTPError as e:
+        bruto = e.read().decode("utf-8", "replace")
+        if "{" not in bruto:
+            raise ErroPainel(_limpar(f"HTTP {e.code} em {acao}: {' '.join(re.sub(r'<[^>]+>', ' ', bruto).split())[:140]}")) from None
+    except Exception as e:  # noqa: BLE001
+        raise ErroPainel(_limpar(f"{type(e).__name__}: {e}")) from None
+    try:
+        j = json.loads(bruto[bruto.index("{"):])
+    except ValueError:
+        raise ErroPainel(_limpar(f"resposta inesperada de {acao}: {' '.join(re.sub(r'<[^>]+>', ' ', bruto).split())[:140]}")) from None
+    msg = str(j.get("message") or j.get("error") or j.get("msg") or "")
+    if NAO_EXISTE.search(msg):
+        raise ErroPainel(_limpar(msg), nao_encontrado=True)
+    if j.get("success") is not True:
+        raise ErroPainel(_limpar(msg or f"a API recusou {acao}"))
+    if re.search(r"nada a (?:alterar|fazer|mudar)", msg, re.I):
+        return {"login": login, "mudou": False}
+    if re.search(r"bouquet|adicionad|removid|retirad|adult", msg, re.I):
+        return {"login": login, "mudou": True}
+    raise ErroPainel(_limpar(f"a API respondeu “{msg[:100] or 'sem mensagem'}” para {acao}: não dá para afirmar que mudou"))
+
+
 def _achar(d, *nomes):
     """Procura um campo no JSON (no topo ou dentro de client/data/line)."""
     for bloco in (d, d.get("client") or {}, d.get("data") or {}, d.get("line") or {}):

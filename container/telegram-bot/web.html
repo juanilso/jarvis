@@ -724,12 +724,12 @@ main{grid-template-columns:260px minmax(0,1fr) 290px}
     <label><input type="checkbox" id="mxVolta"> avisar quando voltar</label>
     <label>Ignorar canais (IDs) <input id="mxIgn" style="width:160px" placeholder="ex.: 12, 40"></label></div>
   <div style="border:1px solid #334;border-radius:10px;padding:8px;margin:8px 0">
-    <b>🔞 Pacote adulto</b> <span class="waDica">— quando o cliente pede (e confirma ser maior de 18), a Juliana inclui estes pacotes (canais + filmes) no cadastro dele, sozinha. Fica registrado em 🗄 Alterações no banco, com ⟲ Desfazer.</span>
+    <b>🔞 Conteúdo adulto</b> <span class="waDica">— o cliente pede, confirma que é o titular e tem 18 anos ou mais, e a Juliana libera na hora no login dele, pela API do seu painel (o mesmo endereço e token da renovação). Fica registrado em 🗄 Alterações no banco, com ⟲ Desfazer.</span>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px">
-      <label>IDs dos pacotes adulto <input id="mxAdulto" style="width:160px" placeholder="ex.: 7, 15"></label>
+      <label style="display:none">IDs <input id="mxAdulto"></label>
       <label><input type="checkbox" id="mxAdultoAuto"> a Juliana faz sozinha</label>
-      <button id="mxBouquets" type="button">🔎 Ver os pacotes do servidor</button></div>
-    <div id="mxBqLista" class="waDica" style="margin-top:6px;max-height:180px;overflow:auto"></div></div>
+      <button id="mxBouquets" type="button" style="display:none">🔎</button></div>
+    <div id="mxBqLista" class="waDica" style="display:none"></div></div>
   <div style="border:1px solid #334;border-radius:10px;padding:8px;margin:8px 0">
     <b>📺 Teste de canais</b> <span class="waDica">— testa as fontes no servidor e a saída como o cliente vê; sugere reiniciar ou trocar a fonte. <a href="/canais">Abrir a tela de canais →</a></span>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px">

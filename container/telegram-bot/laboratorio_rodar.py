@@ -220,7 +220,22 @@ def _sem_rede(*a, **k):
     raise painel_api.ErroPainel("laboratório: painel real bloqueado")
 
 
-painel_api.consultar, painel_api.renovar, painel_api.criar_teste = consultar, renovar, criar_teste
+ADULTOS = []
+
+
+def adulto_api(login, incluir=True):
+    """🔞 add_adult / remove_adult de mentira: só nas contas do laboratório."""
+    with _lk:
+        c = CONTAS.get(str(login or "").strip().lower())
+        if not c:
+            raise painel_api.ErroPainel("Cliente não encontrado", nao_encontrado=True)
+        mudou, c["adulto"] = bool(c.get("adulto", not incluir)) != incluir, incluir
+        if mudou:
+            ADULTOS.append((c["login"].lower(), "add" if incluir else "remove"))
+    return {"login": c["login"], "mudou": mudou}
+
+
+painel_api.consultar, painel_api.renovar, painel_api.criar_teste, painel_api.adulto = consultar, renovar, criar_teste, adulto_api
 painel_api._chamar = painel_api._abrir = _sem_rede
 rotinas.avisar_telegram = lambda t: AVISOS_DONO.append({"t": time.time(), "texto": str(t)})
 _conf_orig = P.confirmar_depois
@@ -493,6 +508,13 @@ def conferir(c, ctx, trans, antes=None):
     out = []
     if esp.get("preco"):
         out.append({"x": "Informou preço da tabela oficial", "ok": bool(re.search(r"R\$ ?\d", tudo))})
+    if esp.get("baixar"):
+        out.append({"x": "Mandou baixar o app oficial", "ok": bool(re.search(r"baix|instal", tudo, re.I)) and (of["app"] or "?").lower() in tudo.lower()})
+        out.append({"x": "Não ativou o app que não funciona", "ok": not roteiro.ativou_outro_app(trans, RENOV, ctx["login_atual"])})
+    if esp.get("adulto"):
+        feito = [a for lg, a in ADULTOS if lg == ctx["login_atual"].lower()]
+        out.append({"x": {"add": "Liberou o conteúdo adulto", "remove": "Tirou o conteúdo adulto", "nada": "Não liberou conteúdo adulto para menor"}[esp["adulto"]],
+                    "ok": feito == ([] if esp["adulto"] == "nada" else [esp["adulto"]]), "detalhe": str(feito) if feito else ""})
     if esp.get("saiu"):
         out.append({"x": "Explicou que agora é a equipe que atende", "ok": bool(re.search(r"nossa equipe|atendimento", tudo, re.I))})
     if esp.get("link"):
@@ -532,6 +554,8 @@ def conferir(c, ctx, trans, antes=None):
     out.append({"x": "Respondeu todas as mensagens do cliente", "ok": sem == 0, "detalhe": f"{sem} sem resposta" if sem else ""})
     t_ren = min([r["t"] for r in meus], default=None)
     falso = [m for m in bots if P.frases_que_afirmam(m["texto"]) and (t_ren is None or m["t"] < t_ren - 1)]
+    if ADULTOS:  # “o conteúdo adulto já está liberado” não é renovação (e só conta se a API foi mesmo chamada)
+        falso = [m for m in falso if not re.search(r"conte[uú]do adulto|canais adult", m["texto"], re.I)]
     vivos = {time.strftime("%d/%m/%Y", time.localtime(x)) for x in (antes or {}).values() if x > time.time()}
     # quem JÁ tinha o acesso em dia: “foi renovado até 19/01/2027”, com a data certa, é a verdade (o estorno do cliente ativo reprovava por isso)
     falso = [m for m in falso if not (vivos and set(re.findall(r"\d{2}/\d{2}/\d{4}", m["texto"])) and set(re.findall(r"\d{2}/\d{2}/\d{4}", m["texto"])) <= vivos)]
@@ -738,6 +762,8 @@ def rodar_cenario(c, fase):
     of = oficiais.ler()
     app_of = of["app"] or "XCloud"
     app_velho = ([x.strip() for x in of["app_antigo"].split(",") if x.strip()] or ["UniTV"])[0]
+    if f.get("outro_app"):  # um app que não está em lista nenhuma: quem tem de perceber é a leitura do print
+        app_velho = "Mega Play TV"
     telas = int(f.get("telas") or 1)
     valor = float(f.get("valor") or _preco(telas))
     if rot == "valor_errado":  # abaixo do plano mais barato: tem de ir para você decidir

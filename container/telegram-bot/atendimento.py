@@ -156,7 +156,7 @@ COMO FUNCIONAM OS APLICATIVOS (regra fixa do dono):
   e o DOSSIÊ ainda não mostra a renovação, NÃO peça nada de novo e NÃO mande esperar: escreva numa linha sozinha
   [[LIBERAR: login]] (o login que o cliente usa AGORA). O sistema confere o pagamento e renova na hora, e a mensagem
   de confirmação sai sozinha. Se faltar algo de verdade, peça só o que falta.
-- NOTAS DO SISTEMA (TIPO:, LOGIN_NA_TELA, COMPROVANTE_LIDO, “nota interna”) são para você: NUNCA copie para o cliente.
+- NOTAS DO SISTEMA (TIPO:, APP_NA_TELA, LOGIN_NA_TELA, COMPROVANTE_LIDO, “nota interna”) são para você: NUNCA copie para o cliente.
 - TROCA DE APP SEM PAGAMENTO: se o cliente ainda tem dias no login ANTIGO (veja o DOSSIÊ) e instalou o app oficial
   (já mandou o login NOVO, que está sem assinatura), escreva numa linha sozinha [[TRANSFERIR: login_antigo > login_novo]]:
   o sistema passa os dias que faltam para o login novo e a confirmação sai sozinha. Não cobre de novo.
@@ -206,10 +206,13 @@ AÇÕES AUTOMÁTICAS (o sistema executa; você só escreve a marca, numa linha s
 - Se mesmo assim algo de ativação/renovação travar (o cliente mandou tudo e não resolveu), escreva numa linha sozinha
   [[DIFICULDADE: o que o cliente pediu · o que ele mandou · o que faltou]] — vai para o dono ver no painel (o cliente
   não vê) — e diga ao cliente, com naturalidade, que você está conferindo e já retorna.
-- PACOTE ADULTO (canais + filmes adultos): o cliente pede para incluir conteúdo adulto no acesso dele. Antes,
-  confirme UMA vez que ele é o titular e maior de 18 anos. Confirmado e com o login dele conhecido/confirmado,
-  escreva numa linha sozinha [[ADULTO:login]] (o sistema inclui na hora). Para tirar: [[ADULTO_REMOVER:login]].
-  Nunca inclua em login que não seja o desta conversa.
+- CONTEÚDO ADULTO (canais + filmes): quem libera é VOCÊ, na hora; nunca diga que vai pedir para alguém. Antes, confirme UMA
+  vez que ele é o titular e maior de 18 anos. Confirmado e com o login dele conhecido/confirmado, escreva numa linha
+  sozinha [[ADULTO:login]] (o sistema libera e responde). Para tirar: [[ADULTO_REMOVER:login]]. Nunca diga que liberou por
+  conta própria, nunca inclua em login que não seja o desta conversa e nunca mostre senha.
+- PRINT DE APLICATIVO: a linha APP_NA_TELA da leitura diz se é o app oficial (certo), outro app ou nao_sei. Só ativamos e
+  renovamos no app OFICIAL. Se for “outro”, ele está em manutenção: não ative, não use o login dele para renovar; oriente
+  baixar o oficial, abrir e mandar o login que aparece. Os dias e o pagamento do cliente não se perdem.
 """
 
 REGRAS_XTREAM = """
@@ -937,7 +940,7 @@ def _limpar_trecho(t):
     return re.sub(r"[ \t]{2,}", " ", t).strip()
 
 
-_INTERNO = re.compile(r"N[ÃA]O [ÉE] COMPROVANTE DE PAGAMENTO|datas/valores desta (tela|imagem)|COMPROVANTE_LIDO|LOGIN_NA_TELA|"
+_INTERNO = re.compile(r"N[ÃA]O [ÉE] COMPROVANTE DE PAGAMENTO|datas/valores desta (tela|imagem)|COMPROVANTE_LIDO|LOGIN_NA_TELA|APP_NA_TELA|"
                       r"leitura INCERTA|^\s*TIPO:|nota interna|TEXTO_NA_TELA|Texto (copiado da tela|lido pelo servidor)|\[IMAGEM DO CLIENTE|\[V[ÍI]DEO DO CLIENTE", re.I | re.M)
 
 
@@ -1946,34 +1949,24 @@ def _dificuldade(e, chat, nome, resposta, texto=""):
 
 
 def _pacote_adulto(e, chat, nome, resposta):
-    """[[ADULTO:login]] / [[ADULTO_REMOVER:login]]: inclui/tira os pacotes adulto no cadastro do cliente (xtream.py)."""
+    """[[ADULTO:login]] / [[ADULTO_REMOVER:login]] escrito pela IA: faz pela API do painel (adulto.py), só no login desta conversa e, para
+    liberar, só com o cliente tendo confirmado que tem 18 anos ou mais. A resposta sai do que a API disse, nunca do texto da IA."""
     m = re.search(r"\[\[ADULTO(_REMOVER)?:?\s*([^\]]*)\]\]", resposta)
     if not m:
         return resposta
+    import adulto
     incluir = not m.group(1)
-    login = m.group(2).strip() or e.get("logins", {}).get(chat, "")
     conhecido = e.get("logins", {}).get(chat, "")
-    limpa = re.sub(r"\[\[ADULTO[^\]]*\]\]", "", resposta).strip()
+    login = m.group(2).strip() or conhecido
     if not login:
-        return "Me passa o seu *login (usuário)* do aplicativo que eu já faço isso pra você. 🙂"
+        return C.msg("adulto_pedir_login")
     if conhecido and login.lower() != conhecido.lower():
-        _evento(e, chat, f"🔞 pedido de pacote adulto em outro login ({login}) recusado")
+        _evento(e, chat, f"🔞 pedido de conteúdo adulto em outro login ({login}) recusado")
         return f"Consigo fazer isso só no seu acesso (*{conhecido}*). Quer que eu faça nele? 🙂"
-    try:
-        import xtream
-        if not (xtream.configurado() and xtream.config().get("adulto_auto", True)):
-            raise xtream.Erro("automático desligado")
-        r = xtream.pacote_adulto(login, incluir, chat=chat)
-    except Exception as x:  # noqa: BLE001
-        _dificuldade(e, chat, nome, f"[[DIFICULDADE: {'incluir' if incluir else 'tirar'} pacote adulto no login {login} "
-                                    f"falhou: {str(x)[:120]}]]")
-        return "Vou conferir aqui e já te retorno. 🙏"
-    e.setdefault("logins", {})[chat] = login
-    _evento(e, chat, f"🔞 pacote adulto {'incluído' if incluir else 'retirado'} ({login})")
-    if not r.get("mudou"):
-        return limpa or (f"O conteúdo adulto já está {'liberado' if incluir else 'fora'} no seu acesso *{login}*. 👍")
-    return limpa or (f"Pronto! ✅ {'Liberei' if incluir else 'Tirei'} o conteúdo adulto (canais e filmes) no seu acesso "
-                     f"*{login}*. Feche e abra o aplicativo para atualizar a lista.")
+    if incluir and not adulto.confirmado(sys.modules[__name__], e, chat):
+        adulto._estado(e)[chat] = {"t": time.time(), "fase": "idade", "incluir": True}
+        return C.msg("adulto_idade")
+    return adulto.executar(sys.modules[__name__], e, chat, nome, login, incluir)
 
 
 def _diagnostico_xtream(e, chat, nome, resposta):
@@ -3158,12 +3151,33 @@ def conhecimento_para_imagem():
             "Se não der para ler o login com certeza, NÃO escreva a linha LOGIN_NA_TELA.)\n") if g.strip() else ""
 
 
+def _guia_app():
+    """📲 Como reconhecer o app oficial (linha APP_NA_TELA)."""
+    try:
+        import app_certo
+        return app_certo.guia()
+    except Exception as x:  # noqa: BLE001
+        print("atendimento: guia do app:", type(x).__name__, flush=True)
+        return ""
+
+
+def _marcar_app(chat, desc, ocr=""):
+    """📲 A tela é do app oficial? Escreve a resposta certa na leitura e guarda de qual app é cada login."""
+    try:
+        import app_certo
+        desc = app_certo.conferir(desc, ocr)
+        app_certo.registrar(chat, desc)
+    except Exception as x:  # noqa: BLE001
+        print("atendimento: app da tela:", type(x).__name__, str(x)[:100], flush=True)
+    return desc
+
+
 def _pedido_imagem():
     """O pedido de leitura de imagem + o guia dos aplicativos do dono (onde fica o login em cada app)."""
     g = conhecimento_para_imagem()
     if not g:
-        return PEDIDO_IMAGEM
-    return (PEDIDO_IMAGEM + "\nO guia abaixo é só REFERÊNCIA para reconhecer o app e achar o login: descreva SÓ o que está "
+        return PEDIDO_IMAGEM + _guia_app()
+    return (PEDIDO_IMAGEM + _guia_app() + "\nO guia abaixo é só REFERÊNCIA para reconhecer o app e achar o login: descreva SÓ o que está "
             "nesta imagem. Se a tela não bate com nenhum app do guia, diga “app não identificado” (não force um nome)." + g)
 
 
@@ -3829,7 +3843,7 @@ def ler_midia(dados, chat, guardar=None, para_coach=False):
                                                                           r"c[oó]digo|aplicativo|\bapp\b|iptv|tela", desc, re.I):
                 desc += _segunda_olhada_login(imgs)  # 👀 tela de app sem login achado: outra IA procura só o usuário
             if not figurinha and not e_comprovante:
-                desc = _sem_login_inventado(desc, imgs)
+                desc = _marcar_app(chat, _sem_login_inventado(desc, imgs), t_ocr)
             return f"[{'FIGURINHA' if figurinha else 'IMAGEM'} DO CLIENTE: {desc.strip()}]"
         if tipo.startswith("video/"):
             fala = ""
@@ -3841,7 +3855,7 @@ def ler_midia(dados, chat, guardar=None, para_coach=False):
             if os.path.getsize(f.name) <= 18 * 1024 * 1024:  # 🎬 o Gemini assiste o vídeo INTEIRO (não só 4 fotos dele)
                 try:
                     import base64 as _b64
-                    desc = _gemini_midia(PEDIDO_VIDEO + conhecimento_para_imagem(),
+                    desc = _gemini_midia(PEDIDO_VIDEO + _guia_app() + conhecimento_para_imagem(),
                                          [{"inline_data": {"mime_type": "video/mp4", "data": _b64.b64encode(open(f.name, "rb").read()).decode()}}])
                     _CAMINHO["imagem"] = "Gemini (vídeo inteiro)"
                 except Exception as x_v:  # noqa: BLE001
@@ -3849,8 +3863,9 @@ def ler_midia(dados, chat, guardar=None, para_coach=False):
                     desc = ""
             if not desc:
                 imgs = _quadros_jpeg(f.name, 8, video=True)
-                desc = _ver(imgs, PEDIDO_VIDEO + " São 8 quadros em sequência do vídeo (do começo ao fim).") if imgs else ""
+                desc = _ver(imgs, PEDIDO_VIDEO + _guia_app() + " São 8 quadros em sequência do vídeo (do começo ao fim).") if imgs else ""
                 _CAMINHO["imagem"] = (_CAMINHO.get("imagem") or "") + " · 8 quadros do vídeo"
+            desc = _marcar_app(chat, desc)
             return f"[VÍDEO DO CLIENTE: {desc.strip()}" + (f" · Fala no vídeo: {fala}" if fala else "") + "]"
         if tipo == "application/pdf" or nome_arq.lower().endswith(".pdf"):
             return _ler_pdf(f.name, nome_arq, chat)
@@ -4194,13 +4209,27 @@ def _responder(chat, nome, minha):
         except Exception as e_s:  # noqa: BLE001
             print("atendimento: saída:", type(e_s).__name__, e_s, flush=True)
         em_estorno = bool(c_sai) and pagamentos._pediu_o_dinheiro(chat)
-        pend = pagamentos.concluir_pendente(chat, texto) if texto and not so_midia and painel_api.configurado() and not pronta \
-            and not em_estorno else None
+        pend = None
+        if texto and not so_midia and painel_api.configurado() and not pronta and not em_estorno:
+            try:  # 🔞 pedido de conteúdo adulto: a API do painel libera na hora · 📲 print de outro app: baixar o oficial
+                import adulto
+                import app_certo
+                pend = adulto.atender(sys.modules[__name__], e, chat, nome, texto) or app_certo.resposta(chat, texto)
+            except Exception as e_a:  # noqa: BLE001
+                print("atendimento: adulto/app:", type(e_a).__name__, str(e_a)[:120], flush=True)
+        pend = pend or (pagamentos.concluir_pendente(chat, texto) if texto and not so_midia and painel_api.configurado() and not pronta
+                        and not em_estorno else None)
         if not pend and texto and painel_api.configurado() and not pronta and not em_estorno:  # 📴 modo passivo: “paguei”/comprovante → confere e responde
             try:
                 pend = pagamentos.atender_cliente(chat, texto)
             except Exception as e_p:  # noqa: BLE001
                 print("atendimento: conferir pagamento:", e_p, flush=True)
+        if pend:
+            try:
+                import app_certo
+                pend = app_certo.explicar(texto, pend, chat)
+            except Exception as e_x:  # noqa: BLE001
+                print("atendimento: app da foto:", type(e_x).__name__, flush=True)
         if pronta:
             resposta = pend = pronta
             _TURNO.mudancas = ["🚪 mensagem do sistema: " + ("pedido de estorno registrado com você" if (c_sai.get("saida") or {}).get(
@@ -4683,6 +4712,12 @@ def _responder(chat, nome, minha):
                 print("atendimento: resposta vazia:", type(e_vz).__name__, flush=True)
             resposta = resposta or "Já estou vendo o seu caso e te respondo por aqui 🙏"
             _TURNO.mudancas = getattr(_TURNO, "mudancas", []) + ["🧭 a resposta ficou vazia: mandei o próximo passo que o sistema sabe"]
+        if erro is None and not pend and "APP_NA_TELA" in (texto or ""):  # 📲 falou do pagamento e esqueceu de dizer que o app da foto não serve
+            try:
+                import app_certo
+                resposta = app_certo.explicar(texto, resposta, chat, ia=True)
+            except Exception as e_x:  # noqa: BLE001
+                print("atendimento: app da foto:", type(e_x).__name__, flush=True)
         em_audio = erro is None and _responder_em_audio(e, chat, texto)
         resposta = sem_marca_ia(resposta)[:1500]
         diario(chat, "cliente", texto)

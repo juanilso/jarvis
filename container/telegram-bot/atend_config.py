@@ -104,6 +104,29 @@ MENSAGENS = {
     "consulta_vencido": ("Seu acesso *{login}* venceu em *{vencimento}*. 😕 Para renovar, é só fazer o pagamento "
                          "que a liberação é automática."),
     "teste_ja_fez": "Você já fez um teste nos últimos 30 dias. 🙂 Se quiser, te passo como assinar!",
+    "app_errado": ("O aplicativo da sua foto está *em manutenção* e não dá mais para ativar nem renovar nele. 😕 O certo agora é o {app}{aparelhos}.{visual} "
+                   "Baixe na loja, abra e me manda o *login* que aparece nele (pode ser um print da tela). Se você ainda tem dias no antigo, eu passo para ele sem cobrar nada. 👍"),
+    "app_errado_pago": ("O seu pagamento já está aqui ✅ Só não ativei porque o aplicativo da sua foto está *em manutenção* e não funciona mais. Baixe o {app}{aparelhos}.{visual} "
+                        "Abra e me manda o *login* que aparece nele (pode ser um print): eu ativo na hora, com esse mesmo pagamento."),
+    "app_errado_dias": ("O seu pagamento de {valor} está confirmado ✅ Só que o aplicativo da sua foto está *em manutenção* e não funciona mais. Baixe o {app}{aparelhos}.{visual} "
+                        "Abra e me manda o *login* que aparece nele (pode ser um print): eu passo os seus dias para lá, sem cobrar nada."),
+    "app_errado_enquanto": ("📲 Enquanto isso, já adianta uma coisa: o aplicativo da sua foto está *em manutenção* e não funciona mais. Baixe o {app}{aparelhos}.{visual} Abra e me "
+                            "manda o *login* que aparece nele: é nele que o seu acesso vai ficar."),
+    "app_errado_login": ("O login *{login}* é do aplicativo que está *em manutenção*, por isso não consigo ativar nele. 🙏 Quem funciona agora é o {app}{aparelhos}. Em qual "
+                         "aparelho você assiste (TV, TV Box, celular)? Me diz que eu te ajudo a instalar; depois é só me mandar o *login* que aparecer nele."),
+    "app_parado": ("O seu acesso está ativo ✅ Quem parou foi o aplicativo: esse que você usa está *em manutenção* e não funciona mais, por isso não abre. Baixe o "
+                   "{app}{aparelhos}.{visual} Abra e me manda o *login* que aparece nele (pode ser um print): eu passo os seus dias para lá, sem cobrar nada."),
+    "app_errado_de_novo": ("Essa tela ainda é do aplicativo que está *em manutenção*. 🙏 Procure na loja por {app}.{visual} Instalou? Abra e me manda um print da tela dele, com o "
+                           "*login* aparecendo. Se já é ele, me manda um print da tela inicial, com o nome do aplicativo."),
+    "adulto_idade": "Libero sim! 👍 Só me confirma: você é o titular da conta e tem *18 anos ou mais*?",
+    "adulto_pedir_login": "Me passa o seu *login (usuário)* do aplicativo que eu já faço isso para você. 🙂",
+    "adulto_ok": "Pronto! ✅ O conteúdo adulto (canais e filmes) já está liberado no seu acesso *{login}*. Se não aparecer, feche e abra o aplicativo de novo.",
+    "adulto_ja": "O conteúdo adulto já está liberado no seu acesso *{login}*. 👍 Se não estiver aparecendo, feche e abra o aplicativo de novo.",
+    "adulto_tirado": "Pronto! ✅ O conteúdo adulto não faz mais parte do seu acesso *{login}*. Feche e abra o aplicativo para atualizar a lista.",
+    "adulto_login_errado": "Não encontrei o login *{login}* aqui. Me manda o login certinho, do jeito que aparece no aplicativo (pode ser um print da tela).",
+    "adulto_menor": "Esse conteúdo só pode ser liberado para o titular da conta com *18 anos ou mais*. Posso te ajudar em mais alguma coisa? 🙂",
+    "adulto_menor_de_novo": "Entendo, mas esse conteúdo eu não consigo liberar por aqui. 🙏 Todo o resto do aplicativo continua funcionando normalmente para você.",
+    "adulto_erro": "Vou verificar isso aqui para você e já te retorno. 🙏",
     "nome_saiu": ("Ele não faz mais o atendimento por aqui. Agora quem cuida de tudo é a nossa equipe, e eu resolvo com você 😊 Me diz do que você precisa?"
                   " || Quem atende agora é a nossa equipe; ele não está mais no atendimento. Pode falar comigo que eu resolvo por aqui 😊 Do que você precisa?"),
 }
@@ -142,6 +165,22 @@ NOMES_MENSAGENS = {
     "consulta_ativo": "Consulta: acesso ativo",
     "consulta_vencido": "Consulta: acesso vencido",
     "teste_ja_fez": "Teste: cliente já fez um",
+    "app_errado": "📲 Print de outro app (em manutenção): baixar o oficial",
+    "app_errado_pago": "📲 Já pagou, mas o print é de outro app: baixar o oficial para ativar",
+    "app_errado_dias": "📲 Pagamento já renovou o login do app errado: baixar o oficial e passar os dias",
+    "app_errado_enquanto": "📲 Comprovante em conferência e o print é de outro app: já ir baixando o oficial",
+    "app_errado_login": "📲 O login que ele mandou é do app em manutenção: ajudar a instalar o oficial",
+    "app_parado": "📲 Já renovado, mas o app dele é outro e não abre: baixar o oficial e passar os dias",
+    "app_errado_de_novo": "📲 Mandou de novo o print do app errado",
+    "adulto_idade": "🔞 Conteúdo adulto: confirmar titular e 18 anos",
+    "adulto_pedir_login": "🔞 Conteúdo adulto: pedir o login",
+    "adulto_ok": "🔞 Conteúdo adulto liberado",
+    "adulto_ja": "🔞 Conteúdo adulto: já estava liberado",
+    "adulto_tirado": "🔞 Conteúdo adulto retirado",
+    "adulto_login_errado": "🔞 Conteúdo adulto: login não encontrado",
+    "adulto_menor": "🔞 Conteúdo adulto: não confirmou 18 anos",
+    "adulto_menor_de_novo": "🔞 Conteúdo adulto: insistiu sem ser maior de 18",
+    "adulto_erro": "🔞 Conteúdo adulto: a API falhou (vou verificar)",
     "nome_saiu": "Cliente pergunta por quem não atende mais (🚫 nomes que a equipe não cita)",
 }
 RECURSOS = {"pagamentos": True, "teste": True, "consulta": True, "jogos": True,

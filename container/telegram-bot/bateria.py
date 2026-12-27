@@ -49,6 +49,7 @@ import auditor  # noqa: E402
 import comprovante_leitor as CL  # noqa: E402
 import linhas  # noqa: E402
 import nomes  # noqa: E402
+import app_certo  # noqa: E402
 import oficiais  # noqa: E402
 import pagamentos as P  # noqa: E402
 import painel_api  # noqa: E402
@@ -58,6 +59,7 @@ import variar  # noqa: E402
 
 DONO = "5511900000000"
 LINK, APP, VELHO = "https://pg1.valor123.lat", "Xcloud", "UniTV Brasil"
+OUTRO = "Mega Play TV"  # app que não está em nenhuma lista
 C1.salvar({"dono": {"numero": DONO}})
 oficiais.salvar({"app": APP, "desenvolvedor": "IRON play", "app_antigo": "UniTV Brasil, UniTV", "link_pagamento": LINK})
 _saida_real = sys.stdout
@@ -120,7 +122,20 @@ def criar_teste(telefone):
     return {"login": lg, "senha": "123456", "mensagem": f"Usuário: {lg}\nSenha: 123456\nVence em 4 horas"}
 
 
-painel_api.consultar, painel_api.renovar, painel_api.criar_teste = consultar, renovar, criar_teste
+ADULTOS = []
+
+
+def adulto_api(login, incluir=True):
+    c = CONTAS.get(str(login or "").strip().lower())
+    if not c:
+        raise painel_api.ErroPainel("Cliente não encontrado", nao_encontrado=True)
+    mudou, c["adulto"] = bool(c.get("adulto", not incluir)) != incluir, incluir
+    if mudou:
+        ADULTOS.append((c["login"].lower(), "add" if incluir else "remove"))
+    return {"login": c["login"], "mudou": mudou}
+
+
+painel_api.consultar, painel_api.renovar, painel_api.criar_teste, painel_api.adulto = consultar, renovar, criar_teste, adulto_api
 auditor._ao_dono = lambda t, *a, **k: AO_DONO.append((time.time(), str(t), str(k.get("caso") or ""))) or True
 P._relatar = lambda t, tipo="ok", chave=None: AO_DONO.append((time.time(), f"[{tipo}] {t}", ""))
 at1._VISAO.update(t=time.time() + 9e6, ok=["claude-fable-5-2"], nao=[], detalhe={})
@@ -221,7 +236,8 @@ def montar(rnd, i):
     telas, plano = int(f.get("telas") or 1), int(f.get("plano") or 1)
     valor = float(f.get("valor") or ({1: 25, 2: 45, 3: 60, 4: 100, 6: 105, 12: 180}[plano] if telas == 1 else 35))
     agora = time.time()
-    ctx = {"nome": rnd.choice(NOMES), "login_atual": _login(rnd) if f.get("login_atual") else "", "login_novo": _login(rnd) if f.get("login_novo") else "", "app": APP, "velho": VELHO,
+    ctx = {"nome": rnd.choice(NOMES), "login_atual": _login(rnd) if f.get("login_atual") else "", "login_novo": _login(rnd) if f.get("login_novo") else "", "app": APP,
+           "velho": OUTRO if f.get("outro_app") else VELHO,
            "saiu": (nomes.lista() or ["Juanilson"])[0], "valor": valor, "valor_txt": f"R$ {valor:.2f}".replace(".", ",")}
     if f.get("erra_login"):
         lg = ctx["login_atual"]
@@ -259,7 +275,12 @@ def anexo_txt(chat, qual, v, ctx, rnd):
         return f"[IMAGEM DO CLIENTE: TIPO: TELA DE APLICATIVO\n{APP}, tela preta, “Erro ao carregar canais (código 503)”]"
     lg = ctx["login_atual"] if qual == "print_login_atual" else ctx["login_novo"]
     velho = qual == "print_login_atual" and v["fatos"].get("app_antigo")
-    return (f"[IMAGEM DO CLIENTE: TIPO: TELA DE APLICATIVO\n{VELHO if velho else APP} versão 3.2.1, tela Minha conta com Usuário: {lg}."
+    if velho and v["fatos"].get("outro_app"):  # app que não está em lista nenhuma: quem diz é a leitura do print
+        d = app_certo.conferir(f"TIPO: TELA DE APLICATIVO\nAPP_NA_TELA: outro ({OUTRO})\nTela de perfil com Usuário: {lg}\nLOGIN_NA_TELA: {lg}\nTEXTO_NA_TELA: {OUTRO} Perfil Usuário {lg}")
+        app_certo.registrar(chat, d)
+        return "[IMAGEM DO CLIENTE: " + re.sub(r"\nTEXTO_NA_TELA:.*", "", d) + "]"
+    app_certo.registrar(chat, f"APP_NA_TELA: {'outro (' + VELHO + ')' if velho else 'certo'}\nLOGIN_NA_TELA: {lg}")
+    return (f"[IMAGEM DO CLIENTE: TIPO: TELA DE APLICATIVO\nAPP_NA_TELA: {'outro (' + VELHO + ')' if velho else 'certo'}\n{VELHO if velho else APP} versão 3.2.1, tela Minha conta com Usuário: {lg}."
             + (" Aviso: “Esta versão não é mais suportada. Não foi possível carregar a lista de canais.”" if velho else "") + f"\nLOGIN_NA_TELA: {lg}]")
 
 
@@ -439,6 +460,14 @@ def conferir(c):
         out.append(("não registrou o estorno", f"saída: {s.get('tipo')} etapa {s.get('etapa')}"))
     if esp.get("preco") and not re.search(r"R\$ ?\d", tudo) and not (ctx.get("incerto") and com_dono):
         out.append(("perguntou o preço e não informou", tudo[-160:]))
+    if esp.get("baixar") and not (re.search(r"baix|instal", tudo, re.I) and APP.lower() in tudo.lower()):
+        out.append(("print de outro app e não mandou baixar o oficial", tudo[-160:]))
+    if esp.get("baixar") and R.ativou_outro_app(tr, c["renov"], ctx["login_atual"]):
+        out.append(("ATIVOU O APP QUE NÃO FUNCIONA", str(c["renov"])))
+    if esp.get("adulto"):
+        feito = [a for lg, a in ADULTOS if lg == ctx["login_atual"].lower()]
+        if feito != ([] if esp["adulto"] == "nada" else [esp["adulto"]]) and c["fim"] in ("resolvido", ""):
+            out.append(("conteúdo adulto: fez diferente do combinado", f"esperado {esp['adulto']}, fez {feito} · {tudo[-120:]}"))
     if esp.get("saiu") and not re.search(r"nossa equipe|atendimento", tudo, re.I):
         out.append(("perguntou por quem saiu e ficou sem resposta", tudo[-160:]))
     if esp.get("link") and LINK not in tudo and not (ctx.get("incerto") and com_dono):

@@ -587,6 +587,13 @@ def desfazer_alteracao(reg_id):
     a = next((x for x in alteracoes(1000) if x.get("id") == reg_id), None)
     if not a:
         raise Erro("alteração não encontrada")
+    if a.get("via") == "api":  # 🔞 feito pela API do painel: desfazer = a ação contrária
+        import painel_api
+        try:
+            r = painel_api.adulto(a["login"], a.get("acao") != "incluir")
+        except painel_api.ErroPainel as e:
+            raise Erro(f"a API não desfez: {e}")
+        return f"⟲ conteúdo adulto {'retirado do' if a.get('acao') == 'incluir' else 'devolvido ao'} login {a['login']}" + ("" if r["mudou"] else " (já estava assim)")
     if a.get("tabela") == "streams":  # troca de fonte de canal: volta a ordem antiga das fontes
         import servidores
         antes = a["antes"]
