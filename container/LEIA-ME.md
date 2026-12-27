@@ -111,6 +111,10 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.60.1 — mudança de VPS: erro ao pausar o robô
+
+O `restaurar` parava no fim com `PermissionError … estado.json.tmp`, depois de os dados já terem chegado e sido conferidos. O comando supunha que o usuário interno era o 1000; na imagem oficial do Ubuntu 24.04 ele é o 1001. Agora cada arquivo volta com o dono que tinha, seja qual for o número. No fim, a tela também avisa se sobraram pastas `-antes-` de uma tentativa anterior.
+
 ## Jarvis 2.60.0 — 🚚 mudar de VPS sem perder memória
 
 `./mudar-servidor.sh` leva o Jarvis inteiro para outra VPS: conversas, memória dos clientes e dos agentes, pagamentos anotados, chaves (`.env*`), cofre, n8n, projetos, sessões do WhatsApp e do leitor de pagamentos, e o próprio código.

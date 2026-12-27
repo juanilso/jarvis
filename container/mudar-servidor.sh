@@ -358,6 +358,26 @@ abrir_parte() {   # abrir_parte <arquivo> <soma esperada> <comando que recebe os
 extrair_em() { gzip -dc | docker run --rm -i --network none --user 0 --entrypoint tar -v "$1":/para "$IMG" -C /para --numeric-owner --xattrs --acls -xpf -; }
 extrair_aqui() { gzip -dc | tar -C "$1" --numeric-owner -xpf -; }
 
+pausar_robos() {   # como root, mas devolvendo cada arquivo ao dono dele (na imagem real o dev é o 1001, não o 1000)
+  docker run --rm -i --network none --user 0 --entrypoint python3 -v "$1":/c "$IMG" - <<'PY'
+import glob, json, os
+for a in glob.glob("/c/atendimento*/estado.json"):
+    try:
+        e = json.load(open(a, encoding="utf-8"))
+    except (OSError, ValueError):
+        continue
+    if not isinstance(e, dict):
+        continue
+    e["ligado"] = False
+    antes = os.stat(a)
+    with open(a + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(e, f, ensure_ascii=False)
+    os.chown(a + ".tmp", antes.st_uid, antes.st_gid)
+    os.chmod(a + ".tmp", antes.st_mode & 0o777)
+    os.replace(a + ".tmp", a)
+PY
+}
+
 cmd_restaurar() {
   PACOTE="$(cd "${1:-$AQUI}" && pwd)"
   [ -f "$PACOTE/indice.jm" ] || erro "Rode dentro da pasta jarvis-mudanca-… que veio da VPS antiga."
@@ -439,21 +459,12 @@ cmd_restaurar() {
     echo "  $([ "$r" = "$n" ] && echo ✔ || echo ❌) $(coluna "$p" 34) $n → $r"
   done 3< "$TMP/indice/resumo"
   # o robô começa pausado em todos os números: você confere e liga no painel
-  docker run --rm -i --network none --user 1000:1000 --entrypoint python3 -v "$vol_cfg":/c "$IMG" - <<'PY'
-import glob, json, os
-for a in glob.glob("/c/atendimento*/estado.json"):
-    try:
-        e = json.load(open(a, encoding="utf-8"))
-    except (OSError, ValueError):
-        continue
-    e["ligado"] = False
-    with open(a + ".tmp", "w", encoding="utf-8") as f:
-        json.dump(e, f, ensure_ascii=False)
-    os.replace(a + ".tmp", a)
-PY
+  pausar_robos "$vol_cfg" || erro "Os dados chegaram inteiros, mas não consegui deixar o robô pausado. NÃO ligue ainda: me mande a tela."
   rm -rf .mudanca; mkdir .mudanca; cp "$TMP/indice/"* .mudanca/
   [ "$falhas" = 0 ] || erro "$falhas conferência(s) não bateram. NÃO ligue ainda: me mande a tela."
   echo; ok "Tudo conferido: nada se perdeu."
+  local sobra; sobra="$(ls -d "$dest"-antes-* "$proj_novo"-antes-* 2>/dev/null | tr '\n' ' ' || true)"
+  [ -n "$sobra" ] && diz "Sobrou de uma tentativa anterior (pode apagar para liberar espaço): $sobra"
   if [ "$modo" = final ]; then echo; echo "Agora:  cd $dest/container && ./mudar-servidor.sh ligar"
   else echo; diz "Isto foi um ENSAIO: não ligue aqui, a antiga está funcionando. Quando quiser mudar de verdade, na ANTIGA rode de novo"
     diz "./mudar-servidor.sh copiar root@IP-DAQUI e escolha 2. Vai ser bem mais rápido: os programas já estão aqui."; fi
