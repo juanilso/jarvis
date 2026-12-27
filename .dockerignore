@@ -5,3 +5,4 @@
 !**/.env.*.exemplo
 **/__pycache__
 **/*.bak.*
+container/.mudanca*

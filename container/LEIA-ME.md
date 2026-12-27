@@ -111,6 +111,43 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.60.0 — 🚚 mudar de VPS sem perder memória
+
+`./mudar-servidor.sh` leva o Jarvis inteiro para outra VPS: conversas, memória dos clientes e dos agentes, pagamentos anotados, chaves (`.env*`), cofre, n8n, projetos, sessões do WhatsApp e do leitor de pagamentos, e o próprio código.
+
+**Preparar a VPS nova** (Ubuntu 24.04, mesmo tamanho ou maior), como root:
+
+```
+curl -fsSL https://get.docker.com | sh
+curl -fsSL https://tailscale.com/install.sh | sh && tailscale up      # a MESMA conta do Tailscale
+```
+
+**Na VPS antiga**
+
+```
+cd ~/jarvis/container && git pull
+./mudar-servidor.sh conferir                 # só olha: o que vai, tamanho e o que não vai
+./mudar-servidor.sh copiar root@IP-DA-NOVA   # 1 = ensaio (religa aqui) · 2 = mudança de verdade
+```
+
+**Na VPS nova**
+
+```
+cd ~/jarvis-mudanca-… && ./mudar-servidor.sh restaurar    # monta e confere, sem ligar nada
+cd ~/jarvis/container && ./mudar-servidor.sh ligar        # liga com o robô ⏸ pausado
+./mudar-servidor.sh whatsapp                              # números um por um e, no fim, o leitor de pagamentos
+```
+
+- **Nada se perde sem aviso**: a cópia é feita com tudo parado, cada parte tem uma soma de verificação e, na chegada, a tela compara antiga → nova (conversas, memórias, pagamentos, projetos). Se um número não bater, manda não ligar.
+- **Nunca as duas ligadas**: responderiam e renovariam em dobro, e o Telegram derruba a sessão do leitor. A antiga fica travada depois da mudança (`docker compose up` lá não funciona) e a nova só liga com um pacote feito com a antiga já parada.
+- **Deu errado?** Se a cópia falhar no meio (conexão, disco, Ctrl-C), a antiga religa sozinha. Depois da mudança: `./mudar-servidor.sh voltar` na antiga, com a nova desligada.
+- **Terminal caiu?** A cópia continua. `./mudar-servidor.sh acompanhar` mostra o andamento.
+- **Mesmo endereço do painel**: a antiga solta o nome no Tailscale e a nova assume, então os atalhos continuam valendo.
+- **Pacote protegido** por uma senha que você cria na hora e que não fica gravada.
+- **Pagamentos durante a mudança**: ao ligar, o leitor busca os avisos das últimas 24 horas. Termine dentro desse prazo.
+- **Não vai junto**: sites e programas da VPS que não são do Jarvis (o `conferir` lista os que estão em contêiner), o login do GitHub e o agendador (cron) que não seja do Jarvis.
+- **IP novo**: sistemas que só aceitam IP liberado (painel de assinaturas, servidores cadastrados) precisam liberar o da nova. O `ligar` testa e diz quais não abriram.
+
 ## Jarvis 2.59.0 — 🔎 revisor, 🧭 próximo passo sem IA e 🚦 prova final
 
 Rodada do laboratório 133159 (7/14). Em vez de corrigir só a lista, o atendimento passou por uma bateria nova: centenas de conversas variadas (28 situações, 9 jeitos de escrever, erros de digitação, mensagens picadas, comprovante antes ou depois do login) com a IA **errando de propósito**. Mesmas 280 conversas: a 2.58.0 falhou em 99; esta, em nenhuma. Em 1.120 conversas novas, 3 falhas, nenhuma de pagamento.

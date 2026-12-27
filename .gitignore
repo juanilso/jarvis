@@ -12,3 +12,5 @@ __pycache__/
 container/.env.telegramweb
 container/.env.ajudantes
 .env.ajudantes
+container/.mudanca*
+container/.env.volta
