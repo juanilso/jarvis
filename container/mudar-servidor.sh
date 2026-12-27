@@ -303,6 +303,7 @@ cmd_copiar() {
   mkdir "$TMP/indice"
   mv "$TMP/partes2" "$TMP/indice/partes"; cp "$TMP/servicos" "$TMP/imagens" "$TMP/tailscale" "$TMP/resumo" "$TMP/indice/"
   { echo "FORMATO=1"; echo "MODO=$modo"; echo "PROJETO=$PROJ"; echo "MAQUINA=$(docker info -f '{{.ID}}')"; echo "ARQUITETURA=$(uname -m)"
+    echo "MEMORIA=$(awk '/MemTotal/{printf "%d", $2/1024}' /proc/meminfo)"
     echo "NOME_TS=$nome_ts"; echo "PASTA=$(basename "$RAIZ")"; echo "TOTAL=$TOTAL"; echo "QUANDO=$(date '+%d/%m/%Y %H:%M')"
     echo "VIGIA_TGWEB=$(crontab -l 2>/dev/null | grep -c 'telegramweb-configurar.sh vigiar' || true)"; } > "$TMP/indice/info"
   guardar indice.jm tar -C "$TMP/indice" -cf - .
@@ -397,6 +398,10 @@ cmd_restaurar() {
   [ "$(ler MAQUINA "$info")" != "$(docker info -f '{{.ID}}')" ] || erro "Esta é a VPS ANTIGA (de onde a cópia saiu). Rode isto na nova."
   ok "Pacote de $(ler QUANDO "$info") ($modo), $(tamanho "$total")."
   [ "$(ler ARQUITETURA "$info")" = "$(uname -m)" ] || aviso "Processador diferente do antigo ($(ler ARQUITETURA "$info") → $(uname -m))."
+  local m_la m_aqui; m_la="$(ler MEMORIA "$info")"; m_aqui="$(awk '/MemTotal/{printf "%d", $2/1024}' /proc/meminfo)"
+  if [ "$m_aqui" -lt 3500 ] || { [ -n "$m_la" ] && [ "$m_aqui" -lt $((m_la * 85 / 100)) ]; }; then
+    aviso "Esta VPS tem menos memória que a antiga (${m_la:-?} MB → $m_aqui MB). Pode não aguentar tudo ligado."; sim "Continuar assim mesmo?" || exit 1
+  fi
   [ "$(livre "$HOME")" -gt $((total + 12000000000)) ] || { aviso "Só $(tamanho "$(livre "$HOME")") livres aqui."; sim "Continuar assim mesmo?" || exit 1; }
   dest="${JARVIS_DESTINO:-$HOME/$(ler PASTA "$info")}"
   existe="$(docker volume ls -q --filter "label=com.docker.compose.project=$proj")"
@@ -424,6 +429,8 @@ cmd_restaurar() {
   soma="$(awk -F'\t' '$1=="codigo"{print $6}' "$TMP/indice/partes")"
   abrir_parte codigo.jm "$soma" extrair_aqui "$dest" || erro "O código não abriu direito."
   cd "$dest/container"
+  # swap, limites e freio de emergência ANTES de montar: sem swap, uma VPS pequena congela (nem o SSH responde)
+  if [ "$(id -u)" = 0 ] && [ -x ./aliviar-vps.sh ]; then ./aliviar-vps.sh preparar || true; fi
   diz "→ Montando o Jarvis (é a parte mais demorada)…"
   docker compose build dev || erro "A montagem falhou. Rode de novo: ./mudar-servidor.sh restaurar"
   if grep -qx cofre "$TMP/indice/servicos"; then docker compose --profile cofre build cofre || erro "A montagem do cofre falhou."; fi
@@ -508,8 +515,13 @@ cmd_ligar() {
   acertar_tailscale || exit 1
   local base; base="$(grep -vE '^(whatsapp[0-9]*|leitor)$' .mudanca/servicos | tr '\n' ' ')"
   diz "→ Ligando: $base"
-  # shellcheck disable=SC2086
-  docker compose --profile '*' up -d --no-build $base > "$LOG" 2>&1 || { tail -n 8 "$LOG"; erro "Alguma parte não ligou. Me mande a tela."; }
+  if [ "$(id -u)" = 0 ] && [ -x ./aliviar-vps.sh ]; then ./aliviar-vps.sh preparar || true; fi
+  local s_b
+  for s_b in mariadb dev $(grep -vE '^(whatsapp[0-9]*|leitor|mariadb|dev)$' .mudanca/servicos); do   # uma parte por vez: tudo junto dá um pico que trava VPS pequena
+    grep -qx "$s_b" .mudanca/servicos || continue
+    docker compose --profile '*' up -d --no-build --no-deps "$s_b" > "$LOG" 2>&1 || { tail -n 8 "$LOG"; erro "$s_b não ligou. Me mande a tela."; }
+    sleep 8
+  done
   if [ "$(ler VIGIA_TGWEB .mudanca/info)" != 0 ] && command -v crontab >/dev/null 2>&1; then
     ( crontab -l 2>/dev/null | grep -v 'telegramweb-configurar.sh vigiar' || true; echo "* * * * * $AQUI/telegramweb-configurar.sh vigiar >/dev/null 2>&1" ) | crontab - || true
   fi

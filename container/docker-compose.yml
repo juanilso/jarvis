@@ -31,7 +31,7 @@ services:
       DB_PASS: dev
       DB_NAME: dev
     depends_on: [mariadb]
-    mem_limit: 4g
+    mem_limit: "${JARVIS_MEM_DEV:-4g}"
     restart: unless-stopped
 
   # Bot do Telegram: só sobe quando pedir ->  docker compose --profile telegram up -d
@@ -87,7 +87,7 @@ services:
     ports:
       - "127.0.0.1:8443:8443"
     depends_on: [dev]
-    mem_limit: 2g
+    mem_limit: "${JARVIS_MEM_EDITOR:-2g}"
     restart: unless-stopped
 
   # Página web do Jarvis com microfone e voz: sobe junto com --profile web
@@ -144,7 +144,7 @@ services:
       - ${PROJETOS_DIR:-../../projetos}:/workspace:ro # lê os projetos, não altera
       - ${PROJETOS_DIR:-../../projetos}/.hermes-saida:/saida  # único lugar onde ele grava (zips, relatórios)
       - ./hermes/SOUL.md:/opt/jarvis-hermes/SOUL.md:ro         # personalidade em português (copiada pelo script)
-    mem_limit: 2g
+    mem_limit: "${JARVIS_MEM_HERMES:-2g}"
     restart: unless-stopped
 
   # n8n: rotinas e integrações (agendamentos, webhooks, WhatsApp, planilhas…). ./automacoes-configurar.sh
@@ -170,7 +170,7 @@ services:
       - ./n8n:/opt/jarvis-n8n:ro            # fluxos de exemplo para importar
     ports:
       - "127.0.0.1:5678:5678"
-    mem_limit: 1g
+    mem_limit: "${JARVIS_MEM_N8N:-1g}"
     restart: unless-stopped
 
   # WhatsApp Web (WAHA Core, Apache 2.0) para o atendimento automático: ./whatsapp-configurar.sh
@@ -194,7 +194,7 @@ services:
       TZ: America/Sao_Paulo
     volumes:
       - whatsapp-sessoes:/app/.sessions
-    mem_limit: 1g
+    mem_limit: "${JARVIS_MEM_WHATSAPP:-1g}"
     restart: unless-stopped
 
   # Segundo número de WhatsApp (opcional): outro WAHA grátis, com sessão e QR code próprios. ./whatsapp2-configurar.sh
@@ -214,7 +214,7 @@ services:
       TZ: America/Sao_Paulo
     volumes:
       - whatsapp2-sessoes:/app/.sessions
-    mem_limit: 1g
+    mem_limit: "${JARVIS_MEM_WHATSAPP:-1g}"
     restart: unless-stopped
 
   # 🕵️ Número da AUDITORIA (opcional): terceiro WAHA, com QR code próprio. ./auditor-configurar.sh
@@ -234,7 +234,7 @@ services:
       TZ: America/Sao_Paulo
     volumes:
       - whatsapp3-sessoes:/app/.sessions
-    mem_limit: 1g
+    mem_limit: "${JARVIS_MEM_WHATSAPP:-1g}"
     restart: unless-stopped
 
   # Números 4 e 5 de ATENDIMENTO (opcionais), iguais ao 2: ./whatsapp-numero-configurar.sh 4 "Nome" (ou 5)
@@ -253,7 +253,7 @@ services:
       TZ: America/Sao_Paulo
     volumes:
       - whatsapp4-sessoes:/app/.sessions
-    mem_limit: 1g
+    mem_limit: "${JARVIS_MEM_WHATSAPP:-1g}"
     restart: unless-stopped
 
   whatsapp5:
@@ -271,7 +271,7 @@ services:
       TZ: America/Sao_Paulo
     volumes:
       - whatsapp5-sessoes:/app/.sessions
-    mem_limit: 1g
+    mem_limit: "${JARVIS_MEM_WHATSAPP:-1g}"
     restart: unless-stopped
 
   # Leitor de pagamentos (opcional): lê na SUA conta do Telegram só a conversa com o bot de pagamentos (de qualquer
@@ -301,7 +301,7 @@ services:
       - mariadb-data:/var/lib/mysql
     ports:
       - "127.0.0.1:3307:3306"   # acesso pelo PC (HeidiSQL, DBeaver): localhost:3307
-    mem_limit: 1g
+    mem_limit: "${JARVIS_MEM_BANCO:-1g}"
     restart: unless-stopped
 
   # SQL Server: só sobe quando pedir ->  docker compose --profile sqlserver up -d
@@ -317,7 +317,7 @@ services:
       - sqlserver-data:/var/opt/mssql
     ports:
       - "127.0.0.1:1433:1433"
-    mem_limit: 2g
+    mem_limit: "${JARVIS_MEM_SQLSERVER:-2g}"
 
   # Cofre de senhas dos agentes (./cofre-configurar.sh). Vaultwarden = Bitwarden do seu servidor (você gerencia pelo app);
   # o "cofre" é o único que lê as senhas e faz e-mail/agenda pelos agentes. Ninguém mais monta esses volumes.
@@ -349,7 +349,7 @@ services:
     volumes:
       - cofre-broker:/segredos-cofre
     depends_on: [vaultwarden]
-    mem_limit: 1g   # o navegador do cofre (portais) só abre quando usado e fecha sozinho depois de 10 min
+    mem_limit: "${JARVIS_MEM_COFRE:-1g}"   # o navegador do cofre (portais) só abre quando usado e fecha sozinho depois de 10 min
     restart: unless-stopped
 
   telegramweb:   # 🌐 Telegram Web num navegador NO SERVIDOR, visto pelo painel (./telegramweb-configurar.sh)
@@ -373,7 +373,7 @@ services:
       - "127.0.0.1:3101:3000"   # só pelo Tailscale (tailscale serve --https=8443), nunca aberto na internet
     networks: [telegramweb]   # rede só dele: os agentes e os outros contêineres não alcançam este navegador
     shm_size: "1gb"
-    mem_limit: 1536m
+    mem_limit: "${JARVIS_MEM_TGWEB:-1536m}"
     restart: unless-stopped
 
 networks:

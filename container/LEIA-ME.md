@@ -111,6 +111,21 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.61.1 — 🩺 VPS que trava, cai e nem o SSH responde
+
+A mudança de servidor levava os dados, mas não o **swap** (memória reserva no disco), que é ajuste da máquina. Sem ele, quando a memória enche, a VPS inteira congela. E, ao ligar de novo, o Docker subia tudo de uma vez e ela travava outra vez.
+
+**Travou agora?** No console do site da hospedagem, logo depois de ligar a VPS: `systemctl disable --now docker docker.socket` (só desliga o Jarvis; nada é apagado). O SSH volta. Depois, por SSH:
+
+```
+cd ~/jarvis/container && git pull && ./aliviar-vps.sh
+```
+
+- Mostra memória, swap, disco, carga e o que derrubou a máquina (`./aliviar-vps.sh ver` só mostra).
+- Cria o swap, liga um freio de emergência (`earlyoom`: encerra o processo mais pesado antes de a máquina congelar, protegendo SSH, Docker, Tailscale e o banco) e ajusta os limites de cada serviço ao tamanho da VPS (`JARVIS_MEM_*` no `.env`; um limite menor que você já tinha posto continua valendo).
+- Liga o Jarvis uma parte por vez, o essencial primeiro. O que não couber fica desligado, com aviso.
+- `mudar-servidor.sh` agora faz isso sozinho antes de montar, liga uma parte por vez e avisa se a VPS nova tem menos memória que a antiga.
+
 ## Jarvis 2.61.0 — 💰 tabela nova de planos, 🚫 nome fora do atendimento, renovação sem depender de ninguém
 
 **💰 Tabela de planos (em dias)** — vale para renovar e para informar o preço. Fica em 📱 WhatsApp → Configurar atendimento → *Tabela de planos*.
