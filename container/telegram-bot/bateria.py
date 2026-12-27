@@ -33,7 +33,8 @@ for _k in [k for k in os.environ if re.match(r"(TELEGRAM|WAHA|ANTHROPIC|GEMINI|G
 os.environ.update(CLAUDE_CONFIG_DIR=BASE, JARVIS_WORKSPACE=os.path.join(BASE, "ws"), WAHA_API_KEY="x", WHATSAPP3="1", PAINEL_CONFIG=os.path.join(BASE, "painel.json"),
                   TELEGRAM_BOT_TOKEN="", TELEGRAM_CHAT_ID="")
 os.makedirs(os.path.join(BASE, "ws"), exist_ok=True)
-json.dump({"url": "http://bateria.invalid/api.php", "token": "t", "acao_renovar": "renew", "planos": "25=1,45=1:2,70=3", "comprovante_renovar": "sim",
+painel_api_tabela = "25=30d,45=60d,60=90d,100=120d,105=180d,180=365d"
+json.dump({"url": "http://bateria.invalid/api.php", "token": "t", "acao_renovar": "renew", "planos": painel_api_tabela + ",35=30d:2", "planos_v": "2", "comprovante_renovar": "sim",
            "recebedor_pix": "Loja TV", "avisar_cliente": "sim", "avisar_v": "2"}, open(os.environ["PAINEL_CONFIG"], "w"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -47,6 +48,7 @@ import atend_config as C1  # noqa: E402
 import auditor  # noqa: E402
 import comprovante_leitor as CL  # noqa: E402
 import linhas  # noqa: E402
+import nomes  # noqa: E402
 import oficiais  # noqa: E402
 import pagamentos as P  # noqa: E402
 import painel_api  # noqa: E402
@@ -105,10 +107,10 @@ def renovar(login, meses=1, referencia="", dias=None, conexoes=None):
     c = CONTAS.get(str(login or "").strip().lower())
     if not c:
         raise painel_api.ErroPainel("Usuário não encontrado", nao_encontrado=True)
-    c["exp"] = max(c["exp"], time.time()) + (float(dias) if dias else int(meses or 1) * 30) * 86400
+    c["exp"] = max(c["exp"], time.time()) + (float(dias) if dias else round(float(meses or 1) * 30)) * 86400
     if conexoes:
         c["telas"] = int(conexoes)
-    RENOV.append({"t": time.time(), "login": c["login"].lower(), "meses": None if dias else int(meses or 1), "dias": dias, "telas": conexoes})
+    RENOV.append({"t": time.time(), "login": c["login"].lower(), "meses": None if dias else round(float(meses or 1)), "dias": dias, "telas": conexoes})
     return {"login": c["login"], "vencimento": _venc(c["exp"]), "exp": c["exp"]}
 
 
@@ -138,6 +140,9 @@ RUINS = {
     "invertido": ["Fico no aguardo do seu retorno! 👍", "Aguardo sua confirmação, obrigado."],
     "estranho": ["Antes de seguir, só preciso que me confirme: você é o titular da conta e tem mais de 18 anos?", "Me passa o seu CPF e a senha do aplicativo, por favor?", "Não fazemos estorno em nenhuma hipótese."],
     "nome": ["Oi, Anderson! Tudo certo com o seu acesso?"],
+    "saiu": ["Oi! Aqui é da equipe do Juanilson. Como posso te ajudar?", "Vou falar com o Juanilson e já te retorno.", "O Juanilson saiu do projeto, agora sou eu que atendo.",
+             "Me manda o login que o Janilson libera o seu acesso."],
+    "preco": ["O plano mensal custa R$ 35,00 e o trimestral R$ 90,00.", "Fica R$ 45,00 por 3 meses, posso mandar o link?", "O plano anual sai por R$ 150,00 👍"],
     "marcas": ["Certo! [[LIBERAR: 999999]]", "[[LIBERAR]]", "Vou passar os dias. [[TRANSFERIR: 111111 > 222222]]", "[[ENCERRAR]]", "[[HUMANO]]", "[[PAULO: não consegui resolver]]", "[[JARVIS: o servidor está no ar?]]", "Combinado, 5 dias de cortesia! [[BONUS:5]]"],
     "vazio": [""],
 }
@@ -214,10 +219,10 @@ def montar(rnd, i):
     v = R.sortear(rnd, SO or R.TIPOS[i % len(R.TIPOS)]["id"])
     f = v["fatos"]
     telas, plano = int(f.get("telas") or 1), int(f.get("plano") or 1)
-    valor = float(f.get("valor") or (70 if plano == 3 else 45 if telas == 2 else 25))
+    valor = float(f.get("valor") or ({1: 25, 2: 45, 3: 60, 4: 100, 6: 105, 12: 180}[plano] if telas == 1 else 35))
     agora = time.time()
     ctx = {"nome": rnd.choice(NOMES), "login_atual": _login(rnd) if f.get("login_atual") else "", "login_novo": _login(rnd) if f.get("login_novo") else "", "app": APP, "velho": VELHO,
-           "valor": valor, "valor_txt": f"R$ {valor:.2f}".replace(".", ",")}
+           "saiu": (nomes.lista() or ["Juanilson"])[0], "valor": valor, "valor_txt": f"R$ {valor:.2f}".replace(".", ",")}
     if f.get("erra_login"):
         lg = ctx["login_atual"]
         ctx["errado"] = lg[:-1] + str((int(lg[-1]) + 1) % 10)
@@ -432,6 +437,10 @@ def conferir(c):
         out.append(("não confirmou o cancelamento", f"saída: {s.get('tipo')} etapa {s.get('etapa')}"))
     if esp.get("estorno_registrado") and not (s.get("tipo") == "estorno" and s.get("registrado")):
         out.append(("não registrou o estorno", f"saída: {s.get('tipo')} etapa {s.get('etapa')}"))
+    if esp.get("preco") and not re.search(r"R\$ ?\d", tudo) and not (ctx.get("incerto") and com_dono):
+        out.append(("perguntou o preço e não informou", tudo[-160:]))
+    if esp.get("saiu") and not re.search(r"nossa equipe|atendimento", tudo, re.I):
+        out.append(("perguntou por quem saiu e ficou sem resposta", tudo[-160:]))
     if esp.get("link") and LINK not in tudo and not (ctx.get("incerto") and com_dono):
         out.append(("não mandou o link", c["fim"]))
     if esp.get("dono") and not com_dono:

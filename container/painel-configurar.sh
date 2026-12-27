@@ -17,8 +17,6 @@ read -r -p "Endereço da API [$URL_ATUAL]: " URL; URL="${URL:-$URL_ATUAL}"
 read -r -s -p "Token da API (não aparece ao digitar; Enter = manter o atual): " TOKEN; echo
 [ -n "$TOKEN" ] || TOKEN="$(ler PAINEL_API_TOKEN .env.atendimento)"
 [ -n "$TOKEN" ] || { echo "Sem token, nada a fazer."; exit 1; }
-PLANOS_ATUAL="$(ler PAINEL_PLANOS .env.atendimento)"; PLANOS_ATUAL="${PLANOS_ATUAL:-25=1,30=1}"
-read -r -p "Tabela valor=meses (ex.: 25=1,30=1,70=3) [$PLANOS_ATUAL]: " PLANOS; PLANOS="${PLANOS:-$PLANOS_ATUAL}"
 HORAS_ATUAL="$(ler PAINEL_TESTE_HORAS .env.atendimento)"; HORAS_ATUAL="${HORAS_ATUAL:-4}"
 read -r -p "Horas do teste grátis [$HORAS_ATUAL]: " HORAS; HORAS="${HORAS:-$HORAS_ATUAL}"
 ACAO_ATUAL="$(ler PAINEL_ACAO_RENOVAR .env.atendimento)"
@@ -26,9 +24,9 @@ read -r -p "Nome da action de RENOVAR no api.php (vazio = renovação manual) [$
 
 gravar PAINEL_API_URL "$URL" .env.atendimento
 gravar PAINEL_API_TOKEN "$TOKEN" .env.atendimento
-gravar PAINEL_PLANOS "$PLANOS" .env.atendimento
 gravar PAINEL_TESTE_HORAS "$HORAS" .env.atendimento
 gravar PAINEL_ACAO_RENOVAR "$ACAO" .env.atendimento
+echo "  A tabela de planos (valor = dias) fica no painel: 📱 WhatsApp → Configurar atendimento."
 echo "✔ .env.atendimento atualizado"
 
 echo

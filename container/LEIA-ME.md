@@ -111,6 +111,38 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.61.0 — 💰 tabela nova de planos, 🚫 nome fora do atendimento, renovação sem depender de ninguém
+
+**💰 Tabela de planos (em dias)** — vale para renovar e para informar o preço. Fica em 📱 WhatsApp → Configurar atendimento → *Tabela de planos*.
+
+| Valor | Acesso |
+|---|---|
+| R$ 25,00 | 30 dias |
+| R$ 45,00 | 60 dias |
+| R$ 60,00 | 90 dias |
+| R$ 100,00 | 120 dias |
+| R$ 105,00 | 180 dias |
+| R$ 180,00 | 365 dias |
+
+- Entra sozinha ao atualizar, no lugar da que estava guardada (o `PAINEL_PLANOS` do `.env` deixou de valer). Mudou no painel → vale a do painel.
+- A Juliana e o Paulo recebem a tabela como regra acima da base de respostas. O revisor barra preço ou prazo que não existe e cobra a resposta quando o cliente pergunta quanto custa.
+- Valor fora da tabela: maior plano que cabe no que foi pago, com aviso para você. Abaixo de R$ 25,00: não renova e te chama.
+
+**🚫 Nomes que a equipe não cita mais** — padrão: Juanilson, Janilson (mesma tela; vazio = desligado).
+
+- O nome sai do que a IA lê (base, procedimentos, falas antigas nossas) e nada vai para o cliente com ele: texto, legenda ou voz. “Da equipe do …” vira “da nossa equipe”; “o … já ativa” vira “o responsável já ativa”.
+- Cliente pergunta por essa pessoa → mensagem pronta “Cliente pergunta por quem não atende mais”. Só chamou pelo nome → a resposta segue o assunto.
+- Links, e-mails, logins e chaves PIX com o nome não são alterados (trocar ali estragaria o dado).
+
+**🤖 Renovação sem depender de ninguém** (login + pagamento confirmado no Telegram)
+
+- Robô ⏸ pausado e o cliente manda o login que faltava: agora ativa e confirma para ele (antes só te avisava).
+- Status do aviso que não dá para entender: 10 minutos depois, se o painel não mostra os dias, renova (ou pede o login). Se o próprio Status fala em pagamento não concluído, não renova.
+- Pagou adiantado e o aviso chegou atrasado: renova quando há prova de que o vencimento é o mesmo de antes do pagamento.
+- Continua chamando você: pedido de estorno, valor abaixo do menor plano, painel fora do ar depois de 4 tentativas e quando renovar poderia dar dias em dobro.
+
+**Laboratório**: 4 situações novas (6 meses, 1 ano, pergunta de preço, pergunta por quem não atende mais) na 🚦 Prova final e na bateria.
+
 ## Jarvis 2.60.1 — mudança de VPS: erro ao pausar o robô
 
 O `restaurar` parava no fim com `PermissionError … estado.json.tmp`, depois de os dados já terem chegado e sido conferidos. O comando supunha que o usuário interno era o 1000; na imagem oficial do Ubuntu 24.04 ele é o 1001. Agora cada arquivo volta com o dono que tinha, seja qual for o número. No fim, a tela também avisa se sobraram pastas `-antes-` de uma tentativa anterior.

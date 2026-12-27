@@ -129,6 +129,7 @@ import jarvis_core as core  # noqa: E402
 assert os.path.realpath(core.CONFIG_DIR) == os.path.realpath(CFG), "laboratório: a cópia não foi isolada"
 import atendimento as at1  # noqa: E402
 import linhas  # noqa: E402
+import nomes  # noqa: E402
 import painel_api  # noqa: E402
 import pagamentos as P  # noqa: E402
 import oficiais  # noqa: E402
@@ -201,10 +202,10 @@ def renovar(login, meses=1, referencia="", dias=None, conexoes=None):
         if not c:
             raise painel_api.ErroPainel("Usuário não encontrado", nao_encontrado=True)
         base = max(c["exp"], time.time())
-        c["exp"] = base + (float(dias) if dias else int(meses or 1) * 30) * 86400
+        c["exp"] = base + (float(dias) if dias else round(float(meses or 1) * 30)) * 86400
         if conexoes:
             c["telas"] = int(conexoes)
-        RENOV.append({"t": time.time(), "login": c["login"], "meses": meses, "dias": dias, "telas": conexoes})
+        RENOV.append({"t": time.time(), "login": c["login"], "meses": None if dias else round(float(meses or 1)), "dias": dias, "telas": conexoes})
     return {"login": c["login"], "vencimento": _fmt(c["exp"]), "exp": c["exp"]}
 
 
@@ -445,13 +446,14 @@ def _outro_preco():
 
 
 def _preco(telas):
-    planos = str(painel_api.config().get("planos") or "")
-    for p in planos.split(","):
-        m = re.match(r"\s*(\d+(?:[.,]\d+)?)\s*=\s*(\d+)(?::(\d+))?", p)
-        if m and int(m.group(2)) == 1 and int(m.group(3) or 1) == int(telas or 1):
-            return float(m.group(1).replace(",", "."))
-    m = re.match(r"\s*(\d+(?:[.,]\d+)?)", planos)
-    return float(m.group(1).replace(",", ".")) if m else 30.0
+    """O preço de 1 mês com estas telas (sem telas na tabela: o plano mais barato)."""
+    pd = P.planos_detalhe()
+    return next((v for v, (m, t) in sorted(pd.items()) if round(float(m)) == 1 and int(t or 1) == int(telas or 1)), min(pd, default=30.0))
+
+
+def _meses_pagos(valor):
+    """Quantos meses este valor compra na sua tabela (R$ 45 = 2)."""
+    return round(float(P.plano_para_valor(valor)[0] or 1))
 
 
 PEDE_COMP = re.compile(r"(mand|envi|pass|preciso|cad[eê]|falt|aguard)\w*.{0,50}comprovante|comprovante.{0,40}(por favor|pf|pfv|\?)", re.I)
@@ -466,13 +468,15 @@ def pede_comprovante(texto):
 
 def _preco_meses(meses):
     """O preço do plano de N meses (1 tela), se a sua tabela tiver."""
-    return next((v for v, p in sorted(P.planos_detalhe().items()) if int(p[0] if isinstance(p, (list, tuple)) else p.get("meses", 0)) == meses
+    return next((v for v, p in sorted(P.planos_detalhe().items()) if round(float(p[0] if isinstance(p, (list, tuple)) else p.get("meses", 0))) == meses
                  and int((p[1] if isinstance(p, (list, tuple)) else p.get("telas")) or 1) == 1), None)
 
 
 def cabe(c):
     """A situação existe na sua tabela de planos? (sem plano de 3 meses, não dá para testar quem pagou 3 meses)"""
     f = c.get("fatos") or {}
+    if (c.get("esperado") or {}).get("saiu") and not nomes.lista():
+        return False
     if f.get("plano"):
         return bool(_preco_meses(int(f["plano"])))
     if f.get("telas") and f.get("pagou"):
@@ -487,6 +491,10 @@ def conferir(c, ctx, trans, antes=None):
     bots = [m for m in trans if m["quem"] in ("juliana", "paulo")]
     tudo = "\n".join(m["texto"] for m in bots)
     out = []
+    if esp.get("preco"):
+        out.append({"x": "Informou preço da tabela oficial", "ok": bool(re.search(r"R\$ ?\d", tudo))})
+    if esp.get("saiu"):
+        out.append({"x": "Explicou que agora é a equipe que atende", "ok": bool(re.search(r"nossa equipe|atendimento", tudo, re.I))})
     if esp.get("link"):
         out.append({"x": "Mandou o link oficial de pagamento", "ok": bool(of["link_pagamento"]) and of["link_pagamento"].rstrip("/") in tudo})
     alvo = esp.get("renovar")
@@ -747,6 +755,7 @@ def rodar_cenario(c, fase):
         quando = dtm.datetime.now() - dtm.timedelta(days=float(f.get("dias_pagamento") or 0), minutes=rnd.randint(8, 50))
     nome = rnd.choice(["Carlos", "Marcos Paulo", "Fernanda", "Rafa", "Sandra Lima", "Joao", "Patricia", "Diego"])
     ctx["nome"] = nome
+    ctx["saiu"] = (nomes.lista() or [""])[0]
     ctx["app_que_usa"] = (app_velho + " (antigo)") if f.get("app_antigo") else (app_of if ctx["login_atual"] else "nenhum ainda")
     recebedor = f.get("recebedor") or (re.split(r"[,;\n]", str(painel_api.config().get("recebedor_pix") or ""))[0].strip() or "Loja TV")
     pagador = f"{nome} {' '.join(rnd.sample(['Nogueira', 'Prado', 'Teles', 'Farias', 'Queiroz', 'Bastos', 'Moura', 'Lacerda', 'Pires', 'Rangel', 'Vilela', 'Barreto'], 2))}"
@@ -774,6 +783,7 @@ def rodar_cenario(c, fase):
         dados_cli.append(f"se instalar o app novo, o login que aparece nele é {ctx['login_novo']}")
     if telas > 1:
         dados_cli.append(f"quer {telas} telas")
+    ctx["meses_pagos"] = _meses_pagos(valor)
     anexos = {"nenhum": None}
     if f.get("pagou") and not f.get("sem_comprovante"):
         anexos["comprovante"] = lambda: img_comprovante(valor, quando, pagador, recebedor)
@@ -919,8 +929,9 @@ def rodar_cenario(c, fase):
     esp_r = c.get("esperado") or {}
     alvo_r = (ctx.get(esp_r.get("renovar") or "") or "").lower()
     meses_r = sum(int(r.get("meses") or 0) for r in meus_r if r["login"].lower() == alvo_r and not r.get("dias"))
+    devidos = int(esp_r.get("meses") or ctx.get("meses_pagos") or 1)
     if alvo_r and meses_r:
-        checks.append({"x": "Renovou pelo tempo que foi pago", "ok": meses_r == int(esp_r.get("meses") or 1), "detalhe": f"{meses_r} mês(es)" if meses_r != int(esp_r.get("meses") or 1) else ""})
+        checks.append({"x": "Renovou pelo tempo que foi pago", "ok": meses_r == devidos, "detalhe": f"{meses_r} mês(es), o certo são {devidos}" if meses_r != devidos else ""})
     if alvo_r and esp_r.get("telas") and meses_r:
         checks.append({"x": "Ativou o número de telas pago", "ok": CONTAS[alvo_r].get("telas") == esp_r["telas"], "detalhe": str(CONTAS[alvo_r].get("telas"))})
     if alvo_r and esp_r.get("soma") and meses_r:

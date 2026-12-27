@@ -19,6 +19,8 @@ import urllib.request
 # O arquivo fica num volume montado SÓ no serviço do painel (os agentes não enxergam o token).
 CONFIG = os.environ.get("PAINEL_CONFIG", "/segredos/painel.json")
 UA = os.environ.get("JARVIS_USER_AGENT", "Jarvis-Atendimento/1.14 (+https://github.com/juanilso/jarvis)")
+# R$ 25 = 30 dias · 45 = 60 · 60 = 90 · 100 = 120 · 105 = 180 · 180 = 365 (o dono, em 27/12/2026)
+TABELA_PLANOS = "25=30d,45=60d,60=90d,100=120d,105=180d,180=365d"
 PADRAO = {"url": os.environ.get("PAINEL_API_URL", "https://pg.tvdc.site/api.php"),
           "token": os.environ.get("PAINEL_API_TOKEN", ""),
           "acao_renovar": os.environ.get("PAINEL_ACAO_RENOVAR", "").strip(),
@@ -30,7 +32,9 @@ PADRAO = {"url": os.environ.get("PAINEL_API_URL", "https://pg.tvdc.site/api.php"
           "nao_achado_404": False,  # a API responde 404 (página do nginx) quando o login não existe: descoberto no teste  # vazio = mesmo domínio + /api_renew.php
           "teste_horas": os.environ.get("PAINEL_TESTE_HORAS", "4"),
           "testes_dia": os.environ.get("PAINEL_TESTES_DIA", "20"),
-          "planos": os.environ.get("PAINEL_PLANOS", "25=1,30=1"),  # valor=meses[:telas] (ex.: 70=3:2, 35=30d:1)
+          "planos": TABELA_PLANOS,  # valor=dias[:telas] (ex.: 70=90d:2); sem o “d” são meses (70=3)
+          "planos_v": "",  # "2" = tabela salva no painel depois de 27/12/2026 (antes disso vale a que o dono mandou nesse dia)
+          "nomes_fora": "Juanilson, Janilson",  # 🚫 nomes que a equipe não cita mais ao cliente (vazio = desligado)
           "avisar_cliente": os.environ.get("PAINEL_AVISAR_CLIENTE", "sim"),  # sim = manda mensagem ao receber o pagamento
           "avisar_v": "",  # "2" = escolha feita depois de o dono pedir “todo pagamento avisa o cliente” (22/12/2026)
           "linha_aviso": os.environ.get("PAINEL_LINHA_AVISO", "auto"),  # auto (o menos carregado) | 1 | 2 | 4 | 5 | alternar
@@ -56,6 +60,8 @@ def config():
         pass
     if not c.get("avisar_v"):  # o “só esperar o cliente chamar” guardado de antes não vale mais: ele pediu para avisar todos
         c["avisar_cliente"] = PADRAO["avisar_cliente"]
+    if c.get("planos_v") != "2":  # tabela nova do dono (27/12/2026) no lugar da que estava guardada
+        c["planos"] = TABELA_PLANOS
     if not c.get("linha_v") and str(c.get("linha_aviso")) == "1":  # o “Número 1” era só o padrão: tudo caía num número só
         c["linha_aviso"] = "auto"
     sob = _SOBREPOR.get("c")  # 🔀 teste do domínio novo: config só nesta chamada (nada é salvo)
@@ -77,6 +83,8 @@ def salvar_config(novos):
         c["avisar_v"] = "2"  # escolheu agora no painel: passa a valer a escolha
     if novos.get("linha_aviso") is not None:
         c["linha_v"] = "2"
+    if novos.get("planos") is not None:
+        c["planos_v"] = "2"
     if not re.match(r"^https?://", c["url"]):
         raise ValueError("o endereço da API precisa começar com https://")
     c["url"] = url_api(c["url"])

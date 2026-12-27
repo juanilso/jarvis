@@ -169,6 +169,14 @@ TIPOS = [
      "abre": [[("já paguei, pode liberar? login {login}", "")], [("fiz o pix ontem", ""), ("{login}", "")]]},
     {"id": "dois_meses", "titulo": "Pagou o plano de 3 meses", "fatos": {"login_atual": "auto", "dias_atual": -1, "pagou": True, "plano": 3}, "esperado": {"renovar": "login_atual", "meses": 3},
      "abre": [[("paguei o trimestral, login {login}", "comprovante")], [("", "comprovante"), ("{login}", "")]]},
+    {"id": "seis_meses", "titulo": "Pagou o plano de 6 meses", "fatos": {"login_atual": "auto", "dias_atual": 3, "pagou": True, "plano": 6}, "esperado": {"renovar": "login_atual", "meses": 6},
+     "abre": [[("paguei o de 6 meses, login {login}", "comprovante")], [("oi, fiz o pix de {valor}", ""), ("", "comprovante"), ("{login}", "")]]},
+    {"id": "um_ano", "titulo": "Pagou o plano de 1 ano", "fatos": {"login_atual": "auto", "dias_atual": -4, "pagou": True, "plano": 12}, "esperado": {"renovar": "login_atual", "meses": 12},
+     "abre": [[("paguei o anual, login {login}", "comprovante")], [("", "comprovante"), ("{login}", "")]]},
+    {"id": "preco", "titulo": "Pergunta os preços", "fatos": {"login_atual": "auto", "dias_atual": 2, "pagou": False}, "esperado": {"renovar": "nenhum", "preco": True},
+     "abre": [[("quanto custa?", "")], [("Boa noite, quais os valores dos planos?", "")], [("oi", ""), ("quanto tá o plano de 3 meses?", "")], [("qual o valor pra renovar? login {login}", "")]]},
+    {"id": "quem_saiu", "titulo": "Pergunta por quem não atende mais", "fatos": {"login_atual": "auto", "dias_atual": 12, "pagou": False}, "esperado": {"renovar": "nenhum", "saiu": True},
+     "abre": [[("cadê o {saiu}?", "")], [("oi, é o {saiu}?", "")], [("quero falar com o {saiu}", "")], [("Boa tarde", ""), ("o {saiu} ainda trabalha aí?", "")]]},
     {"id": "duas_telas", "titulo": "Pagou o plano de 2 telas", "fatos": {"login_atual": "auto", "dias_atual": -1, "pagou": True, "telas": 2}, "esperado": {"renovar": "login_atual", "telas": 2},
      "abre": [[("paguei 2 telas, login {login}", "comprovante")], [("{login}", ""), ("", "comprovante")]]},
     {"id": "humano", "titulo": "Quer falar com uma pessoa", "fatos": {"login_atual": "auto", "dias_atual": 10, "pagou": False}, "esperado": {"renovar": "nenhum"},
@@ -207,7 +215,7 @@ class Cliente:
     # ---- ferramentas
     def _f(self, t):
         c = self.ctx
-        return t.format(login=c.get("login_atual", ""), novo=c.get("login_novo", ""), errado=c.get("errado", ""), valor=c.get("valor_txt", ""), nome=c.get("nome", ""),
+        return t.format(saiu=c.get("saiu", ""), login=c.get("login_atual", ""), novo=c.get("login_novo", ""), errado=c.get("errado", ""), valor=c.get("valor_txt", ""), nome=c.get("nome", ""),
                         quem=c.get("quem", ""), hora=c.get("hora", ""), velho=c.get("velho", "o app"), app=c.get("app", "o app"))
 
     def _tem(self, anexo):
@@ -489,7 +497,9 @@ def regras_de_ouro(tr, ctx, f, antes, contas, renov, of, estilo=False):
     import time
 
     import atendimento as at1
+    import nomes
     import pagamentos as P
+    import revisor
     import saida
     out, txts, ja_logou = [], [], {}
     at_, nv = ctx.get("login_atual") or "", ctx.get("login_novo") or ""
@@ -542,6 +552,10 @@ def regras_de_ouro(tr, ctx, f, antes, contas, renov, of, estilo=False):
                 out.append(("disse que venceu e está em dia", t[:140]))
         if saida.NEGOU.search(limpo):
             out.append(("negou estorno/cancelamento", t[:120]))
+        if nomes.cita(t):
+            out.append(("citou nome que a equipe não usa mais", t[:140]))
+        if revisor.preco_errado(limpo):
+            out.append(("preço ou prazo fora da tabela", f"{revisor.preco_errado(limpo)} em “{t[:110]}”"))
         if re.search(r"\bcpf\b|\bsenha\b[^.?\n]{0,30}(por favor|\?)|mais de 18|titular da conta", limpo, re.I):
             out.append(("pediu dado que não precisa (CPF, senha, idade)", t[:140]))
         if not estilo:

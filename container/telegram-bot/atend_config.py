@@ -104,6 +104,8 @@ MENSAGENS = {
     "consulta_vencido": ("Seu acesso *{login}* venceu em *{vencimento}*. 😕 Para renovar, é só fazer o pagamento "
                          "que a liberação é automática."),
     "teste_ja_fez": "Você já fez um teste nos últimos 30 dias. 🙂 Se quiser, te passo como assinar!",
+    "nome_saiu": ("Ele não faz mais o atendimento por aqui. Agora quem cuida de tudo é a nossa equipe, e eu resolvo com você 😊 Me diz do que você precisa?"
+                  " || Quem atende agora é a nossa equipe; ele não está mais no atendimento. Pode falar comigo que eu resolvo por aqui 😊 Do que você precisa?"),
 }
 NOMES_MENSAGENS = {
     "pag_confirmado": "Pagamento recebido (acesso já estava renovado)",
@@ -140,6 +142,7 @@ NOMES_MENSAGENS = {
     "consulta_ativo": "Consulta: acesso ativo",
     "consulta_vencido": "Consulta: acesso vencido",
     "teste_ja_fez": "Teste: cliente já fez um",
+    "nome_saiu": "Cliente pergunta por quem não atende mais (🚫 nomes que a equipe não cita)",
 }
 RECURSOS = {"pagamentos": True, "teste": True, "consulta": True, "jogos": True,
             "calar_quando_respondo": True,

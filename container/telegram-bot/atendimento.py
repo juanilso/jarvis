@@ -1082,13 +1082,20 @@ ERRO_GATEWAY = re.compile(r"^\W*(o modelo [^.]{0,40}est[aá] com alta demanda|se
 
 
 def _chamar_modelo(sistema, msgs, max_tokens=450, temperatura=None, forte=None, tempo=60, perfil=None, modelos=None,
-                   _volta=0):
+                   _volta=0, final=""):
     """Chamada ao modelo do gateway (Anthropic Messages), com a lista de modelos de reserva.
     perfil: "juliana" | "paulo" | "paulo_forte" | "rapido" (sem perfil: o do turno, ou o padrão antigo por `forte`).
     modelos: lista exata de modelos (ex.: só os que ENXERGAM imagem), no lugar da lista do perfil."""
     perfil = perfil or getattr(_TURNO, "perfil", None)
     if perfil not in PERFIS:
         perfil = None
+    try:  # 🚫 nomes que não são mais citados: saem das instruções e das nossas falas antigas
+        import nomes
+        sistema, msgs = nomes.limpar_prompt(sistema, msgs)
+    except Exception as x_n:  # noqa: BLE001
+        print("atendimento: nomes:", type(x_n).__name__, flush=True)
+    if final:  # regras da casa: entram depois da limpeza (a regra dos nomes precisa citar o nome)
+        sistema += final
     try:
         import chaves
         chaves.aplicar()
@@ -1298,7 +1305,36 @@ def _perguntar_modelo(historico, faq, extra="", procedimentos=None):
     recentes = _frases_recentes()
     if recentes:
         sistema += "\n\nFRASES USADAS RECENTEMENTE (não repita igual):\n" + "\n".join("- " + f for f in recentes)
-    return _chamar_modelo(sistema, msgs, max_tokens=1100, temperatura=0.5)
+    return _chamar_modelo(sistema, msgs, max_tokens=1100, temperatura=0.5, final=_regras_da_casa())
+
+
+def _regras_da_casa():
+    """O que vale para toda resposta escrita ao cliente (Juliana, Paulo, retorno): a tabela de preços e quem atende."""
+    out = ""
+    try:
+        import pagamentos
+        tab = pagamentos.tabela_txt()
+        if tab:
+            out += ("\n\nTABELA OFICIAL DE PLANOS (vale acima de qualquer preço escrito na BASE, nos procedimentos ou na conversa): " + tab +
+                    ". Informe só estes valores e prazos, sempre em dias. Não invente desconto, plano nem preço.")
+    except Exception as x:  # noqa: BLE001
+        print("atendimento: tabela de planos:", type(x).__name__, flush=True)
+    try:
+        import nomes
+        out += nomes.regra()
+    except Exception as x:  # noqa: BLE001
+        print("atendimento: nomes:", type(x).__name__, flush=True)
+    return out
+
+
+def _sem_nomes(texto):
+    """🚫 Última barreira: nada sai para o cliente com um nome que a equipe não cita mais."""
+    try:
+        import nomes
+        return nomes.limpar(texto)
+    except Exception as x:  # noqa: BLE001
+        print("atendimento: nomes:", type(x).__name__, flush=True)
+        return texto
 
 
 # ------------------------------------------------------------------ WhatsApp (WAHA)
@@ -1483,6 +1519,7 @@ def _outro_pagamento(a, b):
 
 
 def enviar(chat, texto, proteger=True, da_fila=False):
+    texto = _sem_nomes(texto)
     if proteger and not da_fila and not str(chat).endswith("@g.us"):
         texto = nome_de_outro(chat, texto)
     if not str(chat).endswith("@g.us"):  # 🔁 a MESMA mensagem para o mesmo cliente em 2 min (dois caminhos responderam): 1 só
@@ -1535,6 +1572,7 @@ def enviar_imagem(chat, caminho, legenda=""):
     import base64
     import io
     from PIL import Image
+    legenda = _sem_nomes(legenda)
     if caminho.lower().endswith(".mp4"):
         with open(caminho, "rb") as f:
             dados_v = f.read()
@@ -1563,6 +1601,7 @@ def enviar_pdf(chat, caminho, legenda="", titulo=""):
         dados_p = f.read()
     if len(dados_p) > 60 * 1024 * 1024:
         raise ValueError("PDF maior que 60 MB")
+    legenda, titulo = _sem_nomes(legenda), _sem_nomes(titulo)
     nome_p = (re.sub(r"[^\w\- ]", "", titulo or "")[:60].strip() or "material") + ".pdf"
     r = waha("/api/sendFile", {"session": SESSAO, "chatId": chat, "caption": legenda[:1000],
                                "file": {"mimetype": "application/pdf", "filename": nome_p,
@@ -1598,6 +1637,7 @@ def enviar_voz(chat, texto, gerador=None):
     (ou sempre, conforme o painel). Se a voz falhar, manda o texto."""
     import base64
     import elevenlabs
+    texto = _sem_nomes(texto)
     cfg = C.voz()
     _gravando(chat)
     if gerador is None and PAPEL != "auditor":  # 👩 a Juliana fala com voz FEMININA (se a voz escolhida for masculina, usa a gratuita feminina)

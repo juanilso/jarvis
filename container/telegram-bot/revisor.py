@@ -161,6 +161,44 @@ def quer_pagar_txt(c):
     return bool(re.search(r"\blink\b|quero (?:pagar|renovar)|vou pagar|outro (?:m[eê]s|acesso|login)|mais (?:um|uma) (?:m[eê]s|tela)", c["texto"], re.I))
 
 
+_PRECO = re.compile(r"R\$\s*(\d{1,4}(?:[.,]\d{1,2})?)(?!\d)", re.I)
+_PRAZO = re.compile(r"\b(\d{1,3})\s*(dias?|m[eê]s(?:es)?|anos?)\b|\b(um)\s+(m[eê]s|ano)\b|\b(mensal|bimestral|trimestral|semestral|anual)\b", re.I)
+_PRAZO_NOME = {"mensal": 30, "bimestral": 60, "trimestral": 90, "semestral": 180, "anual": 365}
+_OFERTA = re.compile(r"\b(?:plano|mensalidade|custa|sai por|fica (?:em|por)|valor (?:[eé]|d[ao])|pre[cç]o|por apenas|tabela)\b", re.I)
+_NAO_OFERTA = re.compile(r"receb|seu pagamento|voc[eê] pagou|comprovante de|\bpix de\b|caiu|faltam?\b|vence|[uú]ltimos", re.I)
+
+
+PERGUNTA_PRECO = re.compile(r"\b(?:qu?a?u?nto|qto|qnto|qt|qnt)s? (?:custa|[eé]|eh|fica|sai|t[aá]|est[aá]|cobra)\b|pre[cç]os?\b|\bvalores\b|qual (?:[eé] )?o valor|valor (?:do|dos|da|para|pra)\b|quais (?:s[aã]o )?(?:os )?planos|tabela de", re.I)
+_FALA_EQUIPE = re.compile(r"nossa equipe|n[aã]o (?:faz|est[aá]|trabalha|atende) mais", re.I)
+
+
+def preco_errado(t):
+    """O preço ou o prazo que não está na tabela oficial (“R$ 45 por 3 meses”), ou "" (tudo certo)."""
+    import pagamentos as P
+    tab = {v: round(float(m) * 30) for v, (m, _t) in P.planos_detalhe().items()}
+    if not tab:
+        return ""
+    for f in _frases(t):
+        if _NAO_OFERTA.search(f):
+            continue
+        itens = [(m.start(), "v", round(float(m.group(1).replace(",", ".")), 2), m.group(0)) for m in _PRECO.finditer(f)]
+        for m in _PRAZO.finditer(f):
+            n, un = (int(m.group(1)), m.group(2)) if m.group(1) else (1, m.group(4)) if m.group(3) else (_PRAZO_NOME[m.group(5).lower()], "dias")
+            itens.append((m.start(), "d", n * (365 if un[:3].lower() == "ano" else 30 if un[:1].lower() == "m" else 1), m.group(0)))
+        itens.sort()
+        tipos = "".join(x[1] for x in itens)
+        if re.fullmatch(r"(?:vd)+|(?:dv)+", tipos):  # “R$ 25,00 = 30 dias · R$ 45,00 = 60 dias”
+            for a, b in zip(itens[::2], itens[1::2]):
+                v, d = (a, b) if a[1] == "v" else (b, a)
+                if v[2] not in tab or abs(tab[v[2]] - d[2]) > 6:
+                    return f"{v[3]} por {d[3]}"
+        elif _OFERTA.search(f):
+            fora = next((x for x in itens if x[1] == "v" and x[2] not in tab), None)
+            if fora:
+                return fora[3]
+    return ""
+
+
 def problemas(c, resposta, sou_paulo=False):
     """[(código, o que dizer à IA para ela corrigir)] — só o que dá para provar com os fatos. Um erro aqui dentro nunca derruba a resposta."""
     try:
@@ -188,6 +226,17 @@ def _problemas(c, resposta, sou_paulo=False):
         out.append(("invertido", "quem está esperando é o CLIENTE; não diga que você aguarda o retorno dele. Diga o que falta da NOSSA parte e que você avisa por aqui"))
     if saida.NEGOU.search(t):
         out.append(("negou", "nunca negue estorno nem cancelamento"))
+    import nomes
+    if nomes.cita(resposta):
+        out.append(("nome", f"não cite {' nem '.join(nomes.lista())}: diga “a nossa equipe”. Se ele perguntou por essa pessoa: “{nomes.fala()}”"))
+    recentes = " ".join(c["bots"][-3:])
+    if any(nomes.pergunta(x) for x in c["falas"][-2:]) and not _FALA_EQUIPE.search(t) and not _FALA_EQUIPE.search(recentes):
+        out.append(("quem_atende", f"ele perguntou por quem não atende mais: diga primeiro “{nomes.fala()}”"))
+    if PERGUNTA_PRECO.search(uso) and not _PRECO.search(t) and not _PRECO.search(recentes) and P.planos_detalhe():
+        out.append(("sem_preco", f"ele perguntou o preço: informe os valores da tabela oficial ({P.tabela_txt()})"))
+    pe = preco_errado(t)
+    if pe:
+        out.append(("preco", f"“{pe}” não existe. A tabela oficial é: {P.tabela_txt()}"))
     # datas de validade
     ruins = [x for x in ATE_DATA.findall(t) if "/".join(p.zfill(2) for p in x.split("/")) not in c["datas"]]
     if ruins:
@@ -278,7 +327,11 @@ Responda SÓ JSON: {"ok": true} ou {"ok": false, "tipo": "...", "trecho": "copia
 
 
 def _fatos_txt(c):
-    p = []
+    import nomes
+    import pagamentos as P
+    p = [f"tabela oficial de planos: {P.tabela_txt()}"]
+    if nomes.lista():
+        p.append(f"quem atende é “a nossa equipe”; {' / '.join(nomes.lista())} não faz mais o atendimento")
     for k, x in c["logins"].items():
         p.append(f"login {x['login']}: {'RENOVADO agora, em dia' if k in c['renovados'] else 'em dia' if x in c['em_dia'] else 'vencido'} (vence {x['venc'] or '?'})")
     p.append("comprovante: " + ("JÁ recebido" if c["comprovante"] else "nenhum recebido"))
@@ -390,8 +443,17 @@ def proximo_passo(c, sou_paulo=False):
             c["renovados"] or not RECLAMA.search(" ".join(c["falas"][-4:]))):
         return (f"Está tudo pronto do nosso lado ✅ O acesso *{principal['login']}* está ativo até *{principal['venc']}*. É só fechar o aplicativo, abrir de novo e assistir. "
                 "Se não abrir, me diz o que aparece na tela."), False
+    import nomes
+    if nomes.pergunta(uso):
+        fala_n = nomes.fala()
+        if not any(re.search(r"n[aã]o (?:faz mais o|est[aá] mais no) atendimento", b, re.I) for b in c["bots"][-6:]):
+            return cap(fala_n), False
+        return cap(f"{oi}claro! Vou chamar o Paulo, da nossa equipe, para falar com você por aqui mesmo 🙏"), True
     if PEDE_GENTE.search(uso):
         return cap(f"{oi}claro! Vou chamar o Paulo, da nossa equipe, para falar com você por aqui mesmo 🙏"), True
+    if PERGUNTA_PRECO.search(uso) and P.planos_detalhe():
+        return (P.tabela_lista() + (f"\nPara pagar, é por este link: {lk} . Depois me manda o *comprovante*" +
+                ("" if c["logins"] else " e o *login*") + ", que eu ativo na hora 👍" if lk else "")), False
     if re.search(r"\blink\b|pagar|renovar|mensalidade|chave pix|quanto (?:custa|[eé])|pre[cç]o|valor", uso, re.I) and lk:
         novo = not c["logins"] and re.search(r"assin|baix|\bapp|aplicativo", " ".join(c["falas"]), re.I)
         return ((f"Para começar: baixe o {app} na Play Store e abra. Ele mostra um *login* sozinho. " if novo and app else "") +

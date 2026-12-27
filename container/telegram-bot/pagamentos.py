@@ -63,6 +63,25 @@ def plano_para_valor(valor):
     return pd[melhor][0], pd[melhor][1], melhor, False
 
 
+def dias_txt(meses):
+    """3 → “90 dias” (a tabela pode estar em meses ou em dias; para o cliente e para você, sempre em dias)."""
+    return f"{round(float(meses) * 30)} dias"
+
+
+def _reais(v):
+    return f"R$ {v:.2f}".replace(".", ",")
+
+
+def tabela_txt():
+    """“R$ 25,00 = 30 dias · R$ 45,00 = 60 dias …” — a tabela oficial (📱 → Configurar atendimento)."""
+    return " · ".join(f"{_reais(v)} = {dias_txt(m)}" + (f" ({t} tela{'s' if t > 1 else ''})" if t else "") for v, (m, t) in sorted(planos_detalhe().items()))
+
+
+def tabela_lista():
+    """A tabela em lista, do jeito que vai para o cliente."""
+    return "Os planos são:\n" + "\n".join("• " + x for x in tabela_txt().split(" · "))
+
+
 def planos():
     """Valor pago -> meses (compatível)."""
     return {v: m for v, (m, _t) in planos_detalhe().items()}
@@ -181,9 +200,18 @@ def _avisar_cliente(msg, tel="", chat="", agora=False, linha=None):
 
 
 def robo_pausado(chat, texto):
-    """⏸ O robô está pausado e o cliente respondeu com o login que pedimos: ninguém ativaria. Te avisa, com o comando pronto."""
+    """⏸ O robô está pausado e o cliente respondeu com o login que pedimos: o pagamento já está confirmado no Telegram, então ativa e
+    confirma para ele (27/12/2026: renovação sem depender de ninguém). Conversa, mesmo, só com o robô ligado."""
     p = pendente(chat)
     cand = next((x for x in _candidatos_login(_sem_midia(texto or "")) if re.search(r"\d", x)), "") if p else ""
+    if cand and avisar_ativo() and C.recurso("pagamentos"):
+        try:
+            msg = concluir_pendente(chat, texto)
+            if msg:
+                print("pagamentos: robô pausado, login do pagamento:", _avisar_cliente(msg, chat=chat, agora=True)[0], flush=True)
+                return
+        except Exception as x:  # noqa: BLE001
+            print("pagamentos: robô pausado:", type(x).__name__, str(x)[:120], flush=True)
     if cand:
         _relatar(f"⏸ #{p['id']} · {p.get('pagador') or '-'} · R$ {p.get('valor')}: o cliente mandou o login {cand}, mas o robô está "
                  f"pausado. Para ativar: /pagamentos login {p['id']} {cand}", "precisa", f"ren-{p['id']}")
@@ -423,9 +451,12 @@ def simular(texto):
         linhas.append("• ⚠️ A automação de pagamentos está DESLIGADA (📱 WhatsApp → recursos): ele só avisaria você.")
     det = planos_detalhe()
     meses, telas = det.get(pag.get("valor"), (None, None))
-    linhas.append(f"• Plano: {meses:g} mês(es)" + (f", {telas} tela(s)" if telas else ", mantém as telas do login")
-                  if meses else f"• ⚠️ R$ {pag.get('valor')} NÃO está na tabela de planos ({painel_api.config()['planos']}): "
-                                "ele não renovaria (avisaria para renovar manualmente).")
+    m_cabe, _t_cabe, v_cabe, _ex = plano_para_valor(pag.get("valor"))
+    linhas.append(f"• Plano: {dias_txt(meses)}" + (f", {telas} tela(s)" if telas else ", mantém as telas do login") if meses else
+                  f"• Plano: {pag.get('valor')} não está na tabela; aplicaria o de {_reais(v_cabe)} ({dias_txt(m_cabe)}) e te contaria" if m_cabe else
+                  f"• ⚠️ R$ {pag.get('valor')} é menor que o plano mais barato ({tabela_txt()}): ele não renovaria (te avisaria).")
+    if not meses and m_cabe:
+        meses = m_cabe
     cand = pag.get("login") or pag["nome_informado"]
     login_ok = None
     if not cand:
@@ -638,7 +669,7 @@ def revisar(dias=7, auto=False):
                                             "mais de um login: " + ", ".join(v[0] for v in validos)))
             continue
         login, info = validos[0]
-        meses = (planos_detalhe().get(r.get("valor")) or (1, None))[0] or 1
+        meses = plano_para_valor(r.get("valor"))[0] or 1
         exp = float(info.get("exp") or 0)
         ja = r["ts"] + (meses * 30 + 10) * 86400
         perto = r["ts"] + (meses * 30 - 5) * 86400
@@ -702,7 +733,7 @@ def status_texto(n=10):
         + (" (pelo seu sistema)" if x.get("origem") == "sistema" and x["situacao"] == "renovado" else "")
         + (f" até {x['vencimento']}" if x.get("vencimento") and x["situacao"] == "renovado" else "") for x in rec) + \
         f"\nModo: {'📤 avisa o cliente' if avisar_ativo() else '📴 passivo (espera o cliente chamar)'} · planos: " + \
-        ", ".join(f"R$ {v:g}={m:g}m" + (f":{t}t" if t else "") for v, (m, t) in sorted(planos_detalhe().items()))
+        tabela_txt()
 
 
 def _registrar(pag, login, situacao, vencimento=None, telas=None):
@@ -1411,8 +1442,10 @@ def _sem_pagamento(chat, texto):
         import oficiais
         lk = oficiais.ler().get("link_pagamento") or ""
         ja_foi = lk and any(m.get("p") == "bot" and lk in str(m.get("x", "")) for m in atendimento._historico(chat)[-16:])
-        return _texto("pag_login_anotado", None, "", login=login,
-                      link=" pelo link que te mandei" if ja_foi else f" pelo link {lk}" if lk else "")
+        import revisor
+        tab = tabela_lista() + "\n\n" if revisor.PERGUNTA_PRECO.search(_sem_midia(texto)) else ""  # “qual o valor pra renovar? login 123”
+        return tab + _texto("pag_login_anotado", None, "", login=login,
+                            link=" pelo link que te mandei" if ja_foi else f" pelo link {lk}" if lk else "")
     if _ja_pediu_comprovante(chat):  # já pediu: não repete a mesma mensagem (a Juliana conduz)
         voltas = int(ag.get("voltas") or 0) + 1
         _guardar_aguardando(chat, login, texto, None)
@@ -2572,11 +2605,8 @@ def _ativo(info, folga_h=5 * 24):
 
 
 def _dias_plano(valor):
-    meses = (planos_detalhe().get(valor) or (None, None))[0]
-    if meses is None:
-        return None
-    s = str(meses).strip().lower()
-    return int(s[:-1]) if s.endswith("d") and s[:-1].isdigit() else int(float(s) * 30)
+    meses = plano_para_valor(valor)[0]
+    return round(float(meses) * 30) if meses else None
 
 
 def _fato(chat, texto, horas=6):
@@ -3083,7 +3113,7 @@ def liberar(login, pag, ja_conferido=None, chat=None, retentativa=False, dono=Fa
     info = ja_conferido or painel_api.consultar(login)
     if meses and not exato:  # 🤖 valor fora da tabela: aplica o maior plano que cabe no valor (você só fica sabendo)
         _relatar(f"💰 {login}: pagou {valor}, que não está na tabela; apliquei o plano de R$ {v_plano:.2f} "
-                 f"({meses} mês(es){f', {telas} tela(s)' if telas else ''}). Ajuste a tabela se esse valor for de outro plano.",
+                 f"({dias_txt(meses)}{f', {telas} tela(s)' if telas else ''}). Ajuste a tabela se esse valor for de outro plano.",
                  "info", f"plano-{pag.get('id')}")
     if not meses:  # valor que não está na tabela (mais telas, período maior…): não promete; pede a você na hora
         _registrar(pag, login, "falhou", info.get("vencimento"), None)
@@ -3292,9 +3322,19 @@ def _aviso_velho(pag, fonte="", minutos=20):
     return bool("recuperada" in str(fonte) if t is None else time.time() - t > minutos * 60)
 
 
+def _parado_desde_antes(pag, info):
+    """Prova de que ninguém renovou: antes do pagamento o painel já mostrava ESTE mesmo vencimento (ele só pagou adiantado)."""
+    import aviso_pagamento
+    exp = float((info or {}).get("exp") or 0)
+    t = aviso_pagamento.quando(pag.get("data")) or pag.get("ts")
+    with _lock:
+        ev = dict(_ler().get("exp_visto", {}).get(str((info or {}).get("login") or "").lower()) or {})
+    return bool(exp and t and ev.get("exp") and ev.get("t", 0) < float(t) and abs(float(ev["exp"]) - exp) < 3600)
+
+
 def _ja_aplicado(pag, info, fonte=""):
     """Aviso ANTIGO dizendo “não renovado”, mas o painel já mostra os dias: alguém renovou depois."""
-    return _aviso_velho(pag, fonte) and _cobre(pag, (info or {}).get("exp"))
+    return _aviso_velho(pag, fonte) and _cobre(pag, (info or {}).get("exp")) and not _parado_desde_antes(pag, info)
 
 
 def _login_do_aviso(pag):
@@ -3485,8 +3525,37 @@ def lembrar_login():
     return feitos
 
 
+_NAO_PAGO = re.compile(r"aguard\w*[^.;]{0,15}pag|n[aã]o pag|cancel|expir|estorn|recus|devolv|negad|contest", re.I)
+
+
+def _resolver_sozinho(r):
+    """❓ → 🤖 O aviso diz “Pagamento recebido”, o Status não deu para entender e, 10 min depois, o painel NÃO mostra os dias: o seu
+    sistema não renovou. Trata como “não renovado” (renova com o login do aviso, ou pede o login ao cliente)."""
+    if "primeira" in str(r.get("fonte") or "") or _NAO_PAGO.search(str(r.get("status") or "")) or not C.recurso("pagamentos"):
+        return False
+    with _lock:
+        d = _ler()
+        if not d.get("textos", {}).get(r["id"]):
+            return False
+        d["processados"].pop(r["id"], None)
+        _salvar(d)
+    try:
+        res = processar(_montar(dict(r, status="Não renovado (conferido no painel)")), r.get("fonte") or "status incerto")
+    except Exception as x:  # noqa: BLE001
+        print("pagamentos: status incerto:", type(x).__name__, str(x)[:120], flush=True)
+        res = {}
+    if not res.get("id"):  # não reprocessou: volta a valer como visto (nunca duas vezes)
+        with _lock:
+            d = _ler()
+            d["processados"].setdefault(r["id"], time.time())
+            _salvar(d)
+        return False
+    return True
+
+
 def resolver_incertos():
-    """❓ Avisos com Status pendente/ilegível há mais de 10 min: o painel já mostra os dias → resolvido; senão, chama você."""
+    """❓ Avisos com Status pendente/ilegível há mais de 10 min: o painel já mostra os dias → resolvido; senão, renova (ou pede o
+    login) sozinho. Só chama você quando o próprio Status fala em pagamento não concluído."""
     import painel_api
     with _lock:
         rec = [dict(x) for x in _ler().get("recebidos", {}).values() if x.get("situacao") == "conferir"
@@ -3512,6 +3581,8 @@ def resolver_incertos():
             _salvar(d)
         if aplicado and avisar_ativo() and not r.get("avisado") and not _calado(r, r.get("fonte")):
             _avisar_renovado(r, r.get("login"), info, r.get("chat") or "")
+        if not aplicado and _resolver_sozinho(r):
+            continue
         if not aplicado:
             _relatar(f"❓ #{r['id']} · {r.get('gateway') or ''} · {r.get('pagador') or '-'} · R$ {r.get('valor')} · login "
                      f"{r.get('login') or '(não informado)'}: o Status do aviso veio como “{r.get('status') or '(vazio)'}” e o painel não "
