@@ -95,11 +95,11 @@ const dt=t=>t?new Date(t*1000).toLocaleString("pt-BR",{day:"2-digit",month:"2-di
 const PROB={sem_resposta:"sem resposta",app_errado:"app errado",link_errado:"link de pagamento",info_errada:"informação errada",demora:"demora",nao_entendeu:"não entendeu",cliente_insatisfeito:"insatisfeito",risco_estorno:"risco de estorno",renovacao_travada:"renovação travada",outro:"outro",nenhum:"",simulacao:"simulação"};
 let E={};
 function toast(t){const x=$("toast");x.textContent=t;x.style.display="block";clearTimeout(x._t);x._t=setTimeout(()=>x.style.display="none",4000)}
-async function post(d){const r=await fetch("/api/cerebro",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(d)});const j=await r.json().catch(()=>({erro:"falhou"}));
+async function post(d){const r=await fetch("/api/cerebro-atend",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(d)});const j=await r.json().catch(()=>({erro:"falhou"}));
   if(j.senha){const s=prompt("Senha do painel (vai mandar mensagem para clientes):");if(!s)return j;return post({...d,senha:s})}
   if(!j.ok&&j.erro)toast("⚠ "+j.erro);return j}
 document.querySelectorAll("#abas button").forEach(b=>b.onclick=()=>{document.querySelectorAll("#abas button").forEach(x=>x.classList.toggle("on",x===b));document.querySelectorAll("section").forEach(s=>s.classList.toggle("on",s.id==="s-"+b.dataset.s))});
-async function carregar(){try{E=await (await fetch("/api/cerebro")).json()}catch(e){return}desenhar()}
+async function carregar(){try{E=await (await fetch("/api/cerebro-atend")).json()}catch(e){return}desenhar()}
 function desenhar(){
  const c=E.contagem||{};
  $("st").textContent=(E.revisando?"🔎 revisando… ":"")+(E.simulando?"🧪 simulando… ":"")+"última revisão: "+dt(E.ultima_revisao)+(E.fila?` · ✉️ ${E.fila} na fila`:"");

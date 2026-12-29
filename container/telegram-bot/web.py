@@ -1391,7 +1391,7 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(corpo)
             return None
-        if url.path == "/api/cerebro":  # 🧠 cérebro do atendimento (tudo para a página)
+        if url.path == "/api/cerebro-atend":  # (nome próprio: “/api/cerebro” é o cérebro do Jarvis, e respondia no lugar deste) 🧠 cérebro do atendimento (tudo para a página)
             import cerebro_atend
             return self._json(cerebro_atend.estado())
         if url.path == "/api/laboratorio":  # 🧪 laboratório do atendimento
@@ -2220,7 +2220,7 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e_l:  # noqa: BLE001
                 return self._json({"ok": False, "erro": f"{type(e_l).__name__}: {str(e_l)[:200]}"}, 500)
             return self._json({"ok": False, "erro": "ação desconhecida"}, 400)
-        if url.path == "/api/cerebro":  # 🧠 ações do cérebro do atendimento
+        if url.path == "/api/cerebro-atend":  # (nome próprio: “/api/cerebro” é o cérebro do Jarvis, e respondia no lugar deste) 🧠 ações do cérebro do atendimento
             import cerebro_atend as cb
             ac = dados.get("acao")
             try:

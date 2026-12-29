@@ -111,6 +111,11 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.65.1 — 🩹 a tela 🧠 Cérebro do atendimento aparecia vazia
+
+- A tela do Cérebro do atendimento e o cérebro do Jarvis usavam o mesmo endereço interno, e o do Jarvis respondia no lugar. Por isso as abas 📱 Aplicativos, 🔎 Revisão,
+  📏 Diretrizes, 🏆 Modelos e ⚙️ Ajustes vinham vazias, e salvar o modelo do Jarvis no painel também falhava. Cada um tem agora o seu endereço. Nada foi perdido.
+
 ## Jarvis 2.65.0 — 📱 só Android, e app que não funciona vai direto para o Xcloud
 
 **1. iPhone**
