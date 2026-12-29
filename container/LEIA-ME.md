@@ -111,6 +111,21 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.64.0 — 🖼 reconhece o app também pela tela, com os prints que você manda
+
+**O que muda:** quando o cliente manda um print sem o nome e sem a logo do app, o sistema agora compara a tela com os prints que você cadastrou de cada app.
+Antes, só o Xcloud era reconhecido pela tela.
+
+- **Onde mandar:** 📱 WhatsApp → 🧠 Cérebro → 📱 Aplicativos → no app, **🖼 Mandar prints**. Bastam 3 ou 4 por app: tela da conta (com o login), início,
+  lista de canais e tela de entrar ou de erro. Use um login seu, não de cliente. O cérebro estuda os 6 últimos e compara com os 4 últimos.
+- **Ordem do que vale:** nome escrito na imagem → logo → tela. Em dúvida, continua como antes: renova normalmente.
+- **App em manutenção (Xciptv Play):** para recusar só pela tela, a comparação é feita duas vezes, em ordem trocada, e as duas precisam dar o mesmo app. Precisa
+  haver prints de pelo menos mais um app (para ter com o que comparar). Se o login do cliente já apareceu num app que funciona, a tela sozinha não recusa.
+  Cada vez que isso acontecer, fica anotado no histórico do Cérebro com o final do número do cliente.
+- **O guia que a IA lê** agora divide o espaço entre todos os apps (antes, com 13, os últimos podiam ficar de fora).
+- **Na tela:** cada print tem um ✕ para tirar o que foi mandado por engano; aparece se o app “já reconhece pela tela” e um aviso quando um print parece ser de outro app.
+- Vários prints mandados juntos são estudados uma vez só, depois do último. Se o estudo falhar, o que já foi aprendido continua valendo.
+
 ## Jarvis 2.63.0 — 📲 vários apps voltam a ser renovados, 🛟 login novo quando o app ativado não abre
 
 **📲 Apps que funcionam** — a lista fica em 📱 WhatsApp → 🧠 Cérebro → 📱 Aplicativos e entra sozinha ao atualizar:

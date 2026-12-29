@@ -308,6 +308,91 @@ def cartela():
     return _logos["cartela"]
 
 
+# ------------------------------------------------------------------ 🖼 pranchas com os prints do dono (reconhecer o app pela tela, sem nome nem logo)
+MAX_ESTUDO = 6  # quantos prints de cada app (os últimos) a IA estuda
+MAX_PRANCHA = 4  # quantos entram na comparação com o print do cliente
+_telas = {}
+
+
+def _grade(arqs, w, h, col, faixa=0, numero=""):
+    """Os prints lado a lado (cada um cabendo em w×h), com o número do app numa faixa à esquerda."""
+    from PIL import Image, ImageDraw, ImageFont
+    lin = (len(arqs) + col - 1) // col
+    im = Image.new("RGB", (faixa + col * w, lin * h), (128, 128, 128))
+    for i, c in enumerate(arqs):
+        p = Image.open(c).convert("RGB")
+        p.thumbnail((w - 8, h - 8))
+        im.paste(p, (faixa + (i % col) * w + (w - p.width) // 2, (i // col) * h + (h - p.height) // 2))
+    if faixa:
+        dr = ImageDraw.Draw(im)
+        dr.rectangle((0, 0, faixa - 1, lin * h), fill=(255, 220, 0))
+        try:
+            fonte = ImageFont.truetype("DejaVuSans-Bold.ttf", 44)
+        except OSError:
+            fonte = ImageFont.load_default()
+        dr.text((12, lin * h // 2 - 26), numero, fill=(0, 0, 0), font=fonte)
+    return im
+
+
+def _jpeg64(im, qualidade=85):
+    b = io.BytesIO()
+    im.save(b, "JPEG", quality=qualidade)
+    return base64.b64encode(b.getvalue()).decode()
+
+
+def _com_prints():
+    """[(id, nome, status, [arquivos])] dos apps que têm print do dono."""
+    r = []
+    for a in sorted(apps().values(), key=lambda a: str(a.get("nome")).lower()):
+        arqs = [c for c in (print_caminho(a["id"], n) for n in (a.get("prints") or [])[-MAX_PRANCHA:]) if c]
+        if arqs:
+            r.append((a["id"], a.get("nome"), a.get("status"), arqs))
+    return r
+
+
+def quadro_telas():
+    """Miniaturas dos prints de todos os apps, uma faixa numerada por app: ([imagens em base64], [(número, id, nome, status)])."""
+    ls = _com_prints()
+    chave = tuple((i, n, s, tuple(a)) for i, n, s, a in ls)
+    t = _telas.get("v")
+    if not t or t["chave"] != chave:
+        from PIL import Image
+        folhas, itens = [], []
+        for k in range(0, len(ls), 6):  # 6 apps por folha: mais que isso as miniaturas ficam ilegíveis
+            faixas = []
+            for j, (aid, nome, st, arqs) in enumerate(ls[k:k + 6]):
+                faixas.append(_grade(arqs, 360, 250, MAX_PRANCHA, 90, str(k + j + 1)))
+                itens.append((k + j + 1, aid, nome, st))
+            f = Image.new("RGB", (faixas[0].width, sum(x.height + 8 for x in faixas)), (0, 0, 0))
+            y = 0
+            for x in faixas:
+                f.paste(x, (0, y))
+                y += x.height + 8
+            folhas.append(_jpeg64(f))
+        t = _telas["v"] = {"chave": chave, "quadro": (folhas, itens), "pranchas": {}}  # (troca inteira de uma vez: vários atendimentos leem ao mesmo tempo)
+    return t["quadro"]
+
+
+def prancha(aid):
+    """Os prints de UM app, grandes, numa imagem só (base64), ou None."""
+    quadro_telas()  # (print novo ou apagado: joga fora as pranchas velhas)
+    guardadas = _telas["v"]["pranchas"]
+    if aid not in guardadas:
+        arqs = next((a for i, _n, _s, a in _com_prints() if i == aid), None)
+        if not arqs:
+            return None
+        guardadas[aid] = _jpeg64(_grade(arqs, 760, 760, min(2, len(arqs))))
+    return guardadas[aid]
+
+
+def anotar_visto(nome, quem=""):
+    """Reconheceu um app em manutenção só pela tela: fica no histórico do Cérebro para o dono conferir."""
+    with _trava:
+        d = _ler()
+        _evento(d, f"👁 reconheci pela tela (sem nome nem logo): {nome}" + (f" · cliente …{quem}" if quem else ""))
+        _salvar(d)
+
+
 def app_salvar(dados):
     """Cria/edita um app. status: oficial (o que indicar) | aceito (funciona, mas não indicar primeiro) | nao_indicar."""
     nome = re.sub(r"\s+", " ", str(dados.get("nome") or "")).strip()[:60]
@@ -395,8 +480,43 @@ def app_print(aid, conteudo, nome_arq=""):
         d["apps"][aid].setdefault("prints", []).append(nome)
         d["apps"][aid]["prints"] = d["apps"][aid]["prints"][-12:]
         _salvar(d)
-    threading.Thread(target=app_analisar, args=(aid,), daemon=True).start()
+    _estudar_depois(aid)
     return nome
+
+
+_estudos = {}
+
+
+def _estudar_depois(aid, espera=15):
+    """Chegaram vários prints seguidos: estuda uma vez só, depois do último (um estudo por print terminava fora de ordem e valia o de menos prints)."""
+    vez = _estudos[aid] = uuid.uuid4().hex
+
+    def _rodar():
+        time.sleep(espera)
+        if _estudos.get(aid) == vez:
+            app_analisar(aid)
+    threading.Thread(target=_rodar, daemon=True, name="estudar-prints").start()
+
+
+def print_apagar(aid, nome):
+    """Tira um print mandado por engano (print errado ensina errado) e estuda de novo os que ficaram."""
+    c = print_caminho(aid, nome)
+    with _trava:
+        d = _ler()
+        a = d["apps"].get(aid)
+        if not a or nome not in (a.get("prints") or []):
+            return False
+        a["prints"] = [x for x in a["prints"] if x != nome]
+        if not a["prints"]:
+            for k in ("visao", "sinais", "aviso", "visao_t"):
+                a.pop(k, None)
+        _evento(d, f"🗑 print tirado do {a.get('nome')}")
+        _salvar(d)
+    if c:
+        os.remove(c)
+    if a["prints"]:
+        _estudar_depois(aid, 5)
+    return True
 
 
 def print_caminho(aid, nome):
@@ -482,7 +602,15 @@ equipe de atendimento aprender. Descreva em português, objetivo (até 12 linhas
 - quais telas aparecem (início, login, configurações, erro) e o que cada uma mostra;
 - botões úteis para suporte (atualizar lista/reload, configurações, sair) se aparecerem;
 - se algum print parece ser de OUTRO app, diga.
-Não invente o que não aparece."""
+Não invente o que não aparece.
+Termine com exatamente estas duas linhas:
+SINAIS: (uma linha, até 350 caracteres) o que é fixo e próprio deste app em cada tela: cores de fundo, ícones, posição do menu, textos fixos. Sem nome de canal, filme, data ou login.
+CONFERE: sim — ou CONFERE: não, e qual print parece ser de outro app."""
+
+
+def _linha_final(texto, rotulo):
+    m = re.search(rf"(?im)^\W*{rotulo}\W*:\W*(.+)$", texto or "")
+    return re.sub(r"[*`]+", "", m.group(1)).strip() if m else ""
 
 
 def app_analisar(aid):
@@ -490,8 +618,8 @@ def app_analisar(aid):
     a = apps().get(aid)
     if not a or not a.get("prints"):
         return ""
-    imgs = []
-    for n in a["prints"][-6:]:
+    inicio, imgs = time.time(), []
+    for n in a["prints"][-MAX_ESTUDO:]:
         c = print_caminho(aid, n)
         if c:
             imgs.append(base64.b64encode(open(c, "rb").read()).decode())
@@ -500,7 +628,15 @@ def app_analisar(aid):
     try:
         visao = str(_ia("Você analisa prints de aplicativos com precisão.", pedido, max_tokens=900, imagens=imgs)).strip()
     except Exception as x:  # noqa: BLE001
-        visao = f"(não consegui olhar os prints: {str(x)[:120]})"
+        falha = f"não consegui olhar os prints agora ({str(x)[:120]}). Toque em 👁 Olhar de novo"
+        with _trava:  # (o que já tinha sido aprendido continua valendo)
+            d = _ler()
+            if aid in d["apps"]:
+                d["apps"][aid]["aviso"] = falha
+                _evento(d, f"⚠ {a.get('nome')}: {falha}")
+                _salvar(d)
+        return a.get("visao") or falha
+    sinais, confere = _linha_final(visao, "SINAIS"), _linha_final(visao, "CONFERE")
     try:
         extra = str(_gemini(pedido + "\n\nOutra IA já descreveu assim; confira e diga só o que ela ERROU ou DEIXOU DE VER "
                             "(ou 'nada a acrescentar'):\n" + visao, imgs)).strip()
@@ -510,9 +646,9 @@ def app_analisar(aid):
         visao += "\n(2ª olhada, Gemini): " + extra[:800]
     with _trava:
         d = _ler()
-        if aid in d["apps"]:
-            d["apps"][aid]["visao"] = visao[:2500]
-            d["apps"][aid]["visao_t"] = time.time()
+        if aid in d["apps"] and d["apps"][aid].get("visao_ini", 0) <= inicio:  # um estudo que começou depois vale mais
+            d["apps"][aid].update(visao=visao[:2500], visao_t=time.time(), visao_ini=inicio, sinais=sinais[:400],
+                                  aviso=confere[:200] if re.match(r"n[aã]o\b", confere, re.I) else "")
             _evento(d, f"👁 olhei {len(imgs)} print(s) do {a.get('nome')}")
             _salvar(d)
     return visao
@@ -520,14 +656,20 @@ def app_analisar(aid):
 
 def para_imagem():
     """Para quem lê os prints dos clientes: como reconhecer cada app e onde fica o login."""
-    partes = []
+    ls = []
     for a in apps().values():
         t = a.get("onde_login") or ""
         v = re.split(r"\n?\(2ª olhada", a.get("visao") or "")[0]
-        if t or v:
-            partes.append(f"- {a.get('nome')}" + (f" ({a['desenvolvedor']})" if a.get("desenvolvedor") else "") + ": "
-                          + (f"login: {t}. " if t else "") + v[:280].replace("\n", " "))
-    return ("\nAPLICATIVOS CONHECIDOS (o que o cérebro aprendeu com os prints do dono):\n" + "\n".join(partes)[:3000] + "\n") if partes else ""
+        v = "" if v.startswith("(não consegui olhar") else v
+        if t or v or a.get("sinais"):
+            ls.append((a, t, v))
+    cabe = max(260, min(700, 8000 // max(1, len(ls))))  # o espaço é dividido: antes, com 13 apps, os últimos ficavam de fora
+    partes = []
+    for a, t, v in ls:
+        s = a.get("sinais") or ""
+        x = (f"login: {t[:200]}. " if t else "") + (f"telas: {s} " if s else "") + ("" if s and t else v)
+        partes.append(f"- {a.get('nome')}" + (f" ({a['desenvolvedor']})" if a.get("desenvolvedor") else "") + ": " + x[:cabe].replace("\n", " "))
+    return ("\nAPLICATIVOS CONHECIDOS (o que o cérebro aprendeu com os prints do dono):\n" + "\n".join(partes) + "\n") if partes else ""
 
 
 # ------------------------------------------------------------------ 🧭 o que vai para a Juliana e o Paulo

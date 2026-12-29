@@ -4,7 +4,7 @@ Os apps ficam em 🧠 Cérebro → 📱 Aplicativos: ⭐ oficial (o que se indic
 manutenção: nada é ativado nele). App que não está na lista também não é ativado. (O dono, 27/12/2026: “está sendo ativado o app que não
 funciona”; 28/12/2026: “finalizei a manutenção, volta a renovar” + a lista com nome e logo.)
   guia()      o que a IA que lê a imagem precisa saber
-  conferir()  a palavra final: o NOME escrito na imagem vale mais que a impressão da IA; sem nome, compara com as logos do dono
+  conferir()  a palavra final: o NOME escrito na imagem vale mais que a impressão da IA; sem nome, compara com as logos e depois com os prints do dono
   errado()    este login é de um app que não funciona?
   resposta()  o que dizer ao cliente que mandou o print do app errado
 Na leitura: “APP_NA_TELA: certo” (oficial) · “certo (Playsim)” (aceito) · “certo (pela tela)” · “outro (nome)” · “nao_sei”.
@@ -120,6 +120,16 @@ _TELAS_XCLOUD = (
     "e) loja: “Xcloud TV: Streaming Player”.\n")
 
 
+def _com_telas():
+    """Os apps que a IA conhece por dentro (o dono mandou prints)."""
+    try:
+        import cerebro_atend
+        return [a["nome"] for a in cerebro_atend.apps().values() if a.get("nome") and a.get("prints") and (a.get("sinais") or a.get("visao"))]
+    except Exception as x:  # noqa: BLE001
+        print("app_certo: telas:", type(x).__name__, str(x)[:80], flush=True)
+        return []
+
+
 def guia():
     of = _of()
     app = (of.get("app") or "").strip()
@@ -127,18 +137,31 @@ def guia():
         return ""
     nomes = [app] + [a["nome"] + (f" (na loja: “{a['titulo']}”)" if a["titulo"] and a["titulo"] != a["nome"] else "") for a in lista() if a["status"] != "oficial"]
     fracos = [a["nome"] for a in lista() if a["fraco"]]
+    telas = _com_telas()
     r = ("\nSe for TELA DE APLICATIVO de TV/IPTV (ou a página de um app na loja), a SEGUNDA linha é exatamente uma destas: “APP_NA_TELA: <nome da lista>”, "
+         + ("“APP_NA_TELA: parece (nome da lista)”, " if telas else "") +
          "“APP_NA_TELA: outro (nome escrito na tela)” ou “APP_NA_TELA: nao_sei”.\nLISTA de apps: " + "; ".join(nomes) + ".\n"
          "- Nome da lista: só se o NOME ou a LOGO dele está na imagem como título/marca do app" + (f" (ou a tela bate com uma das telas do {app} abaixo)" if _e_xcloud(of) else "") + ".\n"
          "- outro: aparece com clareza o nome ou a logo de um app que NÃO está na lista.\n"
          "- nao_sei: nenhum nome ou logo de app visível, foto cortada, borrada ou só uma mensagem de erro. Na dúvida, nao_sei.\n")
+    if telas:
+        r += ("- parece: nenhum nome nem logo visível, mas a tela bate com a descrição de " + ", ".join(telas) + " nos APLICATIVOS CONHECIDOS (cores, ícones, posição do "
+              "menu, textos fixos). Lista de canais ou erro que qualquer app tem não basta: aí é nao_sei.\n")
     if fracos:
         r += "- Cuidado: " + ", ".join(f"“{x}”" for x in fracos) + " também são nomes de menu ou categoria em qualquer app: só valem se forem o título ou a logo do aplicativo.\n"
     return r + (_TELAS_XCLOUD if _e_xcloud(of) else "")
 
 
+def _olhar(olhar, palpite=""):
+    try:
+        return olhar(palpite) if olhar else None
+    except Exception as x:  # noqa: BLE001
+        print("app_certo: comparar:", type(x).__name__, str(x)[:80], flush=True)
+        return None
+
+
 def conferir(desc, ocr="", olhar=None):
-    """A leitura da imagem com a linha APP_NA_TELA certa. olhar(): compara a imagem com as logos do dono e devolve o nome, "" (nenhuma) ou None (não deu)."""
+    """A leitura da imagem com a linha APP_NA_TELA certa. olhar(palpite): compara a imagem com as logos e (palpite None: não) com os prints do dono e devolve o nome, "" (comparou e nada bateu) ou None (não deu para comparar)."""
     desc = desc or ""
     of = _of()
     app = (of.get("app") or "").strip()
@@ -151,6 +174,10 @@ def conferir(desc, ocr="", olhar=None):
     nome_dito = mn.group(1) if mn else "" if re.match(r"(?i)(certo|outro|n[aã]o[_ ]?sei)\b", dito) else dito
     if re.search(r"nome escrito|n[aã]o (identific|sei)|sem nome|desconhec|nome da lista", nome_dito, re.I):
         nome_dito = ""
+    palpite = None
+    if re.match(r"(?i)parece\b", dito):  # só pela tela, sem nome nem logo: é um palpite, quem decide é a comparação com os prints
+        palpite = achar(re.sub(r"(?i)^parece\W*", "", nome_dito))
+        dito, nome_dito = (dito, nome_dito) if palpite and palpite["status"] == "oficial" else ("nao_sei", "")
     # o que está ESCRITO na imagem: o OCR da VPS + o que a IA copiou da tela (não a descrição dela, que pode citar o oficial por conta própria)
     copiado = " ".join(re.findall(r"(?im)^\W*TEXTO_NA_TELA\W*:\s*(.*)$", desc))
     escrito = f"{ocr or ''} {copiado}"
@@ -169,6 +196,13 @@ def conferir(desc, ocr="", olhar=None):
     alvo, r, nome = None, "", ""
     if pela_ia and (pela_ia in da_lista or not (tem_xc or da_lista or proibido)):  # a IA disse um nome da lista e nada escrito desmente
         alvo = pela_ia  # (a página da loja mostra “apps parecidos”: entre os escritos, vale o que ela apontou)
+        if alvo["status"] == "nao_indicar" and alvo not in da_lista:  # vai recusar o app do cliente e o nome não está escrito: confere antes
+            visto = _olhar(olhar, alvo["nome"])
+            v = achar(visto) if visto else None
+            if v and v["status"] == "oficial":
+                alvo, r = None, "certo"
+            elif visto is not None and (v or {}).get("nome") != alvo["nome"]:
+                alvo, r = v, "" if v else "nao_sei"
     elif tem_xc:
         r = "certo"
     elif len(da_lista) == 1:
@@ -181,12 +215,8 @@ def conferir(desc, ocr="", olhar=None):
         elif re.match(r"(?i)certo", dito):
             r, nome = "certo", "pela tela"
         else:
-            visto = None
-            if olhar:
-                try:
-                    visto = olhar()  # 🖼 sem nome escrito: compara com as logos
-                except Exception as x:  # noqa: BLE001
-                    print("app_certo: logos:", type(x).__name__, str(x)[:80], flush=True)
+            # 🖼 sem nome escrito: compara com as logos e os prints. A IA leu o nome de outro app: só as logos (muito app diferente tem a tela parecida)
+            visto = _olhar(olhar, palpite["nome"] if palpite else None if nome_dito and not pela_ia else "")
             alvo = achar(visto) if visto else None
             if alvo and alvo["status"] == "oficial":
                 alvo, r = None, "certo"

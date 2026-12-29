@@ -3177,7 +3177,7 @@ PEDIDO_LOGO = ("A PRIMEIRA imagem foi mandada por um cliente. A ÚLTIMA imagem �
 
 
 def _qual_logo(imagens):
-    """🖼 Print de app sem o nome escrito: compara com as logos que o dono mandou. Devolve o nome, "" (nenhuma) ou None (não deu para saber)."""
+    """🖼 Print de app sem o nome escrito: compara com as logos que o dono mandou. Devolve o nome, "" (nenhuma) ou None (não deu para comparar)."""
     import cerebro_atend
     cart, itens = cerebro_atend.cartela()
     if not cart or not imagens:
@@ -3195,17 +3195,101 @@ def _qual_logo(imagens):
                 break
     except Exception as x:  # noqa: BLE001
         print("atendimento: comparar logos:", type(x).__name__, flush=True)
-    m = re.search(r"LOGO:\W*(\d{1,2}|NENHUMA)", r or "", re.I)
+    m = re.search(r"LOGO:\W*(\d{1,2}|NENHUMA|N[AÃ]O[_ ]SEI)", r or "", re.I)
     if not m:
         return None
     return dict(itens).get(int(m.group(1))) if m.group(1).isdigit() else ""
+
+
+PEDIDO_TELAS = ("A PRIMEIRA imagem foi mandada por um cliente: é a tela de um aplicativo de TV (às vezes a foto da televisão, torta ou com reflexo). As OUTRAS são folhas com prints de "
+                "aplicativos; cada faixa, com um número à esquerda, é um aplicativo. Quais faixas são do mesmo aplicativo do cliente? Compare o que é fixo (cores de fundo, ícones, posição "
+                "do menu, textos fixos) e ignore canais, filmes, datas e logins. Responda SÓ uma linha: TELAS: <até 2 números, do mais parecido para o menos> — ou TELAS: NENHUMA.")
+PEDIDO_TELA = ("A PRIMEIRA imagem foi mandada por um cliente: é a tela de um aplicativo de TV (às vezes a foto da televisão, torta ou com reflexo). Depois dela vem uma imagem por aplicativo, com "
+               "prints de telas dele: {letras}. A tela do cliente é do mesmo aplicativo de alguma delas? Muitos aplicativos de TV se parecem: só responda uma letra se o desenho for o mesmo "
+               "(cores de fundo, ícones, posição do menu, textos fixos), sem contar canais, filmes, datas e logins. Se é só uma mensagem de erro, uma lista de canais comum ou uma imagem "
+               "ruim, é NAO_SEI. Responda SÓ uma linha: APP: <letra> — ou APP: NENHUM — ou APP: NAO_SEI.")
+
+
+def _comparar(pedido, imagens, padrao, fim, modelos=None):
+    """Pergunta a um modelo que enxerga e devolve o que o padrão achou na resposta ("" = não respondeu)."""
+    cont = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": b}} for b in imagens]
+    for m_v in (modelos or modelos_visao()[:2]):
+        tempo = int(min(40, fim - time.time()))
+        if tempo < 8:
+            break
+        try:
+            r = _chamar_modelo("Você compara telas de aplicativos com precisão e só responde o que foi pedido.",
+                               [{"role": "user", "content": cont + [{"type": "text", "text": pedido}]}], max_tokens=40, tempo=tempo, modelos=[m_v])
+        except ErroModelo:
+            continue
+        m = re.search(padrao, r or "", re.I)
+        if m:
+            return m.group(1).upper().strip()
+    return ""
+
+
+def _qual_tela(imagens, palpite="", chat="", protegido=False):
+    """🖼 Print sem nome nem logo: compara com os prints que o dono mandou de cada app. Devolve o nome, "" (nenhum, ou em dúvida) ou None (não deu para comparar).
+    Dizer que é de um app em manutenção (e recusar) pede duas comparações iguais; protegido: o login já foi visto num app que funciona."""
+    import cerebro_atend
+    folhas, itens = cerebro_atend.quadro_telas()
+    if not itens or not imagens:
+        return None
+    fim, tela = time.time() + 80, imagens[0]
+    if len(itens) <= 2:
+        cand = list(itens)
+    else:
+        t = _comparar(PEDIDO_TELAS, [tela] + folhas, r"TELAS:\W*(NENHUMA|\d{1,2}(?:\W+(?:e\W+)?\d{1,2})*)", fim)
+        ns = [int(x) for x in re.findall(r"\d+", t)][:2]
+        cand = [i for n in ns for i in itens if i[0] == n]
+        cand += [i for i in itens if palpite and i[2] == palpite and i not in cand]
+        if not cand:
+            return "" if t else None
+
+    if len(cand) == 1:  # sempre com outro app do lado, para a IA ter com o que comparar
+        cand += [i for i in itens if i not in cand][:1]
+    cand = [i for i in cand if cerebro_atend.prancha(i[1])][:3]
+    if not cand:
+        return None
+
+    def _confirma(ordem, modelos=None):
+        letras = "ABC"[:len(ordem)]
+        x = _comparar(PEDIDO_TELA.format(letras=" e ".join(f"a {k + 2}ª imagem é o aplicativo {c}" for k, c in enumerate(letras))),
+                      [tela] + [cerebro_atend.prancha(i[1]) for i in ordem], r"APP:\W*(NENHUM|NAO_SEI|N[ÃA]O[_ ]SEI|[ABC])\b", fim, modelos)
+        return ordem[letras.index(x)] if len(x) == 1 and x in letras else "" if x else None
+    achou = _confirma(cand)
+    if not achou:
+        return achou
+    if achou[3] == "nao_indicar":
+        if protegido or len(cand) < 2:  # só um app com prints: sem comparação, não se recusa o app do cliente
+            return ""
+        vis = modelos_visao()
+        de_novo = _confirma(cand[::-1], (vis[1:2] + vis[:1]) or None)  # em outra ordem e, se houver, por outro modelo
+        if de_novo != achou:
+            return ""
+        cerebro_atend.anotar_visto(achou[2], re.sub(r"\D", "", str(chat).split("@")[0])[-4:])
+    return achou[2]
+
+
+def _qual_app(imagens, palpite="", chat="", protegido=False):
+    """Sem o nome escrito: primeiro a logo; se nenhuma bate, a tela."""
+    logo = _qual_logo(imagens)
+    if logo or palpite is None:
+        return logo
+    try:
+        tela = _qual_tela(imagens, palpite, chat, protegido)
+        return logo if tela is None else tela
+    except Exception as x:  # noqa: BLE001
+        print("atendimento: comparar telas:", type(x).__name__, str(x)[:100], flush=True)
+        return logo
 
 
 def _marcar_app(chat, desc, ocr="", imagens=None):
     """📲 De qual app é a tela? Escreve a resposta certa na leitura e guarda de qual app é cada login."""
     try:
         import app_certo
-        desc = app_certo.conferir(desc, ocr, (lambda: _qual_logo(imagens)) if imagens else None)
+        visto_bem = any(app_certo.certo(x.strip(".,;*`")) for x in re.findall(r"LOGIN_NA_TELA:\s*([^\s|\]]{3,40})", desc or ""))
+        desc = app_certo.conferir(desc, ocr, (lambda palpite="": _qual_app(imagens, palpite, chat, visto_bem)) if imagens else None)
         app_certo.registrar(chat, desc)
     except Exception as x:  # noqa: BLE001
         print("atendimento: app da tela:", type(x).__name__, str(x)[:100], flush=True)

@@ -2256,6 +2256,8 @@ class Handler(BaseHTTPRequestHandler):
                     bruto = b64m.b64decode(str(dados.get("b64") or "").split(",")[-1])
                     return self._json({"ok": True, "f": cb.app_print(str(dados.get("id") or ""), bruto),
                                        "msg": "guardado: o cérebro está olhando o print (1 min)"})
+                if ac == "app_print_apagar":
+                    return self._json({"ok": cb.print_apagar(str(dados.get("id") or ""), str(dados.get("f") or ""))})
                 if ac == "app_link":
                     return self._json({"ok": True, "link": cb.app_link(str(dados.get("id") or ""), dados.get("url"))})
                 if ac == "app_analisar":
