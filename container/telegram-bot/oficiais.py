@@ -93,14 +93,18 @@ def bloco():
         itens.append(f"- APLICATIVO a indicar ao cliente: {app_texto(d).replace('*', '')}"
                      + (f". {d['app_extra']}" if d["app_extra"] else "")
                      + (f". NÃO indique mais: {d['app_antigo']}." if d["app_antigo"] else "."))
+        itens.append("- SÓ ANDROID: o aplicativo funciona só em celular ou tablet Android, TV com Android (Google TV) e TV Box. NÃO existe para iPhone, iPad, iOS nem App Store: nunca diga "
+                     "que tem, nem mande procurar lá.")
         try:
             import app_certo
             bons = [a["nome"] for a in app_certo.aceitos()]
         except Exception:  # noqa: BLE001
             bons = []
         if bons:
-            itens.append(f"- APPS QUE TAMBÉM FUNCIONAM (quem já usa um destes: renove e ative NELE, não mande trocar nem diga que está em manutenção): {', '.join(bons)}. "
-                         f"Cliente novo, sem app: indique o {d['app']}. Cliente com o acesso em dia e o app sem funcionar: [[LOGIN_NOVO]] (o sistema resolve).")
+            itens.append(f"- APPS QUE TAMBÉM FUNCIONAM (quem já usa um destes e está assistindo: renove e ative NELE, não diga que está em manutenção): {', '.join(bons)}. "
+                         f"Cliente novo, sem app: indique o {d['app']}.")
+        itens.append(f"- O APP DO CLIENTE NÃO FUNCIONA PARA ELE (qualquer app que não seja o {d['app']}, mesmo um da lista acima): não tente consertar e não insista nele. "
+                     f"Mande baixar o {d['app']} e mandar o login que aparece nele; os dias passam para lá sem cobrar. Escreva [[TROCAR_APP]] numa linha sozinha que o sistema cuida.")
     if d["link_pagamento"]:
         itens.append(f"- LINK DE PAGAMENTO (para qualquer plano e quantidade de telas): {d['link_pagamento']} — sempre "
                      "que o cliente pedir para pagar/renovar ou pedir o link, mande ESTE link, sem demora. Nunca mande outro link de pagamento.")
@@ -130,6 +134,13 @@ def corrigir(texto):
         return texto
     d = ler()
     t = texto
+    try:
+        import aparelho
+        t = aparelho.conserta(t)  # 📱 “tem para iPhone” nunca sai: o app é só para Android
+        if t != texto:
+            print(f"oficiais: 📱 tirei a promessa de app fora do Android: {texto[:120]!r}", flush=True)
+    except Exception as x:  # noqa: BLE001
+        print("oficiais: aparelho:", type(x).__name__, flush=True)
     if d["app"]:
         velhos = sorted([x.strip() for x in d["app_antigo"].split(",") if x.strip() and x.strip().lower() != d["app"].lower()],
                         key=len, reverse=True)

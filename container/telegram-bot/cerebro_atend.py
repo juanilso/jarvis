@@ -712,7 +712,8 @@ def bloco(papel="atendimento", texto_cliente=""):
         linha = f"- {a.get('nome')}" + (f" (desenvolvedor {a['desenvolvedor']})" if a.get("desenvolvedor") else "") + f" — {rot}."
         if a.get("status") != "nao_indicar":
             if a.get("dispositivos"):
-                linha += f" Aparelhos: {a['dispositivos']}."
+                import aparelho
+                linha += f" Aparelhos: {aparelho.so_android(a['dispositivos'])}."
             if a.get("como_instalar"):
                 linha += f" Como instalar: {a['como_instalar'][:400]}"
             if a.get("onde_login"):
@@ -1715,5 +1716,6 @@ def pronta_aplicar(chave, texto):
 
 
 def aparelhos_oficial():
+    import aparelho
     of = [a for a in apps().values() if a.get("status") == "oficial" and a.get("dispositivos")]
-    return of[-1]["dispositivos"] if of else ""
+    return aparelho.so_android(of[-1]["dispositivos"] if of else "")

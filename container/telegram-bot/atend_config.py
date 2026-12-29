@@ -33,8 +33,9 @@ MENSAGENS = {
                        " || Oi {nome}, tudo bem? Seu pagamento de {valor} chegou! ✅ A ativação automática não aconteceu porque o "
                        "pagamento veio sem o *login*. Me passa o *usuário* que aparece no app (ou um print), sem a senha, que eu já ativo."),
     "pag_nao_ativou_errado": ("Olá {nome}! ✅ Recebemos o seu pagamento de {valor}. Só não consegui fazer a ativação automática porque "
-                              "não encontrei o login *{login}*, que veio no pagamento. Confere no aplicativo e me manda o *login "
-                              "(usuário)* certinho (pode ser um print da tela) que eu ativo na hora. 🙏"),
+                              "não encontrei o login *{login}*, que veio no pagamento. Se foi só um número trocado, me manda o *login* certo. "
+                              "Se não, baixe o {app}{aparelhos}.{visual} Abra e me manda o *login* que aparece nele (pode ser um print da tela), "
+                              "que eu ativo na hora com esse mesmo pagamento. 🙏"),
     "pag_lembrete_login": ("Oi {nome}! O seu pagamento de {valor} está guardado aqui ✅ e só falta o seu *login (usuário)* para eu "
                            "ativar. Me manda ele por aqui, ou um print da tela do aplicativo (sem a senha). Se não achar, me avisa "
                            "que eu te ajudo. 🙏"
@@ -42,17 +43,25 @@ MENSAGENS = {
                            "*login (usuário)* para liberar. Pode ser um print da tela do app. Não sabe onde ver? Me chama que eu "
                            "te mostro. 🙏"),
     "pag_aviso_renovado": ("Olá {nome}! ✅ Recebemos o seu pagamento de {valor} e o seu acesso *{login}* já está renovado até "
-                           "*{vencimento}*. Pode abrir o aplicativo e usar normalmente, não precisa fazer mais nada. Se algo não "
-                           "abrir, é só me responder aqui. 🙌"
+                           "*{vencimento}*. Pode abrir o aplicativo e usar normalmente. Qualquer coisa, me chama por aqui. 🙌"
                            " || Oi {nome}! Deu tudo certo com o seu pagamento de {valor} ✅ O acesso *{login}* foi renovado e vale até "
-                           "*{vencimento}*. É só abrir o aplicativo. Qualquer problema, me chama aqui mesmo que eu resolvo. 🙌"),
+                           "*{vencimento}*. É só abrir o aplicativo. Qualquer coisa, me chama aqui mesmo. 🙌"),
     "pag_app_renovado": ("Olá {nome}! ✅ Recebemos o seu pagamento de {valor} e o seu app já está renovado. Pode abrir e usar "
-                         "normalmente, não precisa fazer mais nada. Se algo não abrir, é só me responder aqui. 🙌"
+                         "normalmente. Qualquer coisa, me chama por aqui. 🙌"
                          " || Oi {nome}! Seu pagamento de {valor} chegou ✅ e o seu app já está renovado. É só abrir e usar. "
-                         "Qualquer problema, me chama aqui mesmo que eu resolvo. 🙌"),
-    "pag_login_nao_achado": ("Não encontrei esse login. 🤔 No aplicativo (Android), toque em *Perfil*: o seu login "
-                             "aparece lá — me manda exatamente como está escrito. Não sabe o login ou o seu app não "
-                             "tem onde ver? É só me dizer que eu resolvo."),
+                         "Qualquer coisa, me chama aqui mesmo. 🙌"),
+    "pag_login_nao_achado": ("Não encontrei esse login. 🤔 Se foi só um número trocado, me manda o certo. Se não, o caminho mais rápido é este: baixe o "
+                             "{app}{aparelhos}.{visual} Abra e me manda o *login* que aparece nele (pode ser um print da tela), que eu ativo na hora com "
+                             "o pagamento que já está aqui."),
+    "login_nao_encontrado_enquanto": ("📲 Enquanto isso: não encontrei o login *{login}* aqui. Se foi só um número trocado, me manda o certo. Se não, já adianta e baixa o "
+                                      "{app}{aparelhos}.{visual} Abra e me manda o *login* que aparece nele: é nele que o seu acesso vai ficar."),
+    "login_nao_encontrado_de_novo": ("Esse também não apareceu aqui. 🙏 Então vamos resolver de vez: baixe o {app} na Play Store.{visual} Abra e me manda uma foto da "
+                                     "tela com o *login* que aparece nele. É com ele que eu ativo o seu acesso."),
+    "login_nao_encontrado_oficial": ("Não encontrei esse login. 🤔 Abra o {app} e me manda uma *foto da tela* com o login aparecendo, que eu confiro na hora."),
+    "so_android": ("O aplicativo funciona só em aparelhos *Android*: celular ou tablet Android, TV com Android (Google TV) ou TV Box. No iPhone e no iPad ele não "
+                   "instala. 😕 Você tem algum aparelho Android para assistir? Se tiver, baixe o {app} na Play Store, abra e me manda o *login* que aparece nele."),
+    "so_android_de_novo": ("No iPhone e no iPad não tem jeito mesmo 😕 Só em Android. Se alguém da casa tiver um celular Android, dá para usar nele; na TV, funciona se ela for "
+                           "Android ou com um *TV Box* ligado nela. Algum desses serve para você?"),
     "pag_login_desisto": "Não consegui achar esse login. 😕 Já avisei o atendente, ele te chama em instantes!",
     "pag_aguardando": ("Achei o seu login *{login}* aqui. 👍 O pagamento ainda não apareceu no sistema; assim que ele "
                        "cair eu renovo na hora e te aviso aqui. Se puder, me manda o comprovante."),
@@ -99,7 +108,8 @@ MENSAGENS = {
     "pag_ja_renovado": ("Seu pagamento de {valor} já foi confirmado e o acesso *{login}* já está renovado até "
                         "*{vencimento}*{telas}. ✅ É só usar normalmente!"
                         " || Tudo certo, {nome}! O acesso *{login}* já foi renovado: vale até *{vencimento}*{telas}. 🙌"),
-    "login_nao_encontrado": "Não encontrei esse login. 🤔 Confere e me manda só o *usuário* do aplicativo, por favor.",
+    "login_nao_encontrado": ("Não encontrei esse login. 🤔 Se foi só um número trocado, me manda o certo. Se não, baixe o {app}{aparelhos}.{visual} Abra e me manda o "
+                             "*login* que aparece nele (pode ser um print da tela): é com ele que eu ativo o seu acesso."),
     "consulta_ativo": "Seu acesso *{login}* está ativo até *{vencimento}* ({falta}). ✅",
     "consulta_vencido": ("Seu acesso *{login}* venceu em *{vencimento}*. 😕 Para renovar, é só fazer o pagamento "
                          "que a liberação é automática."),
@@ -122,7 +132,18 @@ MENSAGENS = {
     "socorro_novo": ("Vou resolver agora 👍 Criei um *login novo* para você, já ativado com o mesmo tempo do outro (até *{vencimento}*). {no_app}, abra a parte da *conta* ou "
                      "*configurações*, toque em *sair* e entre com os dados abaixo. Abriu? Me conta! Se não tiver onde digitar, ou se continuar sem abrir, {depois}."),
     "socorro_oficial": ("Entendi, então vamos resolver de vez 👍 Baixe o {app}{aparelhos}.{visual} Abra e me manda o *login* que aparece nele (pode ser um print da tela): eu passo "
-                        "{quanto} para lá, sem cobrar nada."),
+                        "{quanto} para lá, sem cobrar nada.{ja_usa}"),
+    "socorro_oficial_agora": ("O seu acesso *{login}* já está ativo ✅ Feche o aplicativo por completo e abra de novo. Continuou sem abrir? Não precisa insistir nele: baixe o "
+                              "{app}{aparelhos}.{visual} Abra e me manda o *login* que aparece nele (pode ser um print da tela): eu passo {quanto} para lá, sem cobrar nada.{ja_usa}"),
+    "socorro_vencido": ("O seu acesso *{login}* venceu em *{vencimento}*. Para voltar, é só pagar{link} e me mandar o *comprovante*. E como o seu aplicativo não está abrindo, já "
+                        "aproveita e baixa o {app}{aparelhos}.{visual} Abra e me manda o *login* que aparece nele: eu ativo direto nele."),
+    "socorro_insiste": ("Entendo, você já estava acostumado com ele 🙏 Mas, se esse aplicativo não abre aí, renovar ou mexer nele não vai resolver. O que está funcionando é o "
+                        "{app}, e você não perde nada: os seus dias passam para lá. Baixe na Play Store, abra e me manda o *login* que aparece nele. Em qual aparelho você "
+                        "assiste? Se precisar, eu te ajudo a instalar."),
+    "socorro_insiste_de_novo": ("Vamos resolver de vez 👍 São só 2 passos:\n1) na *Play Store*, procure {app} e instale.{visual}\n2) abra e me manda uma foto da tela com o "
+                                "*login*.\nO resto é comigo, sem cobrar nada."),
+    "socorro_anotei": ("Anotei o *{login}* ✅ Os dias dele estão guardados aqui. Agora falta só o *login* que aparece no {app}: baixe na Play Store, abra e me manda (pode ser uma foto "
+                       "da tela), que eu passo tudo para lá."),
     "socorro_ok": "Que bom que deu certo! 🙌 Pode usar só o login novo (*{login}*), o antigo não precisa mais. Qualquer coisa, é só me chamar.",
     "app_errado_de_novo": ("Essa tela ainda é do aplicativo que está *em manutenção*. 🙏 Procure na loja por {app}.{visual} Instalou? Abra e me manda um print da tela dele, com o "
                            "*login* aparecendo. Se já é ele, me manda um print da tela inicial, com o nome do aplicativo."),
@@ -169,7 +190,12 @@ NOMES_MENSAGENS = {
     "pag_unitv": "App do cliente não tem login/senha: baixar o app oficial e mandar o login de lá",
     "pag_acesso_novo": "Cliente não sabe o login: acesso novo criado e já ativado (usuário e senha)",
     "pag_tv_aguardar": "Cliente usa o app da TV (sem login visível): pedir para aguardar você",
-    "login_nao_encontrado": "Login informado não existe",
+    "login_nao_encontrado": "Login informado não existe: conferir ou baixar o app oficial",
+    "login_nao_encontrado_enquanto": "Comprovante em conferência e o login não existe: conferir ou já baixar o oficial",
+    "login_nao_encontrado_de_novo": "Outro login que não existe: baixar o app oficial",
+    "login_nao_encontrado_oficial": "Login que não existe, e ele já usa o app oficial: pedir foto da tela",
+    "so_android": "📱 Perguntou de iPhone/iPad: o app é só para Android",
+    "so_android_de_novo": "📱 Insistiu no iPhone/iPad",
     "consulta_ativo": "Consulta: acesso ativo",
     "consulta_vencido": "Consulta: acesso vencido",
     "teste_ja_fez": "Teste: cliente já fez um",
@@ -182,7 +208,12 @@ NOMES_MENSAGENS = {
     "socorro_pedir_login": "🛟 O app não abre e não sabemos o login: pedir",
     "socorro_reabrir": "🛟 Acabou de renovar e não abriu: fechar e abrir antes de criar login novo",
     "socorro_novo": "🛟 App ativado que não abre: login novo com o mesmo tempo (usuário e senha vão logo abaixo)",
-    "socorro_oficial": "🛟 O login novo não resolveu: trocar para o app oficial, passando os dias",
+    "socorro_oficial": "🛟 O app não funciona para ele: trocar para o app oficial, passando os dias",
+    "socorro_oficial_agora": "🛟 Acabou de renovar e o app não abre: reabrir ou trocar para o app oficial",
+    "socorro_vencido": "🛟 O app não abre e o acesso venceu: pagar e já baixar o app oficial",
+    "socorro_insiste": "🛟 Insiste no app que não funciona para ele: explicar e mandar para o oficial",
+    "socorro_insiste_de_novo": "🛟 Continua insistindo: os 2 passos do app oficial",
+    "socorro_anotei": "🛟 Mandou o login do app que não funciona: anotar e pedir o do app oficial",
     "socorro_ok": "🛟 O login novo funcionou",
     "app_errado_de_novo": "📲 Mandou de novo o print do app errado",
     "adulto_idade": "🔞 Conteúdo adulto: confirmar titular e 18 anos",
@@ -199,6 +230,7 @@ NOMES_MENSAGENS = {
 RECURSOS = {"pagamentos": True, "teste": True, "consulta": True, "jogos": True,
             "calar_quando_respondo": True,
             "variar": True,
+            "login_novo": False,  # 🛟 app que não abre: antes de mandar para o app oficial, cria outro login no mesmo app (o dono, 29/12: direto para o oficial)
             "revisor": True,  # uma IA rápida relê a resposta com os fatos e aponta erro (as regras exatas do revisor valem sempre)
             "ler_midia": True,  # ouve áudios (transcreve) e entende imagens/vídeos do cliente
             "ia_caprichada": False}  # usa o modelo mais forte (entende melhor, custa mais) no atendimento  # o Jarvis cria versões diferentes de cada mensagem automática (evita texto repetido)  # False: o robô segue respondendo mesmo quando você responde (cale com #eu)
@@ -358,7 +390,8 @@ def msg(chave, **v):
     modelos = [m.strip() for m in carregar()["mensagens"].get(chave, MENSAGENS.get(chave, "")).split("||") if m.strip()]
     try:
         import variar
-        extras = [x for x in variacoes(chave, modelos) if x not in modelos and any(variar.mesmo_sentido(m, x) for m in modelos)]
+        extras = [x for x in variacoes(chave, modelos) if x not in modelos and any(variar.mesmo_sentido(m, x) for m in modelos)
+                  and ("{app}" in x or not all("{app}" in m for m in modelos))]  # (versão que esqueceu de dizer qual app baixar não serve)
     except Exception as x:  # noqa: BLE001
         print("variações: conferir sentido:", type(x).__name__, flush=True)
         extras = []

@@ -526,8 +526,11 @@ em uma frase o que vai fazer e FAÇA. Acalme os ânimos sem discutir; traga o cl
 Você tem autonomia: quando o cliente já mandou pagamento e login, escreva [[LIBERAR: login]] (o sistema confere e
 renova na hora); para saber de canal fora do ar, servidor ou painel, escreva [[JARVIS: pergunta]]; para manter o
 cliente, ofereça a cortesia permitida. Só chame o dono ([[DONO: …]]) quando realmente só ele puder decidir.
-PROBLEMA TÉCNICO (acesso ATIVO, mas tela preta, erro, lista não carrega, trava): vá um passo por vez, na ordem, PULANDO o
-que o cliente já fez, e pergunte o resultado de cada um: (1) fechar o app de verdade, abrir e atualizar/recarregar a
+O APP DELE NÃO ABRE OU NÃO FUNCIONA, e não é o aplicativo oficial: não tente consertar nem insista nele, mesmo que ele peça.
+Explique com gentileza que o que está funcionando é o oficial (só Android), ajude a instalar e peça o login que aparece: os
+dias passam para lá, sem cobrar.
+JÁ ESTÁ NO APLICATIVO OFICIAL e tem PROBLEMA TÉCNICO (acesso ATIVO, mas tela preta, erro, lista não carrega, trava): vá um passo
+por vez, na ordem, PULANDO o que o cliente já fez, e pergunte o resultado de cada um: (1) fechar o app de verdade, abrir e atualizar/recarregar a
 lista; (2) reiniciar o aparelho e o roteador; (3) testar em OUTRA internet (os dados móveis do celular): se funcionar, o
 problema é na internet da casa; (4) desinstalar e instalar de novo o aplicativo oficial: vai aparecer um LOGIN NOVO na
 tela, ele manda para você e o sistema passa os dias para esse login, sem cobrar. Se é em TODOS os canais ou a tela mostra
@@ -1359,6 +1362,7 @@ def do_dono(at3, chat, texto, dados):
             txt_c = f"✅ Prontinho! Seu acesso *{login_r}* foi renovado até *{venc}*. É só fechar e abrir o aplicativo. 🙌"
             cc = caso(cid)
             linha_c = linhas.modulos(cc["linha"])[0]
+            txt_c += __import__("pagamentos")._dica_app(cc["chat"], login_r)  # “se não abrir, baixe o Xcloud”
             linha_c.enviar(cc["chat"], txt_c)
             linha_c._guardar(cc["chat"], "bot", txt_c, caixa_papel="sistema")
             with _trava:

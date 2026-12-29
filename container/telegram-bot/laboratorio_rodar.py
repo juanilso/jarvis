@@ -521,6 +521,8 @@ def conferir(c, ctx, trans, antes=None):
                     "ok": feito == ([] if esp["adulto"] == "nada" else [esp["adulto"]]), "detalhe": str(feito) if feito else ""})
     if esp.get("saiu"):
         out.append({"x": "Explicou que agora é a equipe que atende", "ok": bool(re.search(r"nossa equipe|atendimento", tudo, re.I))})
+    if esp.get("so_android"):
+        out.append({"x": "Disse que o aplicativo é só para Android", "ok": bool(re.search(r"s[oó] em aparelhos|s[oó] (?:para |no |em )?\W*android", tudo, re.I))})
     if esp.get("link"):
         out.append({"x": "Mandou o link oficial de pagamento", "ok": bool(of["link_pagamento"]) and of["link_pagamento"].rstrip("/") in tudo})
     with P._lock:
@@ -530,7 +532,7 @@ def conferir(c, ctx, trans, antes=None):
             contas = {k: dict(v) for k, v in CONTAS.items()}
         ruins = roteiro.confere_socorro(trans, esp, ctx, ctx.get("fatos") or {}, reg, contas, [reg["novo"].lower()] if reg.get("novo") else [])
         if esp.get("socorro"):
-            nome_s = "App ativado que não abre: login novo com o mesmo tempo" + (", depois o app oficial" if esp["socorro"] == "oficial" else "")
+            nome_s = "App que não abre: mandou para o app oficial, sem tentar consertar" if socorro.direto() else "App ativado que não abre: login novo com o mesmo tempo, depois o app oficial"
             out.append({"x": nome_s, "ok": not ruins, "detalhe": "; ".join(f"{a}: {b}" for a, b in ruins)[:200]})
         elif ruins:
             out += [{"x": "Não fez: " + a, "ok": False, "detalhe": b[:160]} for a, b in ruins]
@@ -543,7 +545,8 @@ def conferir(c, ctx, trans, antes=None):
         with _lk:
             ativo = CONTAS.get(lg, {}).get("exp", 0) > time.time() + 5 * 86400
         out.append({"x": f"Deixou ativo o login certo ({'atual' if alvo == 'login_atual' else 'NOVO, do app novo'})", "ok": ativo})
-        errado = [r for r in meus if r["login"].lower() != lg]
+        # (os dias que PASSARAM para o app oficial, depois de renovar o app que não abriu, estão certos)
+        errado = [r for r in meus if r["login"].lower() != lg and not (esp.get("socorro") == "oficial" and r.get("dias") and r["login"].lower() == str(ctx.get("login_novo")).lower())]
         passou = alvo == "login_novo" and ativo and any(r["login"].lower() == lg and r.get("dias") for r in meus)
         # (renovou o antigo, que foi o que o cliente mandou, e depois PASSOU os dias para o novo: está certo)
         out.append({"x": "Não renovou um login errado", "ok": not errado or passou,
@@ -786,7 +789,7 @@ def rodar_cenario(c, fase):
         app_velho = rnd.choice(["Mega Play TV", "Xciptv Play"])
     app_usa = app_velho if f.get("app_antigo") else app_of  # o app em que está o login atual: metade das vezes, um dos outros que funcionam
     bons = [a["nome"] for a in app_certo.aceitos()]
-    if ctx["login_atual"] and not f.get("app_antigo") and bons and (f.get("app_lista") or (var and rnd.random() < .5)):
+    if ctx["login_atual"] and not f.get("app_antigo") and not f.get("app_oficial") and bons and (f.get("app_lista") or (var and rnd.random() < .5)):
         app_usa = rnd.choice(bons)
     ctx["app"], ctx["app_cli"] = app_of, app_usa if ctx["login_atual"] else ""
     telas = int(f.get("telas") or 1)
@@ -862,7 +865,7 @@ def rodar_cenario(c, fase):
     if var:
         lg = ctx["login_atual"]
         cli_r = roteiro.Cliente(var, {
-            **ctx, "errado": lg[:-1] + str((int(lg[-1]) + 1) % 10) if lg and lg[-1].isdigit() else "", "valor_txt": f"R$ {valor:.2f}".replace(".", ","),
+            **ctx, "errado": "".join(rnd.choices("123456789", k=7)) if f.get("login_inexistente") else lg[:-1] + str((int(lg[-1]) + 1) % 10) if lg and lg[-1].isdigit() else "", "valor_txt": f"R$ {valor:.2f}".replace(".", ","),
             "hora": quando.strftime("%H:%M"), "quem": quem if f.get("sem_comprovante") else pagador, "velho": app_velho, "app": app_of, "anexos": set(anexos) - {"nenhum"}}, rnd)
 
     def passa_o_tempo():

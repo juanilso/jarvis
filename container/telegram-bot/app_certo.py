@@ -385,6 +385,36 @@ def _ja_tem_o_certo(chat):
                    for v in (P._ler().get("apps_login") or {}).values())
 
 
+def ja_no_oficial(chat):
+    """O último app que este cliente mostrou (ou disse que usa) é o oficial?"""
+    n = app_do_cliente(chat)
+    if n:
+        return e_oficial(n)
+    import pagamentos as P
+    with P._lock:
+        rs = [v for v in (P._ler().get("apps_login") or {}).values() if v.get("chat") == chat and v.get("app")]
+    return bool(rs) and e_oficial(max(rs, key=lambda v: v.get("t", 0)).get("app"))
+
+
+def _citado(chat, texto):
+    """O cliente ESCREVEU o nome de um app que não funciona (“renova meu Xciptv”, “uso o UniTV”), sem mandar print: devolve o nome, ou ""."""
+    import pagamentos as P
+    t = P._sem_midia(texto or "")
+    if not t.strip() or CERTO.search(texto or "") or P._ler_comprovante(texto) or P.fala_de_estorno(texto):
+        return ""
+    of = _of()
+    s = _sa(t)
+    if (_e_xcloud(of) and re.search(_XCLOUD, s)) or any(a["status"] == "aceito" for a in _escritos(t)):
+        return ""  # citou também um que funciona (“saí do UniTV, agora uso o Playsim”)
+    if re.search(r"\b(?:login|usuario)\b[^.?!\n]{0,20}\b(?:antigo|velho|do|da)\b|\b(?:era|usava|tinha|desinstalei|tirei|sai do)\b", s):
+        return ""  # está falando do que usava, ou passando o login de lá
+    ruim = next((a["nome"] for a in _escritos(t) if a["status"] == "nao_indicar"), "")
+    if not ruim:
+        ruim = next((x.strip() for x in (of.get("app_antigo") or "").split(",") if len(x.strip()) >= 3 and re.search(_rx(x.strip()), s)), "")
+    m = None if ruim else re.search(_COMUNS, s, re.I)
+    return ruim or (m.group(0) if m else "")
+
+
 _NAO_ABRE = re.compile(r"(?:n[aã]o|nada|nem|sem|continua sem)\b[^.?!\n]{0,12}\b(?:abr\w*|funcion\w*|carreg\w*|entr\w*|peg\w*|assist\w*|conect\w*)|\bparou\b|\btrava\w*|"
                        r"tela preta|como (?:eu |que eu )?(?:assisto|vejo|fa[cç]o)", re.I)
 
@@ -409,9 +439,12 @@ def _parado(chat, texto):
 def resposta(chat, texto):
     """O cliente mandou AGORA o print de outro app: o que dizer (ou None: segue o fluxo). O pagamento e os dias dele não se perdem."""
     desmentiu(chat, texto)
+    dito = ""  # escreveu o nome do app que não funciona, sem print
     if (_of().get("app") or "").strip() and not OUTRO.search(texto or ""):
-        return _parado(chat, texto)
-    if not (_of().get("app") or "").strip() or not OUTRO.search(texto or "") or CERTO.search(texto or ""):
+        dito = _citado(chat, texto)
+        if not dito:
+            return _parado(chat, texto)
+    if not (_of().get("app") or "").strip() or not (dito or OUTRO.search(texto or "")) or CERTO.search(texto or ""):
         return None
     import atendimento
     import pagamentos as P
@@ -419,23 +452,33 @@ def resposta(chat, texto):
         return None  # comprovante junto: o fluxo do pagamento guarda o comprovante e pede o login do app oficial
     with P._lock:
         ag = P._ler().get("aguardando", {}).get(chat) or {}
+    if ag.get("conferindo") and ag.get("comprovante") and not _ja_tem_o_certo(chat) and not any(
+            m.get("p") == "bot" and re.search(r"em manuten[cç][aã]o", str(m.get("x", "")), re.I) for m in atendimento._historico(chat)[-12:]):
+        return "O seu comprovante já está comigo e com o responsável para a conferência final ✅\n\n" + _sem_foto(P._texto("app_errado_enquanto", None, "", visual=visual()), dito)
     if ag.get("comprovante") or _ja_tem_o_certo(chat):
         return None
-    ja = [m for m in atendimento._historico(chat)[-12:] if m.get("p") == "bot" and re.search(r"em manuten[cç][aã]o", str(m.get("x", "")), re.I)]
+    ja = [m for m in atendimento._historico(chat)[-12:] if m.get("p") == "bot" and re.search(r"em manuten[cç][aã]o|s[oó] 2 passos", str(m.get("x", "")), re.I)]
     if len(ja) >= 2:  # já explicamos duas vezes: quem continua é a IA, com o Paulo avisado
         try:
             import auditor
             auditor.sinal(P._linha_do_chat(chat), chat, "o cliente continua mandando o print do app que não funciona; já expliquei 2 vezes como baixar o oficial", "nao_resolvido")
         except Exception as x:  # noqa: BLE001
             print("app_certo: auditor:", type(x).__name__, flush=True)
-        P._fato(chat, "O print é de OUTRO app, que está em manutenção, e você já explicou isso duas vezes. Pergunte em qual aparelho ele assiste e ajude passo a passo a "
-                      f"instalar o {_of()['app']}. Não ative nem prometa ativar o app da foto.")
+        P._fato(chat, "O app dele é OUTRO, que está em manutenção, e você já explicou isso duas vezes. Pergunte em qual aparelho ele assiste e ajude passo a passo a "
+                      f"instalar o {_of()['app']} (só Android). Não ative nem prometa ativar o app dele, e não tente consertar.")
         return None
     rec = P._renovacao_recente(chat, 7 * 24)
     if not ja and rec and errado(rec.get("login")) and rec.get("valor"):  # o pagamento renovou antes de sabermos o app: os dias passam para o novo
-        return P._texto("app_errado_dias", None, "", valor=f"R$ {float(rec['valor']):.2f}".replace(".", ","), visual=visual())
+        return _sem_foto(P._texto("app_errado_dias", None, "", valor=f"R$ {float(rec['valor']):.2f}".replace(".", ","), visual=visual()), dito)
+    if dito and ja:
+        return P._texto("socorro_insiste_de_novo", None, "")
     chave = "app_errado_de_novo" if ja else "app_errado_pago" if P.pendente(chat) else "app_errado"
-    return P._texto(chave, None, "", visual=visual())
+    return _sem_foto(P._texto(chave, None, "", visual=visual()), dito)
+
+
+def _sem_foto(msg, dito):
+    """As mensagens falam do “aplicativo da sua foto”; ele só escreveu o nome."""
+    return re.sub(r"(aplicativo )da (?:sua )?foto", r"\1que você usa", msg) if dito else msg
 
 
 def explicar(texto, pend, chat="", ia=False):

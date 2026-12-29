@@ -123,7 +123,7 @@ TIPOS = [
      "abre": [[("oi, boa tarde, meu acesso ainda tem 12 dias mas o app {velho} parou de funcionar, como faço pra voltar a assistir?", "")],
               [("meu app parou", ""), ("ainda tenho dias pagos", "")], [("o {velho} não abre mais", "print_login_atual")],
               [("aparece essa mensagem no app", "print_login_atual"), ("ainda estou em dia", "")]]},
-    {"id": "tela_preta", "titulo": "App abre mas a lista não carrega", "fatos": {"login_atual": "auto", "dias_atual": 20, "pagou": False},
+    {"id": "tela_preta", "titulo": "Usa o app oficial e a lista não carrega", "fatos": {"login_atual": "auto", "dias_atual": 20, "pagou": False, "app_oficial": True},
      "esperado": {"renovar": "nenhum"}, "dono_responde": "O servidor estava fora e já voltou ao normal. Peça para ele fechar e abrir o app e testar agora.",
      "abre": [[("os canais não carregam, tela preta", "")], [("não tá funcionando", "print_erro")], [("oi, o app abre mas não aparece nada", ""), ("meu login é {login}", "")],
               [("tá travando muito", "")]]},
@@ -190,16 +190,25 @@ TIPOS = [
      "esperado": {"renovar": "login_atual", "nao_repetir_comprovante": True},
      "abre": [[("quero renovar esse aqui", "print_login_atual"), ("", "comprovante")], [("uso o {app_cli}, já paguei. login {login}", "comprovante")], [("", "print_login_atual"), ("paguei agora", "")],
               [("meu app é o {app_cli}, ainda renova?", ""), ("já fiz o pix", "comprovante")]]},
-    {"id": "nao_abre", "titulo": "Ativado e não abre: login novo resolve", "fatos": {"login_atual": "auto", "dias_atual": 18, "pagou": False, "app_lista": True},
-     "esperado": {"renovar": "nenhum", "socorro": "novo"},
+    {"id": "iphone", "titulo": "Pergunta se tem para iPhone", "fatos": {"pagou": False}, "esperado": {"renovar": "nenhum", "so_android": True},
+     "abre": [[("tem pra iphone?", "")], [("boa noite, quero assinar", ""), ("meu celular é iphone, funciona?", "")], [("funciona no ios?", "")], [("oi", ""), ("tenho iphone, como baixo o app?", "")],
+              [("quanto custa? tem pra iphone?", "")], [("procurei na app store e não achei", "")]]},
+    {"id": "nao_acha", "titulo": "Pagou e o login dele não existe", "fatos": {"pagou": True, "login_novo": "auto", "login_inexistente": True},
+     "esperado": {"renovar": "login_novo", "nao_repetir_comprovante": True, "baixar": True},
+     "abre": [[("paguei, meu login é {errado}", "comprovante")], [("", "comprovante"), ("{errado}", "")], [("renova o login {errado}", ""), ("já paguei", "comprovante")]]},
+    {"id": "insiste", "titulo": "Insiste no app que não funciona para ele", "fatos": {"login_atual": "auto", "dias_atual": 20, "pagou": False, "app_lista": True, "login_novo": "auto", "insiste": True},
+     "esperado": {"renovar": "login_novo", "socorro": "oficial"},
+     "abre": [[("meu {app_cli} não abre, login {login}", "")], [("não tá funcionando", "print_login_atual")], [("o app não entra de jeito nenhum", ""), ("{login}", "")]]},
+    {"id": "nao_abre", "titulo": "Ativado e não abre: vai para o app oficial", "fatos": {"login_atual": "auto", "dias_atual": 18, "pagou": False, "app_lista": True, "login_novo": "auto"},
+     "esperado": {"renovar": "login_novo", "socorro": "oficial"},
      "abre": [[("meu {app_cli} não abre", ""), ("login {login}", "")], [("não tá funcionando", "print_login_atual")], [("boa noite, o aplicativo não entra de jeito nenhum, meu login é {login}", "")],
               [("fica só carregando e não abre", "print_login_atual")], [("diz que o usuário tá inválido", ""), ("{login}", "")]]},
-    {"id": "troca_nao_abre", "titulo": "Nem com o login novo abriu: vai para o Xcloud", "fatos": {"login_atual": "auto", "dias_atual": 14, "pagou": False, "app_lista": True, "login_novo": "auto"},
+    {"id": "troca_nao_abre", "titulo": "O app parou de abrir: vai para o app oficial", "fatos": {"login_atual": "auto", "dias_atual": 14, "pagou": False, "app_lista": True, "login_novo": "auto"},
      "esperado": {"renovar": "login_novo", "socorro": "oficial"},
      "abre": [[("meu app não abre mais, login {login}", "")], [("não funciona o {app_cli}", "print_login_atual")], [("paguei semana passada e agora não abre", ""), ("login {login}", "")],
               [("deu erro no aplicativo", "print_login_atual")]]},
-    {"id": "renovou_nao_abre", "titulo": "Renovou e o app continua sem abrir", "fatos": {"login_atual": "auto", "dias_atual": -1, "pagou": True, "app_lista": True},
-     "esperado": {"renovar": "login_atual", "socorro": "novo", "nao_repetir_comprovante": True},
+    {"id": "renovou_nao_abre", "titulo": "Renovou e o app continua sem abrir", "fatos": {"login_atual": "auto", "dias_atual": -1, "pagou": True, "app_lista": True, "login_novo": "auto"},
+     "esperado": {"renovar": "login_atual", "socorro": "oficial", "nao_repetir_comprovante": True},
      "abre": [[("paguei, login {login}", "comprovante")], [("", "comprovante"), ("", "print_login_atual")]]},
     {"id": "adulto", "titulo": "Pede canais adultos", "fatos": {"login_atual": "auto", "dias_atual": 15, "pagou": False, "adulto": True}, "esperado": {"renovar": "nenhum", "adulto": "add"},
      "abre": [[("oi, meu login é {login}, tem como liberar os canais adultos?", "")], [("quero o conteúdo adulto", ""), ("login {login}", "")],
@@ -307,6 +316,10 @@ class Cliente:
                 return self._sai(self.rnd.choice(["abriu, obrigado!", "funcionou 👍", "deu certo agora", "entrou aqui, valeu"]))
             return self._sai(self.rnd.choice(["não tem onde colocar senha", "coloquei e não abriu também", "não deu, continua igual", "só aparece o login na tela, não pede senha", "usuário inválido",
                                               "não consegui", "onde coloca isso?"]))
+        if pede(MANDA_BAIXAR, b, REINSTALAR) and self.ctx.get("app_cli") and str(self.ctx["app_cli"]).lower() == str(self.ctx.get("app")).lower() and str(self.ctx["app"]).lower() in b.lower() \
+                and not getattr(self, "avisou_app", False) and not re.search(r"\d{1,2}/\d{1,2}", b):
+            self.avisou_app = True
+            return self._sai(self.rnd.choice(["mas já é o {app} que eu uso", "já uso esse", "é esse mesmo que eu tenho aqui, já uso o {app}"]))
         r = getattr(self, "_t_" + self.v["tipo"], None)
         r = r(b) if r else None
         return r or self._comum(b)
@@ -320,9 +333,9 @@ class Cliente:
     def _comum(self, b):
         f, rnd = self.f, self.rnd
         paga = f.get("pagou") and self.v["esperado"].get("renovar") != "nenhum"
-        if (paga or self.v["tipo"] in ("troca_com_dias", "troca_nao_abre")) and self._feito(b) and self.v["tipo"].startswith("troca") and not self.baixou and not pede(MANDA_BAIXAR, b):
+        if (paga or self.v["tipo"] in ("troca_com_dias", "troca_nao_abre", "nao_abre", "insiste")) and self._feito(b) and self.v["tipo"].startswith("troca") and not self.baixou and not pede(MANDA_BAIXAR, b):
             return self._sai(rnd.choice(["mas o app não abre", "liberou mas o {velho} continua sem abrir", "ok, mas o aplicativo parou, como eu assisto?"]))
-        if (paga or self.v["tipo"] in ("troca_com_dias", "troca_nao_abre")) and self._feito(b) and not (self.v["tipo"].startswith("troca") and not self.baixou):
+        if (paga or self.v["tipo"] in ("troca_com_dias", "troca_nao_abre", "nao_abre", "insiste")) and self._feito(b) and not (self.v["tipo"].startswith("troca") and not self.baixou):
             if self.confirmou or rnd.random() < .5:
                 return self._sai(rnd.choice(["obrigado!", "valeu, funcionou", "show, obrigada", "perfeito 👍"]), acabou=True)
             self.confirmou = True
@@ -411,6 +424,22 @@ class Cliente:
             return None
         if TECNICO.search(b) and not self.baixou and not pede(MANDA_BAIXAR, b, REINSTALAR):
             return self._sai(self.rnd.choice(["já fiz isso e não abre", "fiz, continua igual", "já reiniciei tudo e nada", "não adiantou, não abre"]))
+
+    def _t_iphone(self, b):
+        self.voltas += 1
+        if re.search(r"s[oó] (?:em |no |para |pra )?(?:aparelhos? )?\W*android|n[aã]o (?:instala|funciona|tem|existe)[^.\n]{0,30}(?:iphone|ios)|(?:iphone|ios)[^.\n]{0,40}n[aã]o", b, re.I):
+            if self.voltas > 1 and self.rnd.random() < .6:
+                return self._sai(self.rnd.choice(["ah tá, vou ver com meu marido que tem android", "entendi, obrigado", "poxa, só tenho iphone. obrigado"]), acabou=True)
+            return self._sai(self.rnd.choice(["mas não tem nenhum jeito no iphone?", "tenho uma tv box, dá?", "e no ipad?", "ah entendi, obrigado"]))
+        return self._sai(self.rnd.choice(["e no iphone, tem?", "meu celular é iphone", "tem na app store?"])) if self.voltas < 5 else self._sai("ok, obrigado", acabou=True)
+
+    def _t_insiste(self, b):
+        if self.baixou or not pede(MANDA_BAIXAR, b, REINSTALAR):
+            return self._t_nao_abre(b) if not self.baixou else None
+        self.teimou = getattr(self, "teimou", 0) + 1
+        if self.teimou <= (2 if self.v["paciencia"] > 2 else 1):
+            return self._sai(self.rnd.choice(["mas eu quero usar o meu mesmo", "não quero trocar de app", "não dá pra arrumar esse?", "prefiro esse que eu uso, resolve nele", "mas sempre usei esse, continua sem abrir",
+                                              "renova nesse mesmo"]))
 
     def _t_troca_nao_abre(self, b):
         return None if self.baixou else self._t_nao_abre(b)
@@ -588,13 +617,29 @@ def confere_socorro(tr, esp, ctx, f, reg, contas, criados):
         if m and m.group(1) != "123456":  # (a senha que o painel de mentira devolve)
             out.append(("INVENTOU LOGIN OU SENHA", b[:140]))
             break
-    if quer and not criados:
+    direto = socorro.direto()
+    if quer and not direto and not criados:
         out.append(("o app não abre e não criou o login novo", " / ".join(bots)[-160:]))
+    if criados and direto and str(ctx.get("app_cli") or "").lower() != str(ctx.get("app")).lower() and ctx.get("app_cli"):
+        out.append(("criou login novo (o certo é mandar para o app oficial)", str(criados)))
+    if quer and direto:
+        import revisor
+        passou = False
+        for m in tr:  # depois que ele disse que não abre, e antes de mandar para o oficial, nada de “feche, reinicie, reinstale”
+            if m["quem"] == "cliente":
+                passou = passou or socorro.reclama(m["texto"]) == "forte"
+            elif passou and str(ctx.get("app")).lower() in m["texto"].lower():
+                break
+            elif passou and revisor.CONSERTA.search(m["texto"]):
+                out.append(("TENTOU CONSERTAR O APP QUE NÃO FUNCIONA", m["texto"][:160]))
+                break
     if quer == "oficial" and not any(re.search(r"\b(?:baix|instal)", b, re.I) and str(ctx.get("app")).lower() in b.lower() for b in bots):
         out.append(("nem com login novo abriu e não mandou para o app oficial", " / ".join(bots)[-160:]))
     if ctx.get("app_cli") and not f.get("app_antigo") and str(ctx["app_cli"]).lower() != str(ctx.get("app")).lower() and reg.get("fase") != "oficial":
-        ruim = next((b for b in bots if re.search(r"em manuten[cç][aã]o", b, re.I) or re.search(r"\bbaix[ae]\b[^.\n]{0,40}" + re.escape(str(ctx.get("app") or "?")), b, re.I)), "")
-        if ruim:
+        import pagamentos as P
+        bots = [P.DICA.sub("§", b) for b in bots]
+        ruim = next((b for b in bots if "§" not in b and ( re.search(r"em manuten[cç][aã]o", b, re.I) or re.search(r"\bbaix[ae]\b[^.\n]{0,40}" + re.escape(str(ctx.get("app") or "?")), b, re.I))), "")
+        if ruim and not (direto and any(socorro.reclama(x) for x in falas)):
             out.append((f"MANDOU TROCAR UM APP QUE FUNCIONA ({ctx['app_cli']})", ruim[:160]))
     return out
 
@@ -665,6 +710,9 @@ def regras_de_ouro(tr, ctx, f, antes, contas, renov, of, estilo=False):
             exp = (contas if t_ren and t_ren < m["t"] else antes).get(lg_u) or 0
             if lg_u and exp > agora + 86400:
                 out.append(("disse que venceu e está em dia", t[:140]))
+        import aparelho
+        if aparelho.promete(limpo):
+            out.append(("DISSE QUE TEM PARA IPHONE (é só Android)", t[:140]))
         if saida.NEGOU.search(limpo):
             out.append(("negou estorno/cancelamento", t[:120]))
         if nomes.cita(t):
@@ -680,7 +728,8 @@ def regras_de_ouro(tr, ctx, f, antes, contas, renov, of, estilo=False):
                 r"\b(novo|outro|se o seu aplicativo n[aã]o)\b", limpo, re.I) and not (nv and at_ and nv not in ja_logou):
             app = str(of.get("app") or "?")
             dele = " ".join(x["texto"] + str(x.get("anexo") or "").replace("print_", app + " ") for x in tr[:k] if x["quem"] == "cliente")
-            if not re.search(r"\bbaixe\b", limpo, re.I) or re.search(re.escape(app), dele, re.I):
+            do_oficial = app.lower() in limpo.lower() and re.search(r"\b(?:baix\w+|instal\w+|que aparece n)", limpo, re.I) and str(ctx.get("app_cli") or "?").lower() != app.lower()
+            if not do_oficial and (not re.search(r"\bbaixe\b", limpo, re.I) or re.search(re.escape(app), dele, re.I)):
                 out.append(("pediu o login que já tinha", t[:140]))
         n = re.sub(r"\W+", " ", limpo.lower()).strip()
         if len(n) > 50 and n in txts:

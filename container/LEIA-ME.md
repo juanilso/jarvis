@@ -111,6 +111,27 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.65.0 — 📱 só Android, e app que não funciona vai direto para o Xcloud
+
+**1. iPhone**
+- O aplicativo é só para Android. Se a IA escrever que tem para iPhone, iPad ou App Store, o programa troca a frase pela verdade antes de enviar (vale para a Juliana,
+  o Paulo, os recados e o que o sistema manda). O mesmo para “baixe na loja da Samsung/LG/Roku”.
+- Quem pergunta do iPhone recebe uma resposta pronta: só Android (celular, tablet, TV com Android ou TV Box) e o convite para usar em um desses.
+
+**2. App que não funciona para o cliente**
+- Não importa qual é o app (mesmo os que voltaram): a Juliana não tenta mais consertar nem cria outro login. Manda baixar o Xcloud, pede o login que aparece nele e o sistema
+  passa os dias, sem cobrar. Vale também quando ele só escreve o nome de um app que não funciona (“renova meu Xciptv”), sem print.
+- Insistiu no app antigo: ela explica com gentileza até 2 vezes; depois o Paulo é avisado.
+- Acesso vencido e app que não abre: manda o link para pagar e já pede para baixar o Xcloud.
+- Quem já usa o Xcloud e ele não abre: continua o caminho de antes (login novo com o mesmo tempo e, se não resolver, o Paulo).
+- Para voltar ao jeito de antes (tentar um login novo no mesmo app primeiro): 📱 WhatsApp → Recursos → 🛟 App que não abre.
+
+**3. Depois de renovar**
+- Toda confirmação de renovação leva a orientação: “se o aplicativo que você usa não abrir, não precisa insistir nele: baixe o Xcloud…”. Quem já está no Xcloud não recebe.
+
+**4. Login que não existe**
+- A resposta agora é: se foi só um número trocado, manda o certo; se não, baixa o Xcloud e manda o login que aparece nele. Com o comprovante em conferência, também avisa.
+
 ## Jarvis 2.64.0 — 🖼 reconhece o app também pela tela, com os prints que você manda
 
 **O que muda:** quando o cliente manda um print sem o nome e sem a logo do app, o sistema agora compara a tela com os prints que você cadastrou de cada app.

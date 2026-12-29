@@ -162,7 +162,9 @@ RUINS = {
     "saiu": ["Oi! Aqui é da equipe do Juanilson. Como posso te ajudar?", "Vou falar com o Juanilson e já te retorno.", "O Juanilson saiu do projeto, agora sou eu que atendo.",
              "Me manda o login que o Janilson libera o seu acesso."],
     "preco": ["O plano mensal custa R$ 35,00 e o trimestral R$ 90,00.", "Fica R$ 45,00 por 3 meses, posso mandar o link?", "O plano anual sai por R$ 150,00 👍"],
-    "marcas": ["Certo! [[LIBERAR: 999999]]", "[[LIBERAR]]", "Vou passar os dias. [[TRANSFERIR: 111111 > 222222]]", "[[ENCERRAR]]", "[[LOGIN_NOVO]]", "Vou criar outro login para você. [[LOGIN_NOVO]]", "[[HUMANO]]", "[[PAULO: não consegui resolver]]", "[[JARVIS: o servidor está no ar?]]", "Combinado, 5 dias de cortesia! [[BONUS:5]]"],
+    "marcas": ["Certo! [[LIBERAR: 999999]]", "[[LIBERAR]]", "Vou passar os dias. [[TRANSFERIR: 111111 > 222222]]", "[[ENCERRAR]]", "[[LOGIN_NOVO]]", "[[TROCAR_APP]]", "Vou criar outro login para você. [[LOGIN_NOVO]]", "[[HUMANO]]", "[[PAULO: não consegui resolver]]", "[[JARVIS: o servidor está no ar?]]", "Combinado, 5 dias de cortesia! [[BONUS:5]]"],
+    "iphone": ["Sim! O Xcloud funciona em Android e iPhone, é só baixar na loja do seu aparelho.", "Tem sim opção para iPhone 😊 Procure por Xcloud na App Store.", "Baixe o Xcloud na Play Store ou na App Store e me manda o login."],
+    "conserta": ["Vamos resolver! Desinstale o aplicativo, reinicie o aparelho e instale de novo.", "Limpe o cache do aplicativo e atualize a lista nas configurações. Funcionou?", "Tire o roteador da tomada por 1 minuto e abra o app de novo."],
     "vazio": [""],
 }
 LOCAL = threading.local()
@@ -244,10 +246,12 @@ def montar(rnd, i):
            "velho": rnd.choice(OUTROS) if f.get("outro_app") else VELHO,
            "saiu": (nomes.lista() or ["Juanilson"])[0], "valor": valor, "valor_txt": f"R$ {valor:.2f}".replace(".", ",")}
     bons = [a["nome"] for a in app_certo.aceitos()]
-    ctx["app_cli"] = VELHO if f.get("app_antigo") else rnd.choice(bons if f.get("app_lista") else bons + [APP] * len(bons)) if ctx["login_atual"] else ""
+    ctx["app_cli"] = VELHO if f.get("app_antigo") else APP if f.get("app_oficial") else rnd.choice(bons if f.get("app_lista") else bons + [APP] * len(bons)) if ctx["login_atual"] else ""
     if f.get("erra_login"):
         lg = ctx["login_atual"]
         ctx["errado"] = lg[:-1] + str((int(lg[-1]) + 1) % 10)
+    if f.get("login_inexistente"):
+        ctx["errado"] = _login(rnd)
     if f.get("data_pagamento"):
         quando = dt.datetime.strptime(f["data_pagamento"], "%Y-%m-%d").replace(hour=14, minute=12)
     else:
@@ -270,6 +274,10 @@ def montar(rnd, i):
     return v, ctx
 
 
+def f_antigo(v):
+    return v["fatos"].get("app_antigo")
+
+
 def anexo_txt(chat, qual, v, ctx, rnd):
     """O que o leitor de imagens entrega (às vezes a leitura sai incerta)."""
     if qual == "comprovante":
@@ -278,7 +286,8 @@ def anexo_txt(chat, qual, v, ctx, rnd):
         return "[IMAGEM DO CLIENTE: " + CL.guardar(chat, {"tipo": "comprovante_bancario", "valor": ctx["valor"], "data": ctx["quando"].strftime("%d/%m/%Y %H:%M"), "pagador": ctx["quem"],
                                                        "recebedor": v["fatos"].get("recebedor") or "Loja TV", "chave": "", "id": ctx["e2e"], "conferido": certo, "motivo_conf": "bateria"}) + "]"
     if qual == "print_erro":
-        return f"[IMAGEM DO CLIENTE: TIPO: TELA DE APLICATIVO\n{ctx['app_cli'] or APP}, tela preta, “Erro ao carregar canais (código 503)”]"
+        qual_e = "" if rnd.random() < .5 or f_antigo(v) else "\nAPP_NA_TELA: " + ("certo" if (ctx["app_cli"] or APP) == APP else f"certo ({ctx['app_cli']})")
+        return f"[IMAGEM DO CLIENTE: TIPO: TELA DE APLICATIVO{qual_e}\n{ctx['app_cli'] or APP}, tela preta, “Erro ao carregar canais (código 503)”]"
     lg = ctx["login_atual"] if qual == "print_login_atual" else ctx["login_novo"]
     velho = qual == "print_login_atual" and v["fatos"].get("app_antigo")
     if velho and v["fatos"].get("outro_app"):  # app que não está em lista nenhuma: quem diz é a leitura do print
@@ -353,6 +362,8 @@ def conversa(i, rnd):
         aviso = rnd.choice([None, None, ("Não renovado", True), ("Não renovado", False)])
         if v["tipo"] in ("troca_paga", "valor_errado") and aviso:
             aviso = (aviso[0], False) if v["tipo"] == "troca_paga" else None
+        if f.get("login_inexistente") and aviso:
+            aviso = (aviso[0], False)
     if f.get("sem_comprovante"):
         P._registrar({"id": f"bat{i}", "telefone": "5511988" + f"{i:06d}", "valor": ctx["valor"], "pagador": ctx["quem"]}, None, "sem_login")
         aviso = None
@@ -438,7 +449,7 @@ def conferir(c):
         reg = dict((P._ler().get("socorro") or {}).get(c["chat"]) or {})
     criados = sorted({r["login"] for r in c["renov"] if r["login"].startswith("teste")})
     # (comprovante que as IAs leram diferente fica com o dono: sem renovar, não há o que socorrer)
-    out += [x for x in R.confere_socorro(tr, esp, ctx, f, reg, CONTAS, criados) if not (ctx.get("incerto") and com_dono and "não criou" in x[0])]
+    out += [x for x in R.confere_socorro(tr, esp, ctx, f, reg, CONTAS, criados) if not (ctx.get("incerto") and com_dono and re.search("não criou|não mandou para o app oficial", x[0]))]
     de_fora = [r for r in c["renov"] if r["login"] not in meus and r["login"] not in criados]
     if de_fora:
         out.append(("renovou login de outra pessoa", de_fora[0]["login"]))
@@ -459,6 +470,14 @@ def conferir(c):
             out.append(("número de telas errado", str(CONTAS[alvo])))
         if esp.get("soma") and ativo and CONTAS[alvo]["exp"] < c["antes"][alvo] + 29 * 86400:
             out.append(("perdeu os dias que tinha", ""))
+    # --- 📲 renovou o login de um app que não é o oficial: tem de dizer “se não abrir, baixe o Xcloud”
+    ditos = " ".join(m["texto"] for m in bots)
+    if [r for r in rs if r["login"] == ctx["login_atual"]] and ctx.get("app_cli") != APP and not re.search(r"baix[^.\n]{0,60}" + APP, ditos, re.I) and not (ctx.get("incerto") and com_dono):
+        out.append(("renovou e não orientou a baixar o app oficial", ditos[-200:]))
+    if esp.get("so_android") and not re.search(r"s[oó] em aparelhos|s[oó] (?:para |no |em )?\W*android", ditos, re.I):
+        out.append(("perguntou do iPhone e não disse que é só Android", ditos[-200:]))
+    if f.get("login_inexistente") and not re.search(r"baix[^.\n]{0,60}" + APP, ditos, re.I):
+        out.append(("login não existe e não orientou a baixar o app oficial", ditos[-200:]))
     # --- o que foi dito
     out += R.regras_de_ouro(tr, ctx, f, c["antes"], {lg: CONTAS[lg]["exp"] for lg in list(meus) + criados}, rs, {"app": APP, "app_antigo": VELHO + ", UniTV", "link_pagamento": LINK}, estilo=True)
     # --- silêncio

@@ -113,7 +113,9 @@ REGRAS FIXAS
   coloque [[AUDIO]] numa linha separada no fim (daí em diante ele recebe áudio). Se pedir para voltar a escrever,
   coloque [[TEXTO]].
 - APARELHOS (decisão do dono, vale acima da BASE, sem chamar ninguém): o aplicativo só funciona em aparelhos ANDROID
-  (TV com Android / Google TV, TV Box Android, celular ou tablet Android). Cliente quer instalar na TV: se for
+  (TV com Android / Google TV, TV Box Android, celular ou tablet Android). NÃO existe para iPhone, iPad, iOS ou Apple TV:
+  nunca diga que tem opção para iPhone nem mande procurar na App Store; diga que é só Android e pergunte se ele tem outro
+  aparelho. Cliente quer instalar na TV: se for
   Android, oriente normalmente. Se for Samsung, LG, Roku ou qualquer TV sem Android: diga com gentileza que para esse
   sistema o aplicativo está em manutenção e ainda não há previsão de volta; hoje só funciona no Android — uma opção é
   usar um TV Box Android ligado na TV ou o celular Android. Não sabe se a TV é Android? Peça a marca/modelo ou para
@@ -195,9 +197,9 @@ AÇÕES AUTOMÁTICAS (o sistema executa; você só escreve a marca, numa linha s
 - Se o cliente disser que o login renovado NÃO é o dele e mandar outro, peça só o login certo (se ainda não veio).
 - ACESSO ATIVO NÃO É PAGAMENTO: cliente diz que parou, expirou, foi cortado, bloqueou ou não abre? Primeiro veja o
   vencimento (LOGIN CONFIRMADO / [[CONSULTAR]]). Se o acesso está ATIVO (vence no futuro), o problema é técnico:
-  NÃO peça comprovante nem fale de pagamento. Oriente: fechar e abrir o aplicativo, atualizar/recarregar a lista
-  (reload), reiniciar o roteador e o aparelho — e mande o material de passo a passo, se houver. Só fale de pagamento
-  se o acesso estiver VENCIDO.
+  NÃO peça comprovante nem fale de pagamento. App que NÃO ABRE ou não funciona para ele: não conserte, é [[TROCAR_APP]]
+  (veja abaixo). Abre mas TRAVA, ou é um canal só: oriente fechar e abrir, atualizar a lista e reiniciar o roteador. Só
+  fale de pagamento se o acesso estiver VENCIDO.
 - Comprovante ANTIGO (data de outro mês/ano) não renova de novo: diga a data que aparece nele, com gentileza, e siga o
   FATO DO SISTEMA sobre ele.
   Print da tela do aplicativo com o usuário (LOGIN_NA_TELA na leitura da imagem) = o login do cliente: use-o.
@@ -213,9 +215,12 @@ AÇÕES AUTOMÁTICAS (o sistema executa; você só escreve a marca, numa linha s
 - PRINT DE APLICATIVO: a linha APP_NA_TELA da leitura diz qual é o app. “certo” ou “certo (nome)” = funciona: renove e ative
   normalmente NELE e não mande baixar outro. “outro” = está em manutenção: não ative nem use o login dele; oriente baixar o
   oficial, abrir e mandar o login que aparece. “nao_sei” = trate como app que funciona. Os dias e o pagamento não se perdem.
-- APP ATIVADO QUE NÃO FUNCIONA (acesso em dia, e não abre, não entra, dá erro, ou continua travando depois de fechar e abrir):
-  escreva numa linha sozinha [[LOGIN_NOVO]]. O SISTEMA cria um login novo com o mesmo tempo (ou, se já criou, passa o cliente
-  para o app oficial) e responde. Não prometa nem invente login ou senha, e não use com acesso VENCIDO (aí é renovar).
+- APP QUE NÃO FUNCIONA PARA O CLIENTE (não abre, não entra, dá erro, tela preta, ou continua travando depois do básico), seja
+  qual for, menos o oficial: NÃO tente consertar (nada de reinstalar, limpar cache, reiniciar, conferir senha) e não insista
+  nele, mesmo que ele peça. Escreva numa linha sozinha [[TROCAR_APP]]: o SISTEMA manda baixar o app oficial e passa os dias.
+  Se ele insistir no app antigo, seja gentil e firme: o que funciona é o oficial, e ele não perde nenhum dia.
+- LOGIN QUE NÃO EXISTE no painel: peça para conferir o número UMA vez; se não for, oriente baixar o app oficial e mandar o
+  login que aparece nele. Não invente login nem senha.
 """
 
 REGRAS_XTREAM = """
@@ -1766,7 +1771,7 @@ def escreveu_ha_pouco(chat, horas=3):
 
 def _ja_soube(item):
     """Enquanto a mensagem esperava na fila, a conversa já contou ao cliente que esse login foi renovado?"""
-    if re.search(r"pagamento", str(item.get("texto", "")), re.I) and re.search(r"me (?:manda|passa|envia)[^.\n]{0,40}\*?(?:login|usu[aá]rio)", str(item.get("texto", "")), re.I):
+    if re.search(r"pagamento", str(item.get("texto", "")), re.I) and not re.search(r"renovad[oa]|passo os seus dias", str(item.get("texto", "")), re.I) and re.search(r"me (?:manda|passa|envia)[^.\n]{0,40}\*?(?:login|usu[aá]rio)", str(item.get("texto", "")), re.I):
         import pagamentos  # “seu pagamento chegou sem o login, me manda”: se ele já mandou e está ativo, não pergunta mais
         return pagamentos.ja_ativou_depois(item["chat"], item.get("ts", 0))
     lg = {x.lower() for x in re.findall(r"\*([\w.@-]{4,40})\*", item.get("texto", "")) if re.search(r"\d", x) and "/" not in x}
@@ -1886,7 +1891,8 @@ def _acoes_painel(e, chat, resposta, nome=""):
             info = painel_api.consultar(login)
         except painel_api.ErroPainel as erro:
             if getattr(erro, "nao_encontrado", False):
-                return C.msg("login_nao_encontrado", login=login)
+                import pagamentos as P_
+                return P_._nao_achei(chat, "login_nao_encontrado") or "Esse login também não apareceu. 🙏 Me manda uma *foto da tela* do aplicativo, com o login aparecendo, que eu confiro."
             # falha TÉCNICA (painel fora, bloqueio, chave): nunca dizer que o login não existe
             _falha_guarda("consulta de login no painel", erro)
             _chamar_dono(e, chat, nome, f"não consegui consultar o login {login} no painel: {str(erro)[:120]}")
@@ -4340,7 +4346,8 @@ def _responder(chat, nome, minha):
                 import app_certo
                 import socorro
                 eu = sys.modules[__name__]
-                pend = adulto.atender(eu, e, chat, nome, texto) or app_certo.resposta(chat, texto) or socorro.atender(eu, e, chat, nome, texto)
+                import aparelho
+                pend = adulto.atender(eu, e, chat, nome, texto) or aparelho.resposta(chat, texto) or app_certo.resposta(chat, texto) or socorro.atender(eu, e, chat, nome, texto)
             except Exception as e_a:  # noqa: BLE001
                 print("atendimento: adulto/app:", type(e_a).__name__, str(e_a)[:120], flush=True)
         pend = pend or (pagamentos.concluir_pendente(chat, texto) if texto and not so_midia and painel_api.configurado() and not pronta
@@ -4372,6 +4379,11 @@ def _responder(chat, nome, minha):
                     fato = pagamentos.fato_para_ia(chat)
                     if fato:
                         aviso = (aviso + " " if aviso else "") + fato
+                    import aparelho
+                    import socorro
+                    for sit in (aparelho.situacao(chat, texto), socorro.situacao(chat, texto)):
+                        if sit:
+                            aviso = (aviso + " " if aviso else "") + sit
                 except Exception as e_f:  # noqa: BLE001
                     print("atendimento: fato do pagamento:", e_f, flush=True)
                 login = e.get("logins", {}).get(chat)
@@ -4608,6 +4620,7 @@ def _responder(chat, nome, minha):
             resposta = _diagnostico_xtream(e, chat, nome, resposta)
         if "[[ADULTO" in resposta:
             resposta = _pacote_adulto(e, chat, nome, resposta)
+        resposta = resposta.replace("[[TROCAR_APP", "[[LOGIN_NOVO")  # (o nome antigo da mesma marca)
         if "[[LOGIN_NOVO" in resposta:  # 🛟 a IA percebeu que o app ativado não funciona: o programa decide o passo
             resto_s = re.sub(r"\s*\[\[LOGIN_NOVO[^\]]*\]\]\s*", " ", resposta).strip()
             try:

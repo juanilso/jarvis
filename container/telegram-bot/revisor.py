@@ -64,6 +64,8 @@ class _Agradece:
 
 AGRADECE = _Agradece
 
+CONSERTA = re.compile(r"\b(?:reinici\w+|reinstal\w+|desinstal\w+|limp\w+ (?:o )?(?:cache|dados)|tir\w+ da tomada|roteador|atualiz\w+ (?:a |o )?(?:lista|app|aplicativo)|recarreg\w+|dados m[oó]veis|"
+                      r"fech\w+[^.!?\n]{0,40}\babr\w+|(?:confir|confer|verifi)\w+ (?:a |o |se (?:a |o )?)?(?:senha|usu[aá]rio|internet|conex[aã]o))", re.I)
 PASSOS = [  # problema técnico com o acesso em dia: um por vez, na ordem, pulando o que já foi dito
     (r"fech\w*[^.\n]{0,40}(?:app|aplicativo)|(?:app|aplicativo)[^.\n]{0,30}fech", "Vamos resolver isso agora 👍 Feche o aplicativo por completo, espere 1 minuto e abra de novo. Me conta se a lista carregou?"),
     (r"tomada|roteador|reinici", "Agora tire da tomada o aparelho (ou desligue o celular) e o roteador por 1 minuto e ligue de novo. Depois abra o aplicativo e me diz se mudou alguma coisa?"),
@@ -265,24 +267,36 @@ def _problemas(c, resposta, sou_paulo=False):
     # comprovante que já chegou (e já foi usado)
     if (c["renovados"] or (c["comprovante"] and c["em_dia"]) or c["ag"].get("comprovante")) and not c["ag"].get("antigos") and not quer_pagar_txt(c) and P.pede_comprovante(t):
         out.append(("comprovante", "o pagamento dele JÁ foi recebido e usado: não peça comprovante. Responda ao que ele disse agora"))
+    import aparelho
+    ofer = aparelho.promete(t)
+    if ofer:
+        out.append(("aparelho", f"“{ofer[:90]}” está ERRADO: o aplicativo é só para Android (celular ou tablet Android, TV com Android, TV Box). Não existe para iPhone, iPad, iOS, App Store, nem "
+                                "loja da Samsung/LG/Roku. Diga isso com gentileza e pergunte se ele tem um aparelho Android"))
     # mandar baixar o app que ele já usa
     apps = "|".join(re.escape(x.strip()) for x in [c["of"].get("app") or "?"] + str(c["of"].get("app_antigo") or "").split(",") if x.strip())
     if (c["usa_oficial"] or c["login_do_novo"]) and not c["pedi_antigo"] and re.search(r"\b(?:baix\w+|instal\w+)\b[^.!?\n]{0,40}(?:" + apps + ")", t, re.I) and not re.search(r"reinstal|desinstal|de novo|novamente", t, re.I):
         out.append(("ja_usa", f"ele JÁ usa o {c['of']['app']}: não mande baixar nem peça o login do aplicativo novo; resolva o que ele disse"))
     import socorro
+    no_oficial = c["usa_oficial"] or c["login_do_novo"]
+    # o app dele não funciona para ele: é trocar, não consertar (nem insistir)
+    quebrou = socorro.direto() and bool(c["of"].get("app")) and not no_oficial and (c.get("socorro") == "oficial" or any(socorro.reclama(f) == "forte" for f in c["falas"][-3:]))
+    if quebrou and not RESOLVEU.search(uso) and CONSERTA.search(t) and c["of"]["app"].lower() not in t.lower() and not re.search(r"TROCAR_APP|LOGIN_NOVO", str(resposta)):
+        out.append(("conserta", f"o app dele não funciona para ele: não tente consertar (fechar, reiniciar, limpar, reinstalar, atualizar lista). Mande baixar o {c['of']['app']} e mandar o login que "
+                                "aparece nele, ou escreva só [[TROCAR_APP]] numa linha sozinha"))
     # login e senha só saem do sistema (repetir os que ele já entregou nesta conversa, pode)
     m_s = re.search(r"\bsenha\b\W{0,4}(?:(?:é|eh|e|nova|provis[oó]ria)\W{0,3})?(?=[\w@#$!-]*\d)([\w@#$!-]{3,})|\b(?:criei|gerei|fiz) (?:um |outro |seu )?(?:novo )?(?:login|acesso|usu[aá]rio)", t, re.I)
     if m_s and not (m_s.group(1) and any(m_s.group(1) in b for b in c["bots"])):
-        out.append(("login_inventado", "login e senha só quem cria é o SISTEMA: não invente. Se o acesso dele está em dia e o app não abre, escreva só [[LOGIN_NOVO]] numa linha sozinha"))
+        out.append(("login_inventado", "login e senha só quem cria é o SISTEMA: não invente. Se o app dele não abre, escreva só [[TROCAR_APP]] numa linha sozinha"))
     # vários apps funcionam: quem já tem login e não está trocando de app não é mandado baixar o oficial (o socorro.py é que decide a troca)
-    if c.get("tem_lista") and not c.get("app_bom") and (
+    condicional = bool(re.search(r"\bse\b[^.!?\n]{0,60}n[aã]o (?:abrir|funcionar|carregar|entrar)", t, re.I))  # “se não abrir, baixe o Xcloud”: é o que a gente quer que ela diga
+    if c.get("tem_lista") and not c.get("app_bom") and not quebrou and not condicional and (
             c["logins"] or any(socorro.reclama(f) or JA_CLIENTE.search(f) for f in c["falas"][-4:]) or not any(QUER_APP.search(f) for f in c["falas"][-6:])) and not c["app_velho"] and not c["migrando"] and c.get("socorro") != "oficial" and not c["usa_oficial"] \
             and re.search(r"\b(?:baix[ae]\w*|instal[ae]\w*)\b[^.!?\n]{0,40}(?:" + apps + ")", t, re.I) and not re.search(r"\b(?:trocar|mudar|outro|baix\w+|instal\w+|qual)\b", uso, re.I):
-        out.append(("app_bom", "ele não pediu aplicativo, ou já é cliente e o app dele pode ser um dos que funcionam: não mande baixar outro. Responda o que ele disse; se for problema, peça o login (se ainda não veio); está em dia e não abre, escreva [[LOGIN_NOVO]]"))
+        out.append(("app_bom", "ele não pediu aplicativo, ou já é cliente e o app dele pode ser um dos que funcionam: não mande baixar outro. Responda o que ele disse; se for problema, peça o login (se ainda não veio); o app não abre, escreva [[TROCAR_APP]]"))
     if c.get("app_bom") and c.get("socorro") != "oficial" and (re.search(r"em manuten[cç][aã]o|n[aã]o (?:funciona|d[aá] para (?:renovar|ativar)) mais|aplicativo (?:antigo|velho)", t, re.I)
-                                 or re.search(r"\b(?:baix[ae]\w*|instal[ae]\w*)\b[^.!?\n]{0,40}(?:" + apps + ")", t, re.I)) \
+                                 or (not quebrou and not condicional and re.search(r"\b(?:baix[ae]\w*|instal[ae]\w*)\b[^.!?\n]{0,40}(?:" + apps + ")", t, re.I))) \
             and not re.search(r"\b(?:trocar|mudar|outro|baixo|baixar|qual)\b", uso, re.I):
-        out.append(("app_bom", f"o app dele, {c['app_bom']}, FUNCIONA: não diga que está em manutenção nem mande baixar outro. Renove nele; se está em dia e não abre, escreva [[LOGIN_NOVO]]"))
+        out.append(("app_bom", f"o app dele, {c['app_bom']}, FUNCIONA: não diga que está em manutenção nem mande baixar outro. Renove nele; se não abre para ele, escreva [[TROCAR_APP]]"))
     if c["renovados"] and lk and lk in t and not quer_pagar_txt(c):
         out.append(("cobrou", "o pagamento dele já foi usado e o acesso está ativo: não mande link de pagamento"))
     if NAO_TEM_COMP.search(" ".join(c["falas"][-4:])) and not c["comprovante"] and P.pede_comprovante(t):
@@ -364,10 +378,14 @@ def _fatos_txt(c):
         p.append("pediu estorno" + (" e já está registrado com o responsável" if c["fase_estorno"] >= 2 else ""))
     if c.get("app_bom"):
         p.append(f"usa o app {c['app_bom']}, que FUNCIONA (não mandar trocar)")
+    import socorro
+    if socorro.direto() and c.get("socorro") != "novo" and not (c["usa_oficial"] or c["login_do_novo"]) and any(socorro.reclama(f) == "forte" for f in c["falas"][-3:]):
+        p.append(f"o app dele não abre: o certo é mandar baixar o {c['of'].get('app')} (não é erro mandar trocar)")
+    p.append("o aplicativo só existe para Android (não tem para iPhone)")
     if c.get("socorro") == "novo":
         p.append("ganhou um login novo, no lugar do que não abria: falta ele dizer se funcionou")
     elif c.get("socorro") == "oficial":
-        p.append(f"o app dele não funcionou nem com login novo: falta instalar o {c['of'].get('app')} e mandar o login de lá")
+        p.append(f"o app dele não funciona para ele: falta instalar o {c['of'].get('app')} e mandar o login de lá")
     p.append(f"app oficial: {c['of'].get('app')}; link de pagamento: {c['of'].get('link_pagamento')}")
     return "; ".join(p)
 
@@ -467,7 +485,8 @@ def proximo_passo(c, sou_paulo=False):
     if (re.search(r"o que (?:eu )?(?:fa[cç]o|devo fazer)|e agora|como (?:eu )?(?:fa[cç]o|uso|assisto)|n[aã]o entendi|me explica", uso, re.I) or (c["renovados"] and COBRANDO.search(uso))) and principal and principal in c["em_dia"] and (
             c["renovados"] or not RECLAMA.search(" ".join(c["falas"][-4:]))):
         return (f"Está tudo pronto do nosso lado ✅ O acesso *{principal['login']}* está ativo até *{principal['venc']}*. É só fechar o aplicativo, abrir de novo e assistir. "
-                "Se não abrir, me diz o que aparece na tela."), False
+                + ("Se não abrir, me diz o que aparece na tela." if c["usa_oficial"] or c["login_do_novo"] or not app else
+                   f"Se não abrir, não precisa insistir nele: baixe o {app} na Play Store (só Android) e me manda o *login* que aparece, que eu passo os seus dias para lá.")), False
     import nomes
     if nomes.pergunta(uso):
         fala_n = nomes.fala()
@@ -486,6 +505,12 @@ def proximo_passo(c, sou_paulo=False):
     if re.search(r"assin|qual (?:app|aplicativo)|que (?:app|aplicativo)", uso, re.I) and app:
         return f"O aplicativo é o {app}: baixe na Play Store e abra, ele mostra um *login* sozinho. Para pagar: {lk} . Depois me manda o comprovante e o login, que eu ativo na hora.", False
     if RECLAMA.search(" ".join(c["falas"][-4:])):
+        import socorro
+        if app and socorro.direto() and not (c["usa_oficial"] or c["login_do_novo"]) and any(socorro.reclama(f) == "forte" for f in c["falas"][-4:]):
+            if len([b for b in c["bots"][-6:] if re.search(rf"baix[^.\n]{{0,60}}{re.escape(of['app'])}", b, re.I)]) >= 2:
+                return cap(f"{oi}vou chamar o Paulo, da nossa equipe, para te ajudar a instalar passo a passo, por aqui mesmo 🙏"), True
+            return (f"Esse aplicativo não está funcionando para você, então não vamos insistir nele 👍 Baixe o {app} na Play Store (só Android), abra e me manda o *login* que aparece nele: "
+                    "eu passo os dias que você ainda tem, sem cobrar nada."), False
         for rx, fala in PASSOS:
             if not _ja_dito(c, rx) and not any(re.search(rx, f, re.I) for f in c["falas"]):
                 return fala, False
