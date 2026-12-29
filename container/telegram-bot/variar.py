@@ -39,12 +39,17 @@ ABERTA = re.compile(r"\?|\bme (manda|mande|envia|envie|passa|passe|avisa|avise|d
 DESPEDE = re.compile(r"bom proveito|aproveite|at[eé] (mais|logo|a pr[oó]xima)|bom divertimento", re.I)
 
 
+# SÓ a saudação (“Olá 👋”, “Oi Ana, tudo bem?”). Antes ia até o primeiro ponto: variada duas vezes, a mensagem “Olá 👋 Entendi, baixe o Xcloud. O logo é…”
+# perdia a frase que dizia o que fazer.
+_SAUDACAO = re.compile(r"^(?i:oi+|ol[aá]|opa)\b(?:[ ,]+(?:(?i:tudo (?:bem|certo|bom|joia))|[A-ZÀ-Ý][\wà-ÿ]*(?: [A-ZÀ-Ý][\wà-ÿ]*)?(?=[!?.,]| (?i:tudo )|\s*[👋😊🙂])))*[\s!?.,]*(?:[👋😊🙂]\s*)?")
+
+
 def _local(texto, nome=""):
     """Variação sem IA: troca saudação, emoji e fecho; às vezes quebra linha."""
     n = f" {nome}" if nome else ""
     # mensagem que PEDE algo ou que ainda não resolveu: sem “Bom proveito!”/“Até mais!” (parecia que tinha acabado)
     aberta = bool(ABERTA.search(texto))
-    corpo = re.sub(r"^(oi|ol[aá]|opa)\b[^!?.\n]*[!?.]?\s*", "", texto.strip(), flags=re.I)
+    corpo = _SAUDACAO.sub("", texto.strip())
     corpo = re.sub(r"\s*(obrigad[oa]!?|valeu!?)\s*[🙌🙏👍😉]*\s*$", "", corpo, flags=re.I)
     sau = random.choice(SAUDACOES).format(n=n)
     fim = "" if aberta else random.choice(FECHOS)

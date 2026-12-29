@@ -111,6 +111,42 @@ Antes de publicar mudanças, rode `python3 scripts/validar.py` (verifica os arqu
 - unslop (tirar a cara de IA de telas) e Floorplan são instalados pelo `jarvis-extras`.
 - Restauração: branches `versao-1.3.0` e `versao-1.4.0` no GitHub.
 
+## Jarvis 2.63.0 — 📲 vários apps voltam a ser renovados, 🛟 login novo quando o app ativado não abre
+
+**📲 Apps que funcionam** — a lista fica em 📱 WhatsApp → 🧠 Cérebro → 📱 Aplicativos e entra sozinha ao atualizar:
+
+- ✅ Renova normalmente: Playsim, FutPlay, Futebol Hoje, FunPlay Canais, SuperPlay, Canais Do Brasil TV, TabelaPlay, TV Express, TV ao vivo, MegaTV, Assist Plus TV.
+- ⭐ Oficial (o que se indica a cliente novo): Xcloud. 🔧 Em manutenção: Xciptv Play. App fora da lista continua sem ser ativado.
+- App que estava como “aceito” no cadastro e não está nessa lista passou para “em manutenção” (o que você mudar depois vale mais).
+- Entrou em manutenção ou voltou? Mude na tela, ou escreva para o Paulo: “o Playsim entrou em manutenção”, “FutPlay e MegaTV voltaram”.
+- A tela mostra também os apps de fora da lista que os clientes mandaram, com o botão ✅ Aceitar.
+
+**Como reconhece o app** — 1) o nome escrito no print; 2) sem nome, compara com as logos que você mandou (o servidor baixa e monta uma cartela); 3) não deu para saber → renova normalmente. Nomes que também são menu de qualquer app (“TV ao vivo”, “Futebol Hoje”, “Canais do Brasil”) só valem como título ou logo.
+
+Pagamento que ficou guardado porque o app estava em manutenção: quando o app volta para a lista, a revisão automática renova sozinha.
+
+**🛟 App ativado e o cliente não consegue usar**
+
+1. Não abre, não entra, dá erro, só carrega → **login novo**, já ativado com os mesmos dias e as mesmas telas. Usuário e senha vão uma vez, para o próprio cliente (pediu de novo, manda de novo).
+2. Continuou sem abrir, ou o app não tem onde digitar → **Xcloud**: ele baixa, manda o login de lá e os dias passam, sem cobrar.
+3. Já estava no Xcloud → o atendimento ajuda passo a passo e o Paulo é avisado.
+
+- Só com o acesso **em dia** (vencido é renovação). Um login novo por cliente a cada 30 dias.
+- Acabou de renovar (15 min): primeiro pede para fechar e abrir. Travando, lento ou um canal só: primeiro o básico.
+- 🚨 Aviso do momento ligado, ou mais de 15 pedidos em 30 min (100 no dia): não cria login (é o servidor) e te avisa.
+- O painel não criou o login → vai direto para o Xcloud e você recebe o motivo.
+- O login antigo continua ativo no painel (a API não desativa): a troca aparece no resumo. Se o pagamento seguinte vier com o login antigo, vai para o novo.
+- A IA não pode inventar login nem senha: o revisor barra.
+
+**Corrigido no caminho (apareceu nas simulações)**
+
+- Mensagem pronta variada duas vezes podia perder a primeira frase (“Baixe o Xcloud” sumia e ficava só “O logo é…”).
+- Comprovante “em conferência” e o aviso do banco renovou: o cliente continuava ouvindo que estava em conferência.
+- Aviso do banco sem login, com o cliente já tendo mandado o login na conversa: agora usa esse login (só quando é um só).
+- “Meu app é o Canais do Brasil **TV**” era entendido como aparelho, e o cliente era mandado baixar outro app.
+
+O laboratório, a Prova final e a bateria ganharam 4 situações e metade dos clientes simulados usa um dos apps da lista. Frases em 📱 WhatsApp → Configurar atendimento → mensagens (🛟).
+
 ## Jarvis 2.62.0 — 📲 só o app oficial é ativado, 🔞 conteúdo adulto liberado pela Juliana
 
 **📲 App oficial** — antes o programa só barrava os apps de uma lista (UniTV…); qualquer outro passava e era ativado. Agora é o contrário: só o oficial (📱 WhatsApp → 💬 Conversas → informações oficiais) é ativado por print.

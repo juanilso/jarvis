@@ -93,6 +93,14 @@ def bloco():
         itens.append(f"- APLICATIVO a indicar ao cliente: {app_texto(d).replace('*', '')}"
                      + (f". {d['app_extra']}" if d["app_extra"] else "")
                      + (f". NÃO indique mais: {d['app_antigo']}." if d["app_antigo"] else "."))
+        try:
+            import app_certo
+            bons = [a["nome"] for a in app_certo.aceitos()]
+        except Exception:  # noqa: BLE001
+            bons = []
+        if bons:
+            itens.append(f"- APPS QUE TAMBÉM FUNCIONAM (quem já usa um destes: renove e ative NELE, não mande trocar nem diga que está em manutenção): {', '.join(bons)}. "
+                         f"Cliente novo, sem app: indique o {d['app']}. Cliente com o acesso em dia e o app sem funcionar: [[LOGIN_NOVO]] (o sistema resolve).")
     if d["link_pagamento"]:
         itens.append(f"- LINK DE PAGAMENTO (para qualquer plano e quantidade de telas): {d['link_pagamento']} — sempre "
                      "que o cliente pedir para pagar/renovar ou pedir o link, mande ESTE link, sem demora. Nunca mande outro link de pagamento.")
@@ -177,9 +185,45 @@ extraia. Responda SÓ JSON: {"app": "", "desenvolvedor": "", "app_antigo": "", "
 Deixe "" o que não estiver na instrução. Instrução: """
 
 
+_VOLTOU = re.compile(r"\bvolt(?:ou|aram|a)\b|\bfuncionando\b|\bfunciona\b|\bnormaliz|sa[ií](?:u|ram) d[ae] manuten|terminou a manuten|finalizei|pode (?:voltar a )?(?:renovar|ativar)|\bt[aá] ok\b|\bliberad", re.I)
+_CAIU = re.compile(r"em manuten|n[aã]o (?:est[aá] |t[aá] )?(?:funciona|abre|abrindo|pega)|(?:t[aá]|est[aá]|segue|continua|ficou) (?:ruim|fora|parad|com problema)|\bparou\b|\bcaiu\b|n[aã]o (?:renov|ativ)|par[ae] de (?:renovar|ativar)", re.I)
+
+
+def _mudar_status(texto):
+    """“o Playsim entrou em manutenção” · “FutPlay e MegaTV voltaram” → muda o app em 🧠 Cérebro → 📱 Aplicativos. (Sem isto, “o app agora é o
+    Playsim, voltou” trocava o app OFICIAL.) Só com o nome escrito e uma direção clara; na dúvida, não mexe."""
+    try:
+        import app_certo
+        import cerebro_atend
+        if re.search(r"\b(?:oficial|padr[aã]o|principal|indi[cq]\w+)\b|\?", texto, re.I) or len(texto) > 400:
+            return []
+        mudou = []
+        for frase in re.split(r"[.!\n;]+|,? mas ", texto):
+            caiu, voltou = _CAIU.search(frase), _VOLTOU.search(frase)
+            if bool(caiu) == bool(voltou and not caiu):
+                continue
+            t = app_certo._sa(frase)
+            for a in app_certo.lista():
+                if a["status"] == "oficial" or not re.search(a["rx"], t):
+                    continue
+                if a["fraco"] and not re.search(r"(?:app|aplicativo|o)\s+(?:\W)*" + a["rx"], t):
+                    continue
+                novo = "nao_indicar" if caiu else "aceito"
+                if a["status"] != novo:
+                    cerebro_atend.app_salvar({"id": a["id"], "status": novo})
+                    mudou.append(f"{a['nome']}: " + ("em manutenção (não renovo mais nele)" if caiu else "voltou a funcionar (renovo normalmente)"))
+        return mudou
+    except Exception as x:  # noqa: BLE001
+        print("oficiais: status do app:", type(x).__name__, str(x)[:100], flush=True)
+        return []
+
+
 def aprender(texto, chamar_modelo):
     """Sua instrução (painel/WhatsApp) muda o app, o link ou um fato fixo? Atualiza e devolve o que mudou."""
     texto = str(texto or "")
+    mudou_app = _mudar_status(texto)
+    if mudou_app:
+        return mudou_app
     if not re.search(r"app|aplicativo|link|pagamento|desenvolvedor|https?://|instal|baixar|baixe", texto, re.I):
         return []
     try:

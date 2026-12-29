@@ -116,6 +116,14 @@ MENSAGENS = {
                          "aparelho você assiste (TV, TV Box, celular)? Me diz que eu te ajudo a instalar; depois é só me mandar o *login* que aparecer nele."),
     "app_parado": ("O seu acesso está ativo ✅ Quem parou foi o aplicativo: esse que você usa está *em manutenção* e não funciona mais, por isso não abre. Baixe o "
                    "{app}{aparelhos}.{visual} Abra e me manda o *login* que aparece nele (pode ser um print): eu passo os seus dias para lá, sem cobrar nada."),
+    "socorro_pedir_login": "Vou resolver isso com você agora 👍 Me manda o *login* que aparece no aplicativo, ou uma foto da tela, que eu confiro aqui na hora.",
+    "socorro_reabrir": ("Acabei de ativar o seu acesso *{login}*, e o aplicativo que já estava aberto ainda não sabe disso. 😉 Feche ele por completo, espere 1 minuto e abra de "
+                        "novo. Se continuar sem abrir, me avisa aqui que eu crio um login novo para você na hora."),
+    "socorro_novo": ("Vou resolver agora 👍 Criei um *login novo* para você, já ativado com o mesmo tempo do outro (até *{vencimento}*). {no_app}, abra a parte da *conta* ou "
+                     "*configurações*, toque em *sair* e entre com os dados abaixo. Abriu? Me conta! Se não tiver onde digitar, ou se continuar sem abrir, {depois}."),
+    "socorro_oficial": ("Entendi, então vamos resolver de vez 👍 Baixe o {app}{aparelhos}.{visual} Abra e me manda o *login* que aparece nele (pode ser um print da tela): eu passo "
+                        "{quanto} para lá, sem cobrar nada."),
+    "socorro_ok": "Que bom que deu certo! 🙌 Pode usar só o login novo (*{login}*), o antigo não precisa mais. Qualquer coisa, é só me chamar.",
     "app_errado_de_novo": ("Essa tela ainda é do aplicativo que está *em manutenção*. 🙏 Procure na loja por {app}.{visual} Instalou? Abra e me manda um print da tela dele, com o "
                            "*login* aparecendo. Se já é ele, me manda um print da tela inicial, com o nome do aplicativo."),
     "adulto_idade": "Libero sim! 👍 Só me confirma: você é o titular da conta e tem *18 anos ou mais*?",
@@ -171,6 +179,11 @@ NOMES_MENSAGENS = {
     "app_errado_enquanto": "📲 Comprovante em conferência e o print é de outro app: já ir baixando o oficial",
     "app_errado_login": "📲 O login que ele mandou é do app em manutenção: ajudar a instalar o oficial",
     "app_parado": "📲 Já renovado, mas o app dele é outro e não abre: baixar o oficial e passar os dias",
+    "socorro_pedir_login": "🛟 O app não abre e não sabemos o login: pedir",
+    "socorro_reabrir": "🛟 Acabou de renovar e não abriu: fechar e abrir antes de criar login novo",
+    "socorro_novo": "🛟 App ativado que não abre: login novo com o mesmo tempo (usuário e senha vão logo abaixo)",
+    "socorro_oficial": "🛟 O login novo não resolveu: trocar para o app oficial, passando os dias",
+    "socorro_ok": "🛟 O login novo funcionou",
     "app_errado_de_novo": "📲 Mandou de novo o print do app errado",
     "adulto_idade": "🔞 Conteúdo adulto: confirmar titular e 18 anos",
     "adulto_pedir_login": "🔞 Conteúdo adulto: pedir o login",

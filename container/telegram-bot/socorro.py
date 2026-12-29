@@ -1,0 +1,315 @@
+"""🛟 O app está ativado e o cliente não consegue usar (o dono, 28/12/2026: “criar um novo login ativado com o mesmo tempo que já existia ou que
+está renovando, e se mesmo assim não funcionar trocar para o Xcloud e seguir o padrão que já existe”).
+
+  1) “não abre” → login NOVO, já ativado com os mesmos dias e as mesmas telas; usuário e senha vão uma vez, para o próprio cliente
+  2) continuou sem abrir, ou o app dele não tem onde digitar → baixar o oficial (Xcloud); os dias passam para o login de lá (pagamentos.py)
+  3) já está no oficial e continua → a IA orienta e o Paulo é avisado
+Quem decide é o programa; a IA só aciona com [[LOGIN_NOVO]] quando percebe uma dificuldade que as palavras daqui não pegaram.
+
+Travas: só com o acesso ATIVO (vencido não é defeito: é renovar); um login novo por cliente a cada 30 dias; travando/lento ou um canal só passa
+antes pelo básico; com aviso de instabilidade ligado, ou muita gente reclamando ao mesmo tempo, não cria nada (é o servidor) e avisa o dono.
+"""
+import re
+import time
+
+VALE = 30 * 86400
+MAX_30MIN, MAX_DIA = 15, 100  # mais que isso é queda geral: criar login para todo mundo não resolve e enche o painel
+
+_NAO = r"(?:n[aã]o|nao|nem|nunca|num|ñ|n)"
+FORTE = re.compile(
+    r"\b" + _NAO + r"\b (?:\w+ ){0,3}?(?:abr\w+|funcion\w+|entr(?:a|o|ou|ei|ar)\b|carreg\w+|conect\w+|loga\w*|rod(?:a|ou|ando)\b|peg(?:a|ou|ando)\b|inici\w+|consigo (?:usar|assistir|ver|acessar|entrar|abrir))|"
+    r"\b" + _NAO + r" (?:aparec\w+|mostra|tem) (?:nada|nenhum|os canais|a lista|canal)|nada aparece|(?:canais|lista) (?:sumi\w+|desaparec\w+)|sumi\w+ (?:os canais|a lista|tudo)|"
+    r"\bsem (?:abrir|funcionar|entrar|carregar|conectar|acesso)\b|tela (?:preta|branca|azul)|parou\b|fecha(?:ndo)? sozinh|(?:fica|s[oó]|t[aá]|est[aá]|ficando) (?:s[oó] )?(?:carregando|rodando|autenticando|girando)|"
+    r"(?:login|usu[aá]rio|senha|conta|acesso) (?:\w+ ){0,2}(?:inv[aá]lid|incorret|bloquead|n[aã]o encontrad|expirad|desativad)|d[aá](?:ndo)? erro|deu erro|(?:aparece|mostra|apareceu) (?:um )?erro|"
+    r"diz que (?:t[aá]|est[aá]) (?:vencid|expirad|bloquead)|caiu (?:o |meu )?(?:app|aplicativo|acesso)|continua (?:\w+ ){0,2}(?:igual|mesma|parad|sem|fora|n[aã]o)", re.I)
+LEVE = re.compile(r"\btrav\w+|congel\w+|\blent[oa]\b|lentid|buffer|picotando|fica parando|para toda hora|cai toda hora|sem (?:som|imagem|sinal)", re.I)
+# o problema é UM canal/jogo, ou outra coisa (link, PIX, foto): login novo não resolve
+UM_SO = re.compile(r"\b(?:um|esse|este|esses|alguns?|v[aá]rios|n[oa]s?|uns) canai?s?\b|\bo canal\b|\b(?:o|um|esse|este|esses|alguns?|v[aá]rios|os|nos?) (?:jogos?|filmes?|s[eé]ries?|novela|epis[oó]dio)\b|\b(?:globo|sbt|record|sportv|espn|premiere|telecine|hbo|band)\b", re.I)
+OUTRA_COISA = re.compile(r"\b(?:link|pix|qr ?code|copia e cola|boleto|comprovante|cart[aã]o|site|p[aá]gina|foto|imagem que|[aá]udio|telefone|whats\w*)\b", re.I)
+_NAO_E_APP = re.compile(r"abrir (?:uma? )?(?:reclama|chamado|disputa|conta)|\b(?:entr|ca[ií])\w* (?:o |meu |esse )?(?:pagamento|dinheiro|valor)|(?:pagamento|dinheiro|valor) (?:ainda )?n[aã]o (?:entr|ca[ií])", re.I)
+JA_TENTEI = re.compile(r"\bj[aá] (?:\w+ ){0,2}(?:fiz|fechei|abri|reinicie[iu]|tentei|desligue[iu]|desinstalei|reinstalei|atualizei|limpei|tirei)|fiz (?:isso|tudo)|\bcontinua|n[aã]o (?:adiantou|resolveu|mudou)|"
+                       r"mesma coisa|de novo|ainda (?:n[aã]o|est[aá]|t[aá])|nada (?:mudou|ainda)|toda hora", re.I)
+_QUEIXA = re.compile(r"\b(?:app|aplicativo|tela|canais|lista)\b[^.?!\n]{0,40}\b(?:n[aã]o|ruim|problema|estranh\w+|fecha\w*|cai|caindo|erro|sumi\w+)\b|\b(?:diz|fala|aparece|mostra) que\b|n[aã]o (?:t[aá]|est[aá]) (?:dando|indo|rolando|certo)|\bproblema\b", re.I)
+SEM_ONDE = re.compile(r"n[aã]o (?:tem|tenho|acho|achei|encontr\w+|aparece|mostra|vi)\b[^.!?\n]{0,30}(?:onde|lugar|op[cç][aã]o|campo|sair|trocar|digitar|colocar|usu[aá]rio|senha|login)|n[aã]o pede|n[aã]o d[aá] (?:para|pra) (?:colocar|digitar|sair|trocar|mudar)|"
+                      r"entra (?:direto|sozinho|autom)|s[oó] (?:aparece|mostra) (?:o )?(?:n[uú]mero|login|c[oó]digo)|n[aã]o sei (?:onde|como)|\bonde\b|como (?:eu )?(?:coloco|troco|fa[cç]o)", re.I)
+NAO_DEU = re.compile(r"n[aã]o (?:deu|foi|vai|consegui|consigo|rolou|serviu|adiantou|resolveu|mudou|aceit\w+|quer)|nada (?:ainda|feito)|mesma coisa|continua|ainda n[aã]o|\binv[aá]lid|incorret", re.I)
+FUNCIONOU = re.compile(r"(?<!n[aã]o )(?<!nao )\b(?:abriu|funcionou|funcionando|deu certo|voltou|entrou|entrei|pegou|agora (?:foi|sim)|consegui|resolveu|resolvido|t[aá] (?:ok|pegando|rodando))\b", re.I)
+DE_NOVO_OS_DADOS = re.compile(r"(?:manda|envia|passa|qual|quais|repete|perdi|apaguei)\b[^.!?\n]{0,30}\b(?:login|usu[aá]rio|senha|dados|acesso)\b", re.I)
+BASICO = re.compile(r"fech[ae]\w* (?:o |e |,)|abra de novo|reinici|desligu?e|atualiz[ae] a lista", re.I)
+_ERRO_NA_TELA = re.compile(r"tela preta|\berro\b|n[aã]o foi poss[ií]vel|falha|sem conex[aã]o|inv[aá]lid|incorret|expirad|n[aã]o autoriz|bloquead", re.I)
+
+
+# ------------------------------------------------------------------ em que passo está cada cliente
+def _reg(chat):
+    import pagamentos as P
+    with P._lock:
+        r = dict((P._ler().get("socorro") or {}).get(chat) or {})
+    return r if r and time.time() - r.get("t0", 0) < VALE else {}
+
+
+def fase(chat):
+    """"" · "reabrir" · "novo" (login novo entregue) · "ok" (funcionou) · "oficial" (mandado para o app oficial)"""
+    return _reg(chat).get("fase", "")
+
+
+def _guardar(chat, **v):
+    import pagamentos as P
+    with P._lock:
+        d = P._ler()
+        s = d.setdefault("socorro", {})
+        r = s.get(chat) or {}
+        if not r or time.time() - r.get("t0", 0) >= VALE:
+            r = {"t0": time.time()}
+        t_ = v.pop("t_", None)
+        r.update(v, t=t_ or time.time())
+        s[chat] = r
+        d["socorro"] = {k: x for k, x in s.items() if time.time() - x.get("t0", 0) < VALE}
+        P._salvar(d)
+
+
+def _entregar(chat, msg, prova):
+    """Guarda o que tem de chegar ao cliente. Se ele escreveu enquanto o login era criado, a resposta é descartada (“respondo tudo junto”): sem
+    isto o login novo existia e ele nunca recebia usuário e senha. prova: trecho que mostra, na conversa, que chegou."""
+    _guardar(chat, entrega=msg, prova=prova)
+    return msg
+
+
+def _falta_entregar(at, chat):
+    r = _reg(chat)
+    if not r.get("entrega"):
+        return ""
+    if any(m.get("p") == "bot" and r.get("prova", "") in str(m.get("x", "")) and m.get("t", 0) >= r.get("t0", 0) - 5 for m in at._historico(chat)[-30:]):
+        _guardar(chat, entrega="", prova="", t_=r.get("t"))
+        return ""
+    return r["entrega"]
+
+
+def reclama(texto):
+    """"forte" (não abre, não entra, erro…), "leve" (travando, lento, um canal só) ou "" (não é reclamação do app)."""
+    import pagamentos as P
+    t = P._sem_midia(texto or "")
+    achou = ""
+    for frase in re.split(r"[.!?\n]+", t):
+        if (OUTRA_COISA.search(frase) or _NAO_E_APP.search(frase)) and not re.search(r"\b(?:app|aplicativo)\b", frase, re.I):
+            continue
+        if FORTE.search(frase) and not UM_SO.search(frase):
+            return "forte"
+        if FORTE.search(frase) or LEVE.search(frase):
+            achou = "leve"
+    if not achou:  # só o print/vídeo do erro, sem escrever nada
+        for bloco in re.findall(r"\[(?:IMAGEM|V[IÍ]DEO)[^\]]*\]", texto or "", re.I):
+            if re.search(r"TIPO:\W*TELA DE APLICATIVO|V[IÍ]DEO", bloco, re.I) and _ERRO_NA_TELA.search(bloco) and len(re.sub(r"\W", "", t)) < 60:
+                return "forte"
+    return achou
+
+
+def _queda_geral():
+    """Muitos logins novos em pouco tempo, ou aviso de instabilidade ligado: o problema é o servidor, não o login."""
+    try:
+        import aviso_momento
+        if aviso_momento.bloco():
+            return "aviso"
+    except Exception:  # noqa: BLE001
+        pass
+    import pagamentos as P
+    with P._lock:
+        ts = [x.get("criado", 0) for x in (P._ler().get("socorro") or {}).values()]
+    agora = time.time()
+    return "muitos" if sum(t > agora - 1800 for t in ts) >= MAX_30MIN or sum(t > agora - 86400 for t in ts) >= MAX_DIA else ""
+
+
+def _acesso(e, chat, texto):
+    """(login ativo deste cliente, dados do painel); (None, None) = vencido ou painel fora do ar; ("", None) = não sabemos o login dele."""
+    import painel_api
+    import pagamentos as P
+    rec = P._renovacao_recente(chat, 30 * 24) or {}
+    ordem = P._candidatos_login(P._sem_midia(texto or "")) + [rec.get("login"), (e.get("logins") or {}).get(chat)] + P._logins_da_conversa(chat)
+    vistos = set()
+    for lg in ordem[:8]:
+        lg = P._login_final(lg) if lg else ""
+        if not lg or lg.lower() in vistos:
+            continue
+        vistos.add(lg.lower())
+        try:
+            info = painel_api.consultar(lg)
+        except painel_api.ErroPainel as x:
+            if x.nao_encontrado:
+                continue
+            return None, None  # painel fora do ar: não dá para saber
+        if float(info.get("exp") or 0) > time.time() + 43200:
+            return info.get("login") or lg, info
+        return None, None  # o login dele venceu: é renovação
+    return "", None
+
+
+def _ocupado(chat, texto):
+    """O cliente está no meio de outra coisa (pagamento, estorno, troca de app): este fluxo não entra."""
+    import pagamentos as P
+    if P._ler_comprovante(texto) or P.pendente(chat) or P._pedi_antigo(chat) or P.fala_de_estorno(texto) or P._fase_estorno(chat):
+        return True
+    with P._lock:
+        ag = P._ler().get("aguardando", {}).get(chat) or {}
+    return bool(ag.get("comprovante")) and not P._renovacao_recente(chat, 48)  # (o aviso do banco renovou antes: o comprovante guardado já foi usado)
+
+
+# ------------------------------------------------------------------ o fluxo
+def atender(at, e, chat, nome, texto):
+    """A resposta pronta, ou None (segue o atendimento normal)."""
+    import app_certo
+    import atend_config as C
+    import painel_api
+    import pagamentos as P
+    if not texto or not painel_api.configurado() or not app_certo.tem_lista() or _ocupado(chat, texto):
+        return None
+    falta = _falta_entregar(at, chat)
+    if falta:
+        return falta
+    r = _reg(chat)
+    f = r.get("fase", "")
+    t = P._sem_midia(texto).strip()
+    ruim = reclama(texto)
+    if f == "novo":
+        if FUNCIONOU.search(t) and not ruim and not NAO_DEU.search(t):
+            _guardar(chat, fase="ok")
+            return C.msg("socorro_ok", login=r.get("novo", ""))
+        if DE_NOVO_OS_DADOS.search(t) and not ruim:
+            dados = next((m["x"] for m in reversed(at._historico(chat)) if m.get("p") == "bot" and re.search(r"(?im)^\W*senha\b", str(m.get("x", "")))), "")
+            if dados:
+                return "Claro! Aqui estão de novo 👇\n\n" + "\n".join(x for x in dados.splitlines() if re.match(r"\W*(?:usu[aá]rio|senha|login|user\w*|pass\w*|v[aá]lido)\b", x, re.I) and len(x) < 90)
+        if ruim or SEM_ONDE.search(t) or NAO_DEU.search(t):
+            return _para_oficial(at, e, chat, nome, texto)
+        return None
+    if f == "ok" and ruim == "forte":
+        return _para_oficial(at, e, chat, nome, texto)
+    if f in ("oficial", "ok"):
+        return None  # daqui para a frente é o padrão que já existe (baixar o oficial, passar os dias, IA e Paulo)
+    falas = [str(m.get("x", "")) for m in at._historico(chat)[-12:] if m.get("p") == "cliente" and m.get("t", 0) > time.time() - 6 * 3600]
+    if ruim != "forte" and not FUNCIONOU.search(t) and (JA_TENTEI.search(t) or NAO_DEU.search(t) or re.fullmatch(r"\W*(?:e )?nada\W*", t, re.I)) and (
+            f == "reabrir" or any(reclama(x) == "forte" for x in falas[-5:])):
+        ruim = "forte"  # “já reiniciei tudo e nada”, depois de ter dito que não abre
+    if not ruim:
+        # ele reclamou agora há pouco, a gente pediu o login e ele mandou só o login
+        if not (re.search(r"\d{4,}", t) and P._candidatos_login(t) or "LOGIN_NA_TELA" in texto) or len(re.sub(r"\W", "", t)) > 45 or not any(reclama(x) == "forte" for x in falas[-4:]):
+            return None
+        ruim = "forte"
+    bots = " ".join(str(m.get("x", "")) for m in at._historico(chat)[-10:] if m.get("p") == "bot" and m.get("t", 0) > time.time() - 86400)
+    if ruim == "leve" and not (JA_TENTEI.search(t) and BASICO.search(bots)):
+        return None  # travando/lento/um canal: primeiro o básico (a IA orienta); continuou, aí sim
+    return _novo_login(at, e, chat, nome, texto)
+
+
+def acionar(at, e, chat, nome, texto):
+    """[[LOGIN_NOVO]] escrito pela IA: o próximo passo deste cliente (com as mesmas travas), ou None."""
+    import painel_api
+    import pagamentos as P
+    if not painel_api.configurado() or _ocupado(chat, texto):
+        return None
+    # só a queixa que veio DEPOIS da última renovação (ou do último passo daqui): “meu app parou”, dito antes de resolver, não conta de novo
+    falta = _falta_entregar(at, chat)
+    if falta:
+        return falta
+    desde = max(time.time() - 86400, _reg(chat).get("t", 0), (P._renovacao_recente(chat, 24) or {}).get("ts", 0) or 0)
+    falas = [str(m.get("x", "")) for m in at._historico(chat)[-14:] if m.get("p") == "cliente" and m.get("t", 0) > desde] + [texto or ""]
+    if FUNCIONOU.search(P._sem_midia(texto or "")) and not reclama(texto):
+        return None
+    if not any(reclama(x) or _QUEIXA.search(P._sem_midia(x)) for x in falas[-7:]):
+        return None  # a IA escreveu o comando sem o cliente ter reclamado de nada (perguntou o preço, disse “obrigado”…)
+    f = fase(chat)
+    if f in ("novo", "ok"):
+        return _para_oficial(at, e, chat, nome, texto)
+    return None if f == "oficial" else _novo_login(at, e, chat, nome, texto)
+
+
+def _novo_login(at, e, chat, nome, texto):
+    import app_certo
+    import painel_api
+    import pagamentos as P
+    if _reg(chat).get("criado"):  # um login novo por cliente: o próximo passo é o app oficial
+        return _para_oficial(at, e, chat, nome, texto)
+    velho, info = _acesso(e, chat, texto)
+    if not velho:
+        ult = " ".join(str(m.get("x", "")) for m in at._historico(chat)[-6:] if m.get("p") == "bot")
+        if velho == "" and not P.PAGOU.search(P._sem_midia(texto)) and not P._no_app_antigo(chat, texto) and not P._migrando_app(chat, texto=texto) and not re.search(r"\blogin\b", ult, re.I):
+            return P._texto("socorro_pedir_login", None, "")  # sem o login não dá para saber se está em dia
+        return None
+    if app_certo.errado(velho) or (P._no_app_antigo(chat, texto) and not P._veio_do_app_novo(chat, velho, texto)):  # o app dele está em manutenção: login novo não adianta
+        ditos = [m for m in at._historico(chat)[-12:] if m.get("p") == "bot" and re.search(r"em manuten[cç][aã]o", str(m.get("x", "")), re.I)]
+        return None if len(ditos) >= 2 else P._texto("app_parado", None, "", visual=app_certo.visual())
+    app = app_certo.app_do_cliente(chat, velho, texto)
+    rec = P._renovacao_recente(chat, 1)
+    bots = " ".join(str(m.get("x", "")) for m in at._historico(chat)[-6:] if m.get("p") == "bot")
+    if rec and time.time() - rec.get("ts", 0) < 900 and fase(chat) != "reabrir" and not BASICO.search(bots + " " + P._sem_midia(texto)) and not JA_TENTEI.search(P._sem_midia(texto)):
+        _guardar(chat, fase="reabrir", app=app)  # acabou de ativar: o app aberto ainda não sabe
+        return P._texto("socorro_reabrir", None, "", login=velho)
+    geral = _queda_geral()
+    if geral:
+        if geral == "muitos":
+            P._relatar("🛟 Muitos clientes dizendo que o app não abre ao mesmo tempo: parei de criar login novo, porque parece queda do servidor. Se for, ligue o "
+                       "🚨 Aviso do momento; quando voltar ao normal, eu continuo sozinho.", "precisa", "socorro-geral")
+        return None
+    dias = int(max(1, (float(info["exp"]) - time.time()) / 86400 + 0.5))
+    tel = P._tel_completo(chat)
+    try:
+        if len(tel) < 10:
+            raise painel_api.ErroPainel("sem o telefone do cliente")
+        teste = painel_api.criar_teste(tel)
+        novo = str(teste.get("login") or "")
+        if not novo or novo.lower() == velho.lower():
+            raise painel_api.ErroPainel("o painel não devolveu um login novo")
+        ni = painel_api.consultar(novo)
+        if float(ni.get("exp") or 0) > time.time() + 3 * 86400:
+            raise painel_api.ErroPainel(f"o painel devolveu o {novo}, que já tem assinatura")
+        ren = painel_api.renovar(novo, dias=dias, conexoes=info.get("telas"), referencia=f"login novo no lugar de {velho}")
+    except painel_api.ErroPainel as x:
+        P._relatar(f"🛟 {velho}: o app não abre e não consegui criar o login novo ({str(x)[:120]}). Orientei o cliente a baixar o app oficial.", "precisa", f"socorro-{chat}")
+        return _para_oficial(at, e, chat, nome, texto, velho=velho, venc=info.get("vencimento"), app=app)
+    venc = ren.get("vencimento") or ""
+    P.esquecer_validade(novo, velho)
+    with P._lock:
+        d = P._ler()
+        d.setdefault("transferidos", {})[velho.lower()] = {"novo": novo, "dias": dias, "chat": chat, "ts": time.time(), "motivo": "app não abria"}
+        if app:
+            d.setdefault("apps_login", {})[novo.lower()] = {"ok": True, "app": app, "t": time.time(), "chat": chat, "v": 2}
+        P._salvar(d)
+    P.registrar_manual(chat, novo, venc, f"socorro-{velho.lower()}")
+    at.lembrar_login(chat, novo)
+    e.setdefault("logins", {})[chat] = novo
+    _guardar(chat, fase="novo", velho=velho, novo=novo, app=app, dias=dias, criado=time.time())
+    P._relatar(f"🛟 {velho}: o cliente não conseguia usar{' o ' + app if app else ' o app'}. Criei o login {novo} com os mesmos {dias} dia(s) (vence {venc}). O {velho} "
+               "continua ativo no painel: desative se quiser.", "ok")
+    msg = P._texto("socorro_novo", None, "", login=novo, vencimento=venc[:10], no_app=f"No *{app}*" if app else "No aplicativo",
+                   depois="me avisa que a gente te ajuda passo a passo" if app_certo.e_oficial(app) else "me avisa que eu passo você para outro aplicativo, sem perder nenhum dia")
+    dados = P._dados_acesso(teste, novo)
+    return _entregar(chat, msg + "\n\n" + dados + (f"\n📅 Válido até: {venc[:10]}" if venc else ""), dados[:60])
+
+
+def _para_oficial(at, e, chat, nome, texto, velho="", venc="", app=""):
+    import app_certo
+    import oficiais
+    import pagamentos as P
+    r = _reg(chat)
+    app = app or r.get("app") or app_certo.app_do_cliente(chat, r.get("novo") or velho, texto)
+    exp = 0
+    try:
+        import painel_api
+        if velho:
+            exp = float(painel_api.consultar(velho).get("exp") or 0)
+        else:
+            velho, info = _acesso(e, chat, texto)
+            venc, exp = (info or {}).get("vencimento") or "", float((info or {}).get("exp") or 0)
+    except painel_api.ErroPainel:
+        pass
+    dias = int(max(0, (exp - time.time()) / 86400 + 0.5))
+    if not velho or not oficiais.ler().get("app"):
+        return None
+    _guardar(chat, fase="oficial", app=app)
+    if app_certo.e_oficial(app):  # já está no oficial: não há para onde trocar
+        P._fato(chat, f"O cliente já usa o {app}, o acesso {velho} está ativo até {venc[:10]} e nem o login novo resolveu. Não crie outro login nem mande baixar o app que ele já "
+                      "tem: pergunte em qual aparelho ele assiste e o que aparece na tela, e ajude passo a passo. O Paulo já foi avisado.")
+        try:
+            import auditor
+            auditor.sinal(P._linha_do_chat(chat), chat, f"app oficial ativado ({velho}) e o cliente não consegue usar; o login novo não resolveu", "nao_resolvido", e=e)
+        except Exception as x:  # noqa: BLE001
+            print("socorro: auditor:", type(x).__name__, flush=True)
+        return None
+    return _entregar(chat, P._texto("socorro_oficial", None, "", quanto=f"os seus {dias} dias" if dias > 1 else "os seus dias", visual=app_certo.visual()), "para lá, sem cobrar nada")

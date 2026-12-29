@@ -237,6 +237,10 @@ def _texto(chave, pag=None, nome="", **v):
     try:  # 📌 {app} e {aparelhos} das mensagens prontas vêm das informações oficiais e do 🧠 cérebro
         import oficiais
         import cerebro_atend
+        if chave == "pag_comprovante_pedir_login" and "app" not in v:
+            import app_certo
+            if app_certo.tem_lista():  # “o login que aparece no Xcloud” para quem usa o Playsim: vale o app dele
+                v["app"] = "que você usa"
         v.setdefault("app", oficiais.app_texto() or "*UniTV Brasil*")
         ap = cerebro_atend.aparelhos_oficial()
         v.setdefault("aparelhos", f" (funciona em: {ap})" if ap else "")
@@ -255,7 +259,8 @@ def _texto(chave, pag=None, nome="", **v):
     of = oficiais.ler()
     if of["app"] and of["app"].lower() in base.lower():
         fatos.append(of["app"])
-    return oficiais.corrigir(variar.personalizar(base, fatos, nome))  # 📌 app/link oficiais
+    # 🛟 passo a passo (login novo, trocar de app): só a saudação varia; a IA resumia e perdia a instrução
+    return oficiais.corrigir(variar.personalizar(base, fatos, nome, usar_ia=not chave.startswith("socorro_")))  # 📌 app/link oficiais
 
 
 def _valor(txt):
@@ -908,8 +913,17 @@ def fala_da_trava(chat, sou_paulo=False):
             "de outro jeito.")
 
 
-TV = re.compile(r"\btv\b|televis|smart|fire ?stick|tv ?box|roku|n[aã]o (tem|acho|encontro|aparece|vejo)[^.]*perfil|"
-                r"outro (app|aplicativo)|n[aã]o tem (essa|esta) op", re.I)
+class _NaTv:
+    """O cliente fala do APARELHO (TV, Fire Stick…). “Uso o Canais do Brasil TV” é nome de app: sem esta conta, quem pagou ouvia “baixe outro”."""
+    rx = re.compile(r"\btv\b|televis|smart|fire ?stick|tv ?box|roku|n[aã]o (tem|acho|encontro|aparece|vejo)[^.]*perfil|"
+                    r"outro (app|aplicativo)|n[aã]o tem (essa|esta) op", re.I)
+
+    def search(self, texto):
+        import app_certo
+        return self.rx.search(app_certo.sem_nomes(texto or ""))
+
+
+TV = _NaTv()
 
 
 NAO_SEI = re.compile(r"n[aã]o (sei|lembro|me lembro|acho|encontr\w*|consigo (achar|encontrar|ver|lembrar)|tenho|sei qual)[^.?!]{0,40}"
@@ -1281,7 +1295,7 @@ def _sem_pagamento(chat, texto):
             _fato(chat, f"ACESSO ATIVO: o login {login} está ativo até {info.get('vencimento')}. NÃO é problema de "
                         "pagamento: não peça comprovante nem mande link de pagamento. É técnico: oriente fechar e abrir o "
                         "app, atualizar/recarregar a lista, reiniciar roteador e aparelho (siga o AVISO DO MOMENTO e os "
-                        "materiais, se houver).")
+                        "materiais, se houver). Fez isso e continua? Escreva [[LOGIN_NOVO]] numa linha sozinha: o sistema cria outro login com o mesmo tempo.")
         import atendimento
         atendimento.lembrar_login(chat, login)
         return None
@@ -1620,13 +1634,19 @@ def _migrando_app(chat, n=16, texto=""):
         return False
     if _pedi_antigo(chat):
         return True
+    import app_certo
+    import socorro
+    tem_lista = app_certo.tem_lista()
+    if tem_lista and socorro.fase(chat) != "oficial" and app_certo.usa_aceito(chat, texto):
+        return False  # o app dele é um dos que funcionam (Playsim…): não é troca, mesmo que antes tenham mandado baixar o oficial
     velhos = _velhos(of)
+    # com vários apps funcionando, “não abre mais” não quer dizer app antigo (o socorro.py cuida); “versão não é mais suportada”, sim
+    sinal = r"vers[aã]o (antiga|velha)|desatualiz|n[aã]o (é|e) mais suportad" + ("" if tem_lista else r"|n[aã]o (funciona|abre|carrega) mais|parou de funcionar")
     for m in hist:
         x = str(m.get("x", "")).lower()
         if m.get("p") == "bot" and of["app"].lower() in x and re.search(r"baix|instal|download|troc", x):
             return True
-        if m.get("p") == "cliente" and (any(v in x for v in velhos) or re.search(
-                r"vers[aã]o (antiga|velha)|n[aã]o (funciona|abre|carrega) mais|parou de funcionar|desatualiz|n[aã]o (é|e) mais suportad", x)):
+        if m.get("p") == "cliente" and (any(v in x for v in velhos) or re.search(sinal, x)):
             return True
     return False
 
@@ -1836,8 +1856,10 @@ def transferir_se_der(chat, texto="", novo=None):
     except Exception:  # noqa: BLE001
         pass
     vistos, novos, com_dias, agora = set(), [], [], time.time()
+    with _lock:
+        ja_passou = set(_ler().get("transferidos") or {})
     for lg in logins[:9]:
-        if not lg or lg.lower() in vistos:
+        if not lg or lg.lower() in vistos or lg.lower() in ja_passou:  # (os dias deste já foram para outro login)
             continue
         vistos.add(lg.lower())
         try:
@@ -1883,8 +1905,12 @@ def _no_app_antigo(chat, texto=""):
         return False
     if not app or any(app in f for f in falas):
         return False
-    return any(v in f for v in velhos for f in falas) or any(re.search(
-        r"(app|aplicativo)[^.?!\n]{0,25}(parou|n[aã]o (abre|funciona|entra|carrega))|vers[aã]o (antiga|velha)|n[aã]o (é|e) mais suportad", f) for f in falas)
+    import app_certo
+    tem_lista = app_certo.tem_lista()
+    if tem_lista and app_certo.usa_aceito(chat, texto):
+        return False
+    sinal = r"vers[aã]o (antiga|velha)|n[aã]o (é|e) mais suportad" + ("" if tem_lista else r"|(app|aplicativo)[^.?!\n]{0,25}(parou|n[aã]o (abre|funciona|entra|carrega))")
+    return any(v in f for v in velhos for f in falas) or any(re.search(sinal, f) for f in falas)
 
 
 def _passo_app_novo(chat, login):
@@ -1923,6 +1949,10 @@ def _dica_app(chat, login):
         app = (of.get("app") or "").strip()
         if not app or app_certo.certo(login):
             return ""
+        if app_certo.tem_lista():  # vários apps funcionam: em vez de mandar trocar, deixa a porta aberta (o socorro.py resolve se não abrir)
+            if chat and any("resolvo na hora" in str(m.get("x", "")) for m in atendimento._historico(chat)[-20:] if m.get("p") == "bot"):
+                return ""
+            return "\n\nSe o aplicativo não abrir, me avisa aqui que eu resolvo na hora. 😉"
         for m in (atendimento._historico(chat)[-40:] if chat else []):
             x = str(m.get("x", "")).lower()
             if (m.get("p") == "cliente" and app.lower() in x) or "passo os seus dias" in x:
@@ -2955,11 +2985,13 @@ def atender_cliente(chat, texto):
         if TECNICO.search(sm) or APP_NOVO.search(sm) or (ja_disse and not status_q):
             # “o app parou, posso baixar o novo?” depois da renovação: a mensagem pronta repetia “já foi renovado”
             # duas vezes e ignorava a pergunta. A IA responde, sabendo o que já foi feito.
+            import app_certo
             import oficiais
             of = oficiais.ler()
             _fato(chat, f"JÁ FEITO: o pagamento de {valor} renovou o login {p['login']} até {venc} (o cliente já foi "
                         "avisado; não repita a confirmação). Responda a pergunta dele agora."
-                        + (f" Se o app que ele usa parou ou ele quer o app novo: oriente instalar o {of['app']}"
+                        + (" Se ele disser que o app não abre ou não funciona, escreva [[LOGIN_NOVO]] numa linha sozinha: o sistema resolve." if app_certo.tem_lista() else
+                           f" Se o app que ele usa parou ou ele quer o app novo: oriente instalar o {of['app']}"
                            + (f" (desenvolvedor {of['desenvolvedor']})" if of.get("desenvolvedor") else "")
                            + " e mandar o login que aparece nele; o sistema passa os dias para o login novo, sem cobrar."
                            if of.get("app") else ""))
@@ -3190,6 +3222,49 @@ def liberar(login, pag, ja_conferido=None, chat=None, retentativa=False, dono=Fa
                 f"⚠️ renove manualmente: {e} (vence {info.get('vencimento')})", False)
 
 
+def _comprovante_atendido(chat, login, pag):
+    """O aviso do banco renovou, e este cliente tinha um comprovante guardado (“está em conferência com o responsável”): é o mesmo pagamento. Sem
+    isto ele continuava ouvindo “ainda está em conferência” com o acesso já renovado, e o comprovante podia renovar de novo."""
+    with _lock:
+        d = _ler()
+        ag = d.get("aguardando", {}).get(chat) or {}
+        c = ag.get("comprovante")
+        if not c or (c.get("conferido") and pag.get("valor") and abs(float(c.get("valor") or 0) - float(pag["valor"])) > .01):
+            return  # valor confirmado e diferente: são dois pagamentos
+        d.setdefault("comprovantes", {}).setdefault(_impressao(c), {
+            "login": login, "chat": chat, "valor": c.get("valor"), "tel": _tel_do_chat(chat), "pagador": c.get("pagador"), "data": c.get("data"),
+            "id": c.get("id"), "ts": time.time(), "conciliado": str(pag["id"]), "conferido": c.get("conferido"), "leitura": c.get("leitura"),
+            "recebedor": c.get("recebedor"), "meu_pix": True})
+        d["aguardando"].pop(chat, None)
+        _salvar(d)
+
+
+def _unico_login_da_conversa(chat, horas=48):
+    """(login, dados) quando o cliente deste telefone mandou UM login só, que existe, nas últimas horas. Dois logins, troca de app no meio ou app em
+    manutenção: não adivinha (o fluxo pergunta)."""
+    import app_certo
+    import atendimento
+    import painel_api
+    if not painel_api.configurado() or _pedi_antigo(chat) or _migrando_app(chat) or _pediu_o_dinheiro(chat):
+        return None, None
+    corte, achados = time.time() - horas * 3600, {}
+    for m in atendimento._historico(chat)[-30:]:
+        if m.get("p") != "cliente" or m.get("t", 0) < corte:
+            continue
+        for lg in _candidatos_login(_sem_midia(m.get("x", ""))):
+            if not re.search(r"\d", lg) or lg.lower() in achados:
+                continue
+            try:
+                achados[lg.lower()] = _consultar_cache(lg)
+            except Exception as x:  # noqa: BLE001
+                if not getattr(x, "nao_encontrado", False):
+                    return None, None  # painel fora do ar: não dá para saber se é um só
+    if len(achados) != 1:
+        return None, None
+    lg, info = next(iter(achados.items()))
+    return (None, None) if app_certo.errado(lg) else (info.get("login") or lg, dict(info))
+
+
 def processar(texto, fonte="telegram", forcar=False):
     """Processa a mensagem de pagamento. Devolve um dict com o que foi feito. forcar=True processa mesmo se o #id
     já passou (use só se ele NÃO foi renovado: “/pagamentos refazer …”)."""
@@ -3275,6 +3350,19 @@ def processar(texto, fonte="telegram", forcar=False):
                     _salvar(d)
             except painel_api.ErroPainel:
                 chat_ag = None
+    if not login and chat and not app_ruim and pag.get("renovou") != "sim":  # o aviso veio sem login, mas ele acabou de mandar aqui na conversa
+        unico, info_u = _unico_login_da_conversa(chat)
+        if unico:
+            login, info = unico, info_u
+    if login and pag.get("renovou") != "sim":  # 🛟 este login foi trocado por um novo porque o app não abria: o pagamento vai para o que ele usa agora
+        with _lock:
+            trocado = ((_ler().get("transferidos") or {}).get(login.lower()) or {}).get("motivo") == "app não abria"
+        if trocado:
+            try:
+                atual = _login_final(login)
+                login, info = atual, painel_api.consultar(atual)
+            except painel_api.ErroPainel:
+                pass
     comp = _conciliar(pag, login)
     if comp:  # já renovei pelo comprovante: só concilia (não renova duas vezes)
         _registrar(pag, comp["login"], "renovado", None, None)
@@ -3301,6 +3389,8 @@ def processar(texto, fonte="telegram", forcar=False):
         msg, resumo, ok = liberar(login, pag, info, chat=(chat_ag or chat) if (ativo or chat_ag) else None)
         if chat_ag or chat:
             atendimento.lembrar_login(chat_ag or chat, login, pag["telefone"])
+            if ok:
+                _comprovante_atendido(chat_ag or chat, login, pag)
         if chat_ag:  # o cliente está esperando: avisa ele mesmo no modo passivo
             with _lock:
                 d = _ler()
@@ -3340,7 +3430,7 @@ def processar(texto, fonte="telegram", forcar=False):
             if venc_n:
                 msg = _texto("pag_aviso_renovado", None, nome, login=login, vencimento=venc_n,
                              valor=f"R$ {pag['valor']:.2f}".replace(".", ",") if pag.get("valor") else "seu pagamento")
-                if "passo os seus dias" not in msg:
+                if "passo os seus dias" not in msg and "que eu resolvo" not in msg:
                     msg += _dica_app(chat, login)
         # acabou de pagar (mesmo de madrugada): a confirmação sai agora, não às 8h
         enviado = _avisar_cliente(msg, agora=_pagou_agora(pag), linha=linha_c)[0]
@@ -3426,7 +3516,7 @@ def _avisar_renovado(pag, login, info, chat=""):
         msg = _texto("pag_aviso_renovado", None, nome, valor=valor, login=login, vencimento=info["vencimento"])
     else:
         msg = _texto("pag_app_renovado", None, nome, valor=valor)
-    if "passo os seus dias" not in msg:
+    if "passo os seus dias" not in msg and "que eu resolvo" not in msg:
         msg += _dica_app(chat or (linha[2] if linha else ""), login)
     enviado, alvo = _avisar_cliente(msg, tel=pag.get("telefone") or "", chat=chat, agora=_pagou_agora(pag), linha=linha)
     if alvo and not enviado.startswith("⚠️"):
@@ -3776,10 +3866,13 @@ def _teste_e_ativar(chat, pag, motivo):
     venc = m_v.group(1).strip() if m_v else ""
     texto = _texto("pag_acesso_novo", None, _nome_para(chat, pag.get("pagador")), login=login, vencimento=venc,
                    ate=f" (até *{venc}*)" if venc else "")
+    return f"{texto}\n\n{_dados_acesso(teste, login)}" + (f"\n📅 Válido até: {venc}" if venc else "")
+
+
+def _dados_acesso(teste, login):
+    """Usuário e senha do acesso recém-criado, do jeito que o painel mandou (não passam pelo texto variado), sem a validade do teste."""
     cred = teste.get("mensagem") or f"Usuário: {login}"
-    # usuário e senha vão do jeito que o painel mandou (não passam pelo texto variado), com a validade nova
-    cred = re.sub(r"(?im)^(?!.*(usu[aá]rio|senha|login|user|pass)).*(v[aá]lid|vence|expira|teste).*$\n?", "", cred).strip()
-    return f"{texto}\n\n{cred}" + (f"\n📅 Válido até: {venc}" if venc else "")
+    return re.sub(r"(?im)^(?!.*(usu[aá]rio|senha|login|user|pass)).*(v[aá]lid|vence|expira|teste).*$\n?", "", cred).strip()
 
 
 def _trocar_para_unitv(chat, texto):

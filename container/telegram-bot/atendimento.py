@@ -210,9 +210,12 @@ AÇÕES AUTOMÁTICAS (o sistema executa; você só escreve a marca, numa linha s
   vez que ele é o titular e maior de 18 anos. Confirmado e com o login dele conhecido/confirmado, escreva numa linha
   sozinha [[ADULTO:login]] (o sistema libera e responde). Para tirar: [[ADULTO_REMOVER:login]]. Nunca diga que liberou por
   conta própria, nunca inclua em login que não seja o desta conversa e nunca mostre senha.
-- PRINT DE APLICATIVO: a linha APP_NA_TELA da leitura diz se é o app oficial (certo), outro app ou nao_sei. Só ativamos e
-  renovamos no app OFICIAL. Se for “outro”, ele está em manutenção: não ative, não use o login dele para renovar; oriente
-  baixar o oficial, abrir e mandar o login que aparece. Os dias e o pagamento do cliente não se perdem.
+- PRINT DE APLICATIVO: a linha APP_NA_TELA da leitura diz qual é o app. “certo” ou “certo (nome)” = funciona: renove e ative
+  normalmente NELE e não mande baixar outro. “outro” = está em manutenção: não ative nem use o login dele; oriente baixar o
+  oficial, abrir e mandar o login que aparece. “nao_sei” = trate como app que funciona. Os dias e o pagamento não se perdem.
+- APP ATIVADO QUE NÃO FUNCIONA (acesso em dia, e não abre, não entra, dá erro, ou continua travando depois de fechar e abrir):
+  escreva numa linha sozinha [[LOGIN_NOVO]]. O SISTEMA cria um login novo com o mesmo tempo (ou, se já criou, passa o cliente
+  para o app oficial) e responde. Não prometa nem invente login ou senha, e não use com acesso VENCIDO (aí é renovar).
 """
 
 REGRAS_XTREAM = """
@@ -253,7 +256,14 @@ def _historico(chat):
     except (OSError, json.JSONDecodeError):
         return []
     limite = time.time() - GUARDA_SEG
-    return [m for m in msgs if m.get("t", 0) > limite]
+    msgs = [m for m in msgs if m.get("t", 0) > limite]
+    if any("APP_NA_TELA:" in str(m.get("x", "")) for m in msgs):  # 📲 a lista de apps que funcionam muda: a leitura antiga é relida com a de hoje
+        try:
+            import app_certo
+            msgs = [dict(m, x=app_certo.reler(str(m["x"]))) if "APP_NA_TELA:" in str(m.get("x", "")) else m for m in msgs]
+        except Exception as x:  # noqa: BLE001
+            print("atendimento: reler app:", type(x).__name__, flush=True)
+    return msgs
 
 
 # ------------------------------------------------------------------ 💬 caixa de conversas do painel
@@ -3161,11 +3171,41 @@ def _guia_app():
         return ""
 
 
-def _marcar_app(chat, desc, ocr=""):
-    """📲 A tela é do app oficial? Escreve a resposta certa na leitura e guarda de qual app é cada login."""
+PEDIDO_LOGO = ("A PRIMEIRA imagem foi mandada por um cliente. A ÚLTIMA imagem é uma cartela com logos de aplicativos de TV, cada uma com um número embaixo. Alguma dessas logos aparece "
+               "na imagem do cliente (como logo do aplicativo, ícone ou marca na tela)? Compare desenho, letras e cores; parecido não basta. Responda SÓ uma linha: LOGO: <número> — "
+               "ou LOGO: NENHUMA (dá para ver uma logo de app, e não é nenhuma delas) — ou LOGO: NAO_SEI (não há logo visível, ou está ilegível).")
+
+
+def _qual_logo(imagens):
+    """🖼 Print de app sem o nome escrito: compara com as logos que o dono mandou. Devolve o nome, "" (nenhuma) ou None (não deu para saber)."""
+    import cerebro_atend
+    cart, itens = cerebro_atend.cartela()
+    if not cart or not imagens:
+        return None
+    r = ""
+    try:
+        for m_v in modelos_visao()[:2]:
+            cont = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": b}} for b in (imagens[0], cart)]
+            try:
+                r = _chamar_modelo("Você compara logos de aplicativos com precisão e só responde o que foi pedido.",
+                                   [{"role": "user", "content": cont + [{"type": "text", "text": PEDIDO_LOGO}]}], max_tokens=40, tempo=45, modelos=[m_v])
+            except ErroModelo:
+                continue
+            if "LOGO:" in (r or ""):
+                break
+    except Exception as x:  # noqa: BLE001
+        print("atendimento: comparar logos:", type(x).__name__, flush=True)
+    m = re.search(r"LOGO:\W*(\d{1,2}|NENHUMA)", r or "", re.I)
+    if not m:
+        return None
+    return dict(itens).get(int(m.group(1))) if m.group(1).isdigit() else ""
+
+
+def _marcar_app(chat, desc, ocr="", imagens=None):
+    """📲 De qual app é a tela? Escreve a resposta certa na leitura e guarda de qual app é cada login."""
     try:
         import app_certo
-        desc = app_certo.conferir(desc, ocr)
+        desc = app_certo.conferir(desc, ocr, (lambda: _qual_logo(imagens)) if imagens else None)
         app_certo.registrar(chat, desc)
     except Exception as x:  # noqa: BLE001
         print("atendimento: app da tela:", type(x).__name__, str(x)[:100], flush=True)
@@ -3843,7 +3883,7 @@ def ler_midia(dados, chat, guardar=None, para_coach=False):
                                                                           r"c[oó]digo|aplicativo|\bapp\b|iptv|tela", desc, re.I):
                 desc += _segunda_olhada_login(imgs)  # 👀 tela de app sem login achado: outra IA procura só o usuário
             if not figurinha and not e_comprovante:
-                desc = _marcar_app(chat, _sem_login_inventado(desc, imgs), t_ocr)
+                desc = _marcar_app(chat, _sem_login_inventado(desc, imgs), t_ocr, imgs)
             return f"[{'FIGURINHA' if figurinha else 'IMAGEM'} DO CLIENTE: {desc.strip()}]"
         if tipo.startswith("video/"):
             fala = ""
@@ -4211,10 +4251,12 @@ def _responder(chat, nome, minha):
         em_estorno = bool(c_sai) and pagamentos._pediu_o_dinheiro(chat)
         pend = None
         if texto and not so_midia and painel_api.configurado() and not pronta and not em_estorno:
-            try:  # 🔞 pedido de conteúdo adulto: a API do painel libera na hora · 📲 print de outro app: baixar o oficial
+            try:  # 🔞 conteúdo adulto: a API libera na hora · 📲 print de app em manutenção: baixar o oficial · 🛟 ativado e não abre: login novo
                 import adulto
                 import app_certo
-                pend = adulto.atender(sys.modules[__name__], e, chat, nome, texto) or app_certo.resposta(chat, texto)
+                import socorro
+                eu = sys.modules[__name__]
+                pend = adulto.atender(eu, e, chat, nome, texto) or app_certo.resposta(chat, texto) or socorro.atender(eu, e, chat, nome, texto)
             except Exception as e_a:  # noqa: BLE001
                 print("atendimento: adulto/app:", type(e_a).__name__, str(e_a)[:120], flush=True)
         pend = pend or (pagamentos.concluir_pendente(chat, texto) if texto and not so_midia and painel_api.configurado() and not pronta
@@ -4482,6 +4524,20 @@ def _responder(chat, nome, minha):
             resposta = _diagnostico_xtream(e, chat, nome, resposta)
         if "[[ADULTO" in resposta:
             resposta = _pacote_adulto(e, chat, nome, resposta)
+        if "[[LOGIN_NOVO" in resposta:  # 🛟 a IA percebeu que o app ativado não funciona: o programa decide o passo
+            resto_s = re.sub(r"\s*\[\[LOGIN_NOVO[^\]]*\]\]\s*", " ", resposta).strip()
+            try:
+                import socorro
+                msg_s = socorro.acionar(sys.modules[__name__], e, chat, nome, texto)
+            except Exception as e_so:  # noqa: BLE001
+                print("atendimento: login novo:", type(e_so).__name__, str(e_so)[:120], flush=True)
+                msg_s = None
+            if msg_s:
+                resposta = pend = msg_s
+            else:  # não era caso (vencido, já trocou…): vale o que ela escreveu, ou o passo que o sistema sabe
+                if re.search(r"\b(?:login|acesso|usu[aá]rio)\b", resto_s, re.I):
+                    resto_s = ""  # “vou criar outro login para você”: não vou
+                resposta = resto_s or _passo_do_sistema(chat, _contexto_revisor(chat, texto), PAPEL == "auditor") or "Me conta o que aparece na tela quando você abre o aplicativo? Pode mandar uma foto 👍"
         if "[[DIFICULDADE" in resposta:
             resposta = _dificuldade(e, chat, nome, resposta, texto)
         if "[[PAULO" in resposta:  # 🕵️ a Juliana chama o Paulo (auditor) para assumir

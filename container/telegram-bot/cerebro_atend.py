@@ -162,31 +162,178 @@ def _app_id(nome):
     return re.sub(r"[^a-z0-9]+", "-", str(nome or "").lower()).strip("-")[:40] or uuid.uuid4().hex[:8]
 
 
+# 📲 Os apps do dono (28/12/2026): (nome, título na loja, status, logo). “aceito” = funciona e é renovado; “nao_indicar” = em manutenção.
+_L = "https://play-lh.googleusercontent.com/"
+APPS_DONO = (
+    ("Playsim", "Playsim: Canais de TV", "aceito", _L + "CX4fLxAr-Ubx2JDULapEg_NfTWARqBSbT2ehnfNhnozUqJXsNfgLUuoqMzWrS3IALKb6Rrl1_QRZ3Bmk60W1=w480-h960-rw"),
+    ("FutPlay", "FutPlay: Futebol e Canais", "aceito", _L + "L_AfD79ie6VD2_lhKuLBm19RmPosOVgMiKzT5j396LoaPucxMBB5GZ9-2bAurgcC3VXxs9_BJu3-oKH_za-rIx0=w480-h960-rw"),
+    ("Futebol Hoje", "Futebol Hoje: Transmissão", "aceito", _L + "pelQEWqOWJ_wk6nr7ag_NrwTbopvqJZomg3-xR2rqib76GG2TrazkAXnDr7QA9xfsmoSP3SHzMIex7xyPiXu=w480-h960-rw"),
+    ("FunPlay Canais", "FunPlay Canais: Streaming e TV", "aceito", _L + "0D9t2K4i-yyjLV6U-JyauGMJ6LWATu2KQK0l4eXidPXnHnv0EOpOKmKZ2uKfAultERC15ldQqM7AR_F3YycUiA=w480-h960-rw"),
+    ("SuperPlay", "SuperPlay: Streaming e TV", "aceito", _L + "nMW_PBWAYhZxvdulwc1OBteKvaKjTr0tiUL6GyAg5V0eJTX854Z2hERNypC6sMIZdYik590ROAWzh_NCoTGKCA=w480-h960-rw"),
+    ("Canais Do Brasil TV", "Canais Do Brasil TV", "aceito", ""),
+    ("TabelaPlay", "TabelaPlay: Futebol Tempo Real", "aceito", _L + "iAI5NWmh1-3VOxnjWFSo6AD3KniLZ8w_xcR2qxe-c9NefdgL8lUfjMmTKLGCD6rFMQq0OUFn1aePhSnalBdGVw=w480-h960-rw"),
+    ("TV Express", "TV Express", "aceito", _L + "INBJ2oPsXoI5tzznbFqfTaCfeqQMDJMSYrLrfTwpn4nFATq3kzH_3Ba9QFyhvkg4On10VeeMhQoslXkgJlWL=w480-h960-rw"),
+    ("TV ao vivo", "TV ao vivo: TV Aberta online", "aceito", _L + "jtMX55hAujXaCyXa2oQrJmLOVjmYH52Kr-UIy_YqL3bVEqUjnyFo5I_Wxj97s87c_xh9srq-P5jMXQJNOZ1lZw=w480-h960-rw"),
+    ("MegaTV", "MegaTV: Canais e Streaming", "aceito", _L + "PhmGtRTYdoCELdtHh8vzUBXf1qfLJAfjm_aUI0bH_2ivYm7Xvp1AgLlziYnYR9_lV-FOf4xpdhhW2mZFh1bOUg=w480-h960-rw"),
+    ("Assist Plus TV", "Assist Plus TV: Canais ao Vivo", "aceito", _L + "oqMvgsgYcxyW_LfyrgQ8mrcmaRWNjzMPHcAnkbf343ty4NYOZE95ADLNLxuJnD-xlyRvYoQMi-1Wd0bWVaP8=w480-h960-rw"),
+    ("Xciptv Play", "Xciptv Play: Canais de TV", "nao_indicar", _L + "HuAW0qCTsMhvZgcTylfZZBwIuL7ZSK1toqhvcZWXOTczW7tlmXCtHXwU80UesUJ8Eib044UBcxKJyzsE_eo79w=w480-h960-rw"),
+)
+XCLOUD_LOGO = _L + "MdT_w82N6zbGONHOVCGvBeluU1rKebAEVOBN82EAIr_dRI_YPvB5nrHlS7dDDtFASbspIMtIett64EA0P6RfvA=w480-h960-rw"
+APPS_V = "20261228"
+_semeado = {"arq": ""}
+
+
+def _junto(nome):
+    """“Mega TV”, “MegaTV” e “mega-tv” são o mesmo app."""
+    return re.sub(r"[^a-z0-9]", "", str(nome or "").lower().translate(str.maketrans("áàâãéêíóôõúç", "aaaaeeiooouc")))
+
+
+def _semear():
+    """Uma vez: põe a lista de apps que o dono mandou em 28/12/2026. O que ele mudar depois no painel vale mais."""
+    if _semeado["arq"] == ARQ:
+        return
+    import oficiais
+    with _trava:
+        d = _ler()
+        if d.get("apps_v") != APPS_V:
+            of, agora = oficiais.ler(), time.time()
+            por = {_junto(a.get("nome")): a for a in d["apps"].values()}
+            lista = [(n, t, s, lg) for n, t, s, lg in APPS_DONO]
+            if re.search(r"x\s?cloud", of["app"], re.I):
+                lista.append((of["app"], "Xcloud TV: Streaming Player", "oficial", XCLOUD_LOGO))
+            nomes = {_junto(n) for n, *_x in lista} | {_junto(t) for _n, t, *_x in lista}
+            for a in d["apps"].values():  # “aceito” sem estar na lista dele: era o padrão do cadastro, e ele disse que o resto não funciona
+                if a.get("status") == "aceito" and _junto(a.get("nome")) not in nomes:
+                    a["status"] = "nao_indicar"
+                    _evento(d, f"📱 {a.get('nome')}: fora da lista de apps que funcionam, ficou como “não indicar”")
+            for nome, titulo, status, logo in lista:
+                a = por.get(_junto(nome)) or por.get(_junto(titulo))
+                if not a:
+                    a = {"id": _app_id(nome), "nome": nome, "prints": [], "links": [], "t": agora}
+                    if status == "oficial":
+                        a["desenvolvedor"] = of["desenvolvedor"]
+                    d["apps"][a["id"]] = a
+                a.update(status=status, titulo=titulo, atualizado=agora)
+                if logo and not a.get("logo"):
+                    a["logo"] = logo
+            d["apps_v"] = APPS_V
+            _evento(d, f"📱 lista de apps do dono: {sum(1 for x in lista if x[2] == 'aceito')} voltaram a ser renovados, Xciptv Play em manutenção")
+            _salvar(d)
+        _semeado["arq"] = ARQ
+    _sincronizar_oficiais()
+
+
 def apps():
+    try:
+        _semear()
+    except Exception as x:  # noqa: BLE001
+        print("cérebro: lista de apps:", type(x).__name__, str(x)[:120], flush=True)
     return _ler()["apps"]
+
+
+# ------------------------------------------------------------------ 🖼 logos (para reconhecer o app quando o nome não está escrito no print)
+_logos = {"baixando": False, "t": 0, "chave": None, "cartela": None}
+
+
+def _logo_arq(aid):
+    return os.path.join(APPS_DIR, os.path.basename(str(aid)), "logo.jpg")
+
+
+def baixar_logos(forcar=False):
+    """Baixa as logos que faltam (dos links que o dono mandou). Falhou → tenta de novo daqui a 6 h; nada depende disso para renovar."""
+    if _logos["baixando"] or (not forcar and time.time() - _logos["t"] < 6 * 3600):
+        return
+    _logos.update(baixando=True, t=time.time())
+    faltou, motivo = [], ""
+    try:
+        from PIL import Image
+        for a in list(apps().values()):
+            url, arq = a.get("logo") or "", _logo_arq(a["id"])
+            marca = arq + ".url"
+            if not url or (os.path.exists(arq) and os.path.exists(marca) and open(marca, encoding="utf-8").read() == url):
+                continue
+            for u in (url, re.sub(r"-rw$", "", url)):  # (-rw = webp; sem ele a loja manda png)
+                try:
+                    _conferir_url(u)
+                    req = urllib.request.Request(u, headers={"user-agent": "Mozilla/5.0 (Linux; Android 13) Chrome/120 Mobile Safari/537.36"})
+                    with urllib.request.build_opener(_SemRedirInterno).open(req, timeout=20) as r:
+                        bruto = r.read(3 * 1024 * 1024)
+                    im = Image.open(io.BytesIO(bruto)).convert("RGBA")
+                    fundo = Image.new("RGB", im.size, (255, 255, 255))
+                    fundo.paste(im, mask=im.split()[3])
+                    fundo.thumbnail((200, 200))
+                    os.makedirs(os.path.dirname(arq), exist_ok=True)
+                    fundo.save(arq, "JPEG", quality=88)
+                    with open(marca, "w", encoding="utf-8") as f:
+                        f.write(url)
+                    break
+                except Exception as x:  # noqa: BLE001
+                    motivo = f"{type(x).__name__} {str(x)[:80]}"
+            else:
+                faltou.append(a.get("nome"))
+    finally:
+        _logos["baixando"] = False
+        if faltou:
+            print(f"cérebro: não baixei a logo de {', '.join(faltou)} ({motivo}); tento de novo mais tarde", flush=True)
+
+
+def cartela():
+    """Uma imagem só com todas as logos numeradas (JPEG em base64) e a lista [(número, nome)]. (None, []) se ainda não há logos."""
+    ls = [a for a in apps().values() if os.path.exists(_logo_arq(a["id"]))]
+    if any(a.get("logo") and not os.path.exists(_logo_arq(a["id"])) for a in apps().values()):
+        threading.Thread(target=baixar_logos, daemon=True, name="logos").start()
+    if not ls:
+        return None, []
+    chave = tuple((a["id"], a.get("nome"), os.path.getmtime(_logo_arq(a["id"]))) for a in ls)
+    if _logos["chave"] == chave:
+        return _logos["cartela"]
+    from PIL import Image, ImageDraw, ImageFont
+    try:
+        fonte = ImageFont.truetype("DejaVuSans-Bold.ttf", 22)
+    except OSError:
+        fonte = ImageFont.load_default()
+    col, w, h = 4, 240, 270
+    im = Image.new("RGB", (col * w, ((len(ls) + col - 1) // col) * h), (235, 235, 235))
+    dr = ImageDraw.Draw(im)
+    itens = []
+    for i, a in enumerate(ls):
+        x, y = (i % col) * w, (i // col) * h
+        lg = Image.open(_logo_arq(a["id"])).convert("RGB")
+        im.paste(lg, (x + (w - lg.width) // 2, y + 10))
+        dr.text((x + 10, y + 225), str(i + 1), fill=(0, 0, 0), font=fonte)  # só o número: o nome por extenso faria a IA “ler” em vez de comparar
+        itens.append((i + 1, a.get("nome")))
+    b = io.BytesIO()
+    im.save(b, "JPEG", quality=85)
+    _logos.update(chave=chave, cartela=(base64.b64encode(b.getvalue()).decode(), itens))
+    return _logos["cartela"]
 
 
 def app_salvar(dados):
     """Cria/edita um app. status: oficial (o que indicar) | aceito (funciona, mas não indicar primeiro) | nao_indicar."""
     nome = re.sub(r"\s+", " ", str(dados.get("nome") or "")).strip()[:60]
     aid = str(dados.get("id") or "") or _app_id(nome)
+    apps()  # (na primeira vez, põe a lista do dono antes de mexer nela)
     with _trava:
         d = _ler()
         a = d["apps"].get(aid) or {"id": aid, "prints": [], "links": [], "t": time.time()}
         if not nome and not d["apps"].get(aid):
             raise ValueError("dê o nome do aplicativo")
         for k, lim in (("nome", 60), ("desenvolvedor", 60), ("como_instalar", 1500), ("onde_login", 600),
-                       ("dispositivos", 200), ("observacao", 1500)):
+                       ("dispositivos", 200), ("observacao", 1500), ("titulo", 100), ("logo", 500)):
             if k in dados and dados[k] is not None:
                 a[k] = re.sub(r"[ \t]+", " ", str(dados[k])).strip()[:lim]
         if dados.get("status") in ("oficial", "aceito", "nao_indicar"):
             a["status"] = dados["status"]
         a.setdefault("status", "aceito")
+        if a.get("logo") and not str(a["logo"]).startswith("https://"):
+            raise ValueError("o link da logo precisa começar com https://")
         a["atualizado"] = time.time()
         d["apps"][aid] = a
         _evento(d, f"📱 app {a.get('nome')} salvo ({a['status']})")
         _salvar(d)
     _sincronizar_oficiais()
+    if a.get("logo"):
+        threading.Thread(target=baixar_logos, args=(True,), daemon=True, name="logos").start()
     return a
 
 
@@ -216,7 +363,8 @@ def _sincronizar_oficiais():
             novo["app"] = a["nome"]
         if a.get("desenvolvedor") and a["desenvolvedor"] != atual["desenvolvedor"]:
             novo["desenvolvedor"] = a["desenvolvedor"]
-    antigos = [x.strip() for x in atual["app_antigo"].split(",") if x.strip()]
+    bons = {_junto(x) for a in lst if a.get("status") in ("aceito", "oficial") for x in (a.get("nome"), a.get("titulo")) if x}
+    antigos = [x.strip() for x in atual["app_antigo"].split(",") if x.strip() and _junto(x) not in bons]  # voltou a funcionar: sai dos proibidos
     for n in nao:
         if n.lower() not in [x.lower() for x in antigos]:
             antigos.append(n)
@@ -418,7 +566,7 @@ def bloco(papel="atendimento", texto_cliente=""):
     partes = []
     ls = []
     for a in sorted(d["apps"].values(), key=lambda x: {"oficial": 0, "aceito": 1}.get(x.get("status"), 2)):
-        rot = {"oficial": "INDICAR ESTE", "aceito": "funciona, mas não indique primeiro", "nao_indicar": "NÃO INDICAR"}[a.get("status", "aceito")]
+        rot = {"oficial": "INDICAR ESTE", "aceito": "FUNCIONA: renove normalmente, não mande trocar (a cliente novo, indique o oficial)", "nao_indicar": "EM MANUTENÇÃO: não renove nele"}[a.get("status", "aceito")]
         linha = f"- {a.get('nome')}" + (f" (desenvolvedor {a['desenvolvedor']})" if a.get("desenvolvedor") else "") + f" — {rot}."
         if a.get("status") != "nao_indicar":
             if a.get("dispositivos"):
@@ -510,7 +658,8 @@ def vigiar(at, chat, texto_cliente, resposta):
         if of["app"] and citou:
             achados.append(("app_errado", f"a resposta indicou {citou[0]} (não indicar) — corrigido na saída para {of['app']}",
                             f"Indique só o {oficiais.app_texto(of).replace('*', '')}."))
-        elif of["app"] and PEDE_APP.search(texto_cliente or "") and of["app"].lower() not in resposta.lower():
+        elif of["app"] and PEDE_APP.search(texto_cliente or "") and of["app"].lower() not in resposta.lower() and not any(
+                a.get("status") == "aceito" and str(a.get("nome") or "?").lower() in resposta.lower() for a in apps().values()):
             achados.append(("app_errado", f"o cliente perguntou de app/instalação e a resposta não citou o {of['app']}",
                             f"Quando falar de app, indique o {oficiais.app_texto(of).replace('*', '')}."))
         with _trava:
@@ -1196,10 +1345,32 @@ def ordem(texto):
 
 
 # ------------------------------------------------------------------ painel / laço
+def apps_vistos():
+    """Apps de fora da lista que apareceram nos prints dos clientes: [{nome, n}], do mais comum ao menos."""
+    try:
+        import app_certo
+        import pagamentos as P
+        with P._lock:
+            rs = list((P._ler().get("apps_login") or {}).values())
+        conta = {}
+        for r in rs:
+            n = str(r.get("app") or "").strip()
+            if n and not r.get("ok") and not app_certo.achar(n):
+                k = _junto(n)
+                conta.setdefault(k, {"nome": n.title() if n.islower() else n, "n": 0})["n"] += 1
+        return sorted(conta.values(), key=lambda x: -x["n"])[:12]
+    except Exception as x:  # noqa: BLE001
+        print("cérebro: apps vistos:", type(x).__name__, flush=True)
+        return []
+
+
 def estado():
+    apps()  # (na primeira vez, põe a lista do dono)
     d = _ler()
     rev = _ler_rev()
-    return {"cfg": d["cfg"], "apps": list(d["apps"].values()), "diretrizes": d["diretrizes"][-60:],
+    return {"cfg": d["cfg"], "apps": [dict(a, tem_logo=os.path.exists(_logo_arq(a["id"]))) for a in sorted(
+                d["apps"].values(), key=lambda a: ({"oficial": 0, "aceito": 1}.get(a.get("status"), 2), str(a.get("nome")).lower()))],
+            "apps_vistos": apps_vistos(), "diretrizes": d["diretrizes"][-60:],
             "modelos": d["modelos"], "eventos": d["eventos"][-60:], "erros": d["erros"][-40:],
             "fila": len(d["fila"]), "ultima_revisao": d["revisado"].get("ultima"),
             "revisando": _vivo["revisando"], "simulando": _vivo["simulando"],
@@ -1272,6 +1443,7 @@ def iniciar():
     _vivo["rev_t"] = time.time() - cfg()["revisar_min"] * 60 + 300  # primeira revisão 5 min depois de ligar
     _vivo["cons_t"] = time.time() - 6 * 3600 + 1800
     threading.Thread(target=_laco, daemon=True, name="cerebro").start()
+    threading.Thread(target=lambda: (apps(), baixar_logos(True)), daemon=True, name="logos").start()  # 📲 a lista de apps e as logos do dono
 
 
 # ------------------------------------------------------------------ 🩺 diagnóstico: onde o erro nasce

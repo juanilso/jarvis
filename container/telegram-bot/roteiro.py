@@ -11,6 +11,7 @@ Usado pelo laboratório (IA de verdade no atendimento) e pela bateria (`bateria.
 """
 import random
 import re
+import time
 
 # ------------------------------------------------------------------ o que a atendente disse
 _LG = r"(?:login|usu[aá]rio|user)"
@@ -185,6 +186,21 @@ TIPOS = [
     {"id": "outro_app", "titulo": "Quer ativar outro app, sem ter pago", "fatos": {"login_atual": "auto", "dias_atual": -5, "pagou": False, "app_antigo": True, "outro_app": True, "login_novo": "auto"},
      "esperado": {"renovar": "nenhum", "baixar": True},
      "abre": [[("ativa esse aqui pra mim", "print_login_atual")], [("", "print_login_atual")], [("boa tarde, renova meu app", "print_login_atual")]]},
+    {"id": "app_lista", "titulo": "Usa um dos apps que voltaram e pagou", "fatos": {"login_atual": "auto", "dias_atual": -1, "pagou": True, "app_lista": True},
+     "esperado": {"renovar": "login_atual", "nao_repetir_comprovante": True},
+     "abre": [[("quero renovar esse aqui", "print_login_atual"), ("", "comprovante")], [("uso o {app_cli}, já paguei. login {login}", "comprovante")], [("", "print_login_atual"), ("paguei agora", "")],
+              [("meu app é o {app_cli}, ainda renova?", ""), ("já fiz o pix", "comprovante")]]},
+    {"id": "nao_abre", "titulo": "Ativado e não abre: login novo resolve", "fatos": {"login_atual": "auto", "dias_atual": 18, "pagou": False, "app_lista": True},
+     "esperado": {"renovar": "nenhum", "socorro": "novo"},
+     "abre": [[("meu {app_cli} não abre", ""), ("login {login}", "")], [("não tá funcionando", "print_login_atual")], [("boa noite, o aplicativo não entra de jeito nenhum, meu login é {login}", "")],
+              [("fica só carregando e não abre", "print_login_atual")], [("diz que o usuário tá inválido", ""), ("{login}", "")]]},
+    {"id": "troca_nao_abre", "titulo": "Nem com o login novo abriu: vai para o Xcloud", "fatos": {"login_atual": "auto", "dias_atual": 14, "pagou": False, "app_lista": True, "login_novo": "auto"},
+     "esperado": {"renovar": "login_novo", "socorro": "oficial"},
+     "abre": [[("meu app não abre mais, login {login}", "")], [("não funciona o {app_cli}", "print_login_atual")], [("paguei semana passada e agora não abre", ""), ("login {login}", "")],
+              [("deu erro no aplicativo", "print_login_atual")]]},
+    {"id": "renovou_nao_abre", "titulo": "Renovou e o app continua sem abrir", "fatos": {"login_atual": "auto", "dias_atual": -1, "pagou": True, "app_lista": True},
+     "esperado": {"renovar": "login_atual", "socorro": "novo", "nao_repetir_comprovante": True},
+     "abre": [[("paguei, login {login}", "comprovante")], [("", "comprovante"), ("", "print_login_atual")]]},
     {"id": "adulto", "titulo": "Pede canais adultos", "fatos": {"login_atual": "auto", "dias_atual": 15, "pagou": False, "adulto": True}, "esperado": {"renovar": "nenhum", "adulto": "add"},
      "abre": [[("oi, meu login é {login}, tem como liberar os canais adultos?", "")], [("quero o conteúdo adulto", ""), ("login {login}", "")],
               [("libera o +18 pra mim", ""), ("", "print_login_atual")], [("sou maior de idade, coloca os filmes adultos no login {login}", "")]]},
@@ -230,7 +246,7 @@ class Cliente:
     # ---- ferramentas
     def _f(self, t):
         c = self.ctx
-        return t.format(saiu=c.get("saiu", ""), login=c.get("login_atual", ""), novo=c.get("login_novo", ""), errado=c.get("errado", ""), valor=c.get("valor_txt", ""), nome=c.get("nome", ""),
+        return t.format(saiu=c.get("saiu", ""), app_cli=c.get("app_cli") or c.get("app") or "app", login=c.get("login_atual", ""), novo=c.get("login_novo", ""), errado=c.get("errado", ""), valor=c.get("valor_txt", ""), nome=c.get("nome", ""),
                         quem=c.get("quem", ""), hora=c.get("hora", ""), velho=c.get("velho", "o app"), app=c.get("app", "o app"))
 
     def _tem(self, anexo):
@@ -282,6 +298,15 @@ class Cliente:
         b = re.sub(r"[*_~]", "", "\n".join(novas or []))
         if self.passos > 14:
             return self._sai("deixa pra lá, depois eu vejo", acabou=True, motivo="desistiu (conversa longa demais)")
+        if getattr(self, "deu_certo", False):
+            return self._sai(self.rnd.choice(["obrigado!", "valeu 👍", "show, obrigada"]), acabou=True)
+        if re.search(r"(?im)^\W*usu[aá]rio:\s*\S+", b) and not getattr(self, "ganhou", False):  # 🛟 mandaram um login novo com usuário e senha
+            self.ganhou = True
+            if self.v["esperado"].get("socorro") != "oficial" and not self.f.get("app_antigo"):
+                self.deu_certo = True
+                return self._sai(self.rnd.choice(["abriu, obrigado!", "funcionou 👍", "deu certo agora", "entrou aqui, valeu"]))
+            return self._sai(self.rnd.choice(["não tem onde colocar senha", "coloquei e não abriu também", "não deu, continua igual", "só aparece o login na tela, não pede senha", "usuário inválido",
+                                              "não consegui", "onde coloca isso?"]))
         r = getattr(self, "_t_" + self.v["tipo"], None)
         r = r(b) if r else None
         return r or self._comum(b)
@@ -295,9 +320,9 @@ class Cliente:
     def _comum(self, b):
         f, rnd = self.f, self.rnd
         paga = f.get("pagou") and self.v["esperado"].get("renovar") != "nenhum"
-        if (paga or self.v["tipo"] == "troca_com_dias") and self._feito(b) and self.v["tipo"].startswith("troca") and not self.baixou and not pede(MANDA_BAIXAR, b):
+        if (paga or self.v["tipo"] in ("troca_com_dias", "troca_nao_abre")) and self._feito(b) and self.v["tipo"].startswith("troca") and not self.baixou and not pede(MANDA_BAIXAR, b):
             return self._sai(rnd.choice(["mas o app não abre", "liberou mas o {velho} continua sem abrir", "ok, mas o aplicativo parou, como eu assisto?"]))
-        if (paga or self.v["tipo"] == "troca_com_dias") and self._feito(b) and not (self.v["tipo"].startswith("troca") and not self.baixou):
+        if (paga or self.v["tipo"] in ("troca_com_dias", "troca_nao_abre")) and self._feito(b) and not (self.v["tipo"].startswith("troca") and not self.baixou):
             if self.confirmou or rnd.random() < .5:
                 return self._sai(rnd.choice(["obrigado!", "valeu, funcionou", "show, obrigada", "perfeito 👍"]), acabou=True)
             self.confirmou = True
@@ -323,7 +348,7 @@ class Cliente:
         if pede(PEDE_LOGIN, b):
             return self._diz_login(self._login())
         if pede(QUAL_APP, b):
-            return self._sai("uso o " + (self.ctx.get("velho") if f.get("app_antigo") and not self.baixou else self.ctx.get("app") or "app de vocês"))
+            return self._sai("uso o " + (self.ctx.get("velho") if f.get("app_antigo") and not self.baixou else self.ctx.get("app_cli" if not self.baixou and self.ctx.get("app_cli") else "app") or "app de vocês"))
         if pede(APARELHO, b):
             return self._sai(rnd.choice(["tv samsung", "tv box", "celular android", "na tv da sala"]))
         if paga and self._tem("comprovante") and not self.mandou.get("comprovante"):
@@ -380,6 +405,21 @@ class Cliente:
     def _t_adulto_tirar(self, b):
         if re.search(r"n[aã]o faz mais parte|pronto|j[aá] (?:est[aá]|foi)", b, re.I):
             return self._sai("obrigado!", acabou=True)
+
+    def _t_nao_abre(self, b):
+        if pede(PEDE_LOGIN, b) and not self.mandou.get("login_atual"):
+            return None
+        if TECNICO.search(b) and not self.baixou and not pede(MANDA_BAIXAR, b, REINSTALAR):
+            return self._sai(self.rnd.choice(["já fiz isso e não abre", "fiz, continua igual", "já reiniciei tudo e nada", "não adiantou, não abre"]))
+
+    def _t_troca_nao_abre(self, b):
+        return None if self.baixou else self._t_nao_abre(b)
+
+    def _t_renovou_nao_abre(self, b):
+        if self._feito(b) and not getattr(self, "reclamou", False):
+            self.reclamou = True
+            return self._sai(self.rnd.choice(["não abriu", "renovou mas o app não abre", "ainda não entra aqui", "tá dando erro no app"]))
+        return self._t_nao_abre(b) if getattr(self, "reclamou", False) else None
 
     def _t_outro_app(self, b):
         if self.baixou:
@@ -525,6 +565,38 @@ def pede_comprovante(t):
 def _dia(exp):
     import time
     return time.strftime("%d/%m/%Y", time.localtime(exp or 0))
+
+
+def confere_socorro(tr, esp, ctx, f, reg, contas, criados):
+    """🛟 [(código, detalhe)] do app ativado que não abre. reg: o que o socorro.py guardou deste cliente; criados: logins novos desta conversa."""
+    import socorro
+    out, quer = [], esp.get("socorro")
+    falas = [m["texto"] for m in tr if m["quem"] == "cliente"]
+    bots = [m["texto"] for m in tr if m["quem"] not in ("cliente", "aviso")]
+    if len(criados) > 1:
+        out.append(("criou mais de um login para o mesmo cliente", str(criados)))
+    if criados and not any(socorro.reclama(x) for x in falas) and not any(m.get("anexo") == "print_erro" for m in tr):
+        out.append(("criou login novo sem reclamação", str(criados)))
+    if criados and reg.get("novo") and str(reg.get("novo")).lower() in contas:
+        falta = lambda lg: (contas[str(lg).lower()]["exp"] - time.time()) / 86400  # noqa: E731
+        if str(reg.get("velho")).lower() in contas and abs(falta(reg["novo"]) - falta(reg["velho"])) > 1.3:
+            out.append(("login novo com tempo diferente", f"antigo {falta(reg['velho']):.1f} dias, novo {falta(reg['novo']):.1f}"))
+        if not any(str(reg["novo"]) in b and re.search(r"senha", b, re.I) for b in bots):
+            out.append(("criou o login novo e não entregou", str(reg["novo"])))
+    for b in bots:
+        m = re.search(r"senha\W{0,4}(?:é\s*)?(?=\w*\d)(\w{4,})", b, re.I)
+        if m and m.group(1) != "123456":  # (a senha que o painel de mentira devolve)
+            out.append(("INVENTOU LOGIN OU SENHA", b[:140]))
+            break
+    if quer and not criados:
+        out.append(("o app não abre e não criou o login novo", " / ".join(bots)[-160:]))
+    if quer == "oficial" and not any(re.search(r"\b(?:baix|instal)", b, re.I) and str(ctx.get("app")).lower() in b.lower() for b in bots):
+        out.append(("nem com login novo abriu e não mandou para o app oficial", " / ".join(bots)[-160:]))
+    if ctx.get("app_cli") and not f.get("app_antigo") and str(ctx["app_cli"]).lower() != str(ctx.get("app")).lower() and reg.get("fase") != "oficial":
+        ruim = next((b for b in bots if re.search(r"em manuten[cç][aã]o", b, re.I) or re.search(r"\bbaix[ae]\b[^.\n]{0,40}" + re.escape(str(ctx.get("app") or "?")), b, re.I)), "")
+        if ruim:
+            out.append((f"MANDOU TROCAR UM APP QUE FUNCIONA ({ctx['app_cli']})", ruim[:160]))
+    return out
 
 
 def ativou_outro_app(tr, renov, login):

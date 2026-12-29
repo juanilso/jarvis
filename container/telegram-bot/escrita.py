@@ -7,10 +7,11 @@ cliente escreveu. Números, logins e o que veio de imagem nunca mudam.
 import re
 
 PALAVRAS = ("estorno", "reembolso", "devolução", "devolver", "dinheiro", "cancelar", "cancelamento", "cancela", "comprovante", "pagamento", "paguei",
-            "renovar", "assinatura", "aplicativo", "funciona", "funcionou", "funcionando", "atendente", "vencimento", "procon", "liberar", "carrega", "continua", "funcionado")
+            "renovar", "assinatura", "aplicativo", "funciona", "funcionou", "funcionando", "atendente", "vencimento", "procon", "liberar", "carrega", "continua", "funcionado", "inválido", "carregando", "conecta", "valores")
 # parecidas que existem e querem dizer outra coisa (ou são outra forma da mesma palavra, que as regras já conhecem)
 _FICAM = {"renova", "renovou", "renovei", "renovada", "renovado", "cancele", "cancelei", "cancelou", "cancelada", "cancelado", "devolve", "devolva", "devolveu", "carregar", "carregam",
           "carregou", "carrego", "funcionam", "funcione", "funcionar", "liberada", "liberado", "libera", "liberou", "liberei", "liberal", "pagamentos", "comprovantes", "aplicativos",
+          "conecte", "conectar", "conectou", "conectam", "conecto", "invalida",
           "atendentes", "estornos", "estorna", "estornar", "assinaturas", "pagueis", "paguem", "cancelas", "cancelam"}
 _SA = str.maketrans("áàâãéêíóôõúç", "aaaaeeiooouc")
 _ALVO = {p.translate(_SA): p for p in PALAVRAS}

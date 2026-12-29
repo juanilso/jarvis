@@ -449,7 +449,7 @@ def _detalhe_curto(r, limite):
     hm = lambda t: time.strftime("%H:%M:%S", time.localtime(t or 0))  # noqa: E731
     lg = {k: v for k, v in (r.get("logins") or {}).items() if v}
     cab = [f"\n### {r['cenario'].get('titulo')} · nota {r.get('nota')} · {r.get('fase')}" + (f" · cliente {r['jeito']}" if r.get("jeito") else ""),
-           "Logins: " + ", ".join(f"{k} {v}" for k, v in lg.items()) + " · renovou no painel: "
+           "Logins: " + ", ".join(f"{k} {v}" for k, v in lg.items() if k not in ("chat", "fatos", "app")) + " · renovou no painel: "
            + (", ".join(f"{x['login']} " + (f"+{x['dias']}d" if x.get("dias") else f"+{x.get('meses') or 1}m") for x in r.get("renovacoes") or []) or "nada")]
     fal = [c["x"] + (f" ({c['detalhe']})" if c.get("detalhe") else "") for c in r.get("checks", []) if not c["ok"]]
     if fal:

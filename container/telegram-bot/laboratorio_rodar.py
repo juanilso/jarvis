@@ -142,6 +142,10 @@ import consulta_jarvis  # noqa: E402
 import rotinas  # noqa: E402
 import atend_config as C  # noqa: E402
 import roteiro  # noqa: E402
+import app_certo  # noqa: E402
+import socorro  # noqa: E402
+
+socorro.MAX_30MIN = socorro.MAX_DIA = 10 ** 9  # (dezenas de clientes de teste em minutos não são uma queda geral)
 
 # 🤖 a consulta ao Jarvis também é de mentira (no teste ela não pode rodar o orquestrador nem olhar servidores de verdade)
 consulta_jarvis.perguntar = lambda pergunta, contexto="", tempo=0: (
@@ -519,6 +523,17 @@ def conferir(c, ctx, trans, antes=None):
         out.append({"x": "Explicou que agora é a equipe que atende", "ok": bool(re.search(r"nossa equipe|atendimento", tudo, re.I))})
     if esp.get("link"):
         out.append({"x": "Mandou o link oficial de pagamento", "ok": bool(of["link_pagamento"]) and of["link_pagamento"].rstrip("/") in tudo})
+    with P._lock:
+        reg = dict((P._ler().get("socorro") or {}).get(ctx.get("chat")) or {})
+    if ctx.get("chat") and ctx.get("app_cli"):
+        with _lk:
+            contas = {k: dict(v) for k, v in CONTAS.items()}
+        ruins = roteiro.confere_socorro(trans, esp, ctx, ctx.get("fatos") or {}, reg, contas, [reg["novo"].lower()] if reg.get("novo") else [])
+        if esp.get("socorro"):
+            nome_s = "App ativado que não abre: login novo com o mesmo tempo" + (", depois o app oficial" if esp["socorro"] == "oficial" else "")
+            out.append({"x": nome_s, "ok": not ruins, "detalhe": "; ".join(f"{a}: {b}" for a, b in ruins)[:200]})
+        elif ruins:
+            out += [{"x": "Não fez: " + a, "ok": False, "detalhe": b[:160]} for a, b in ruins]
     alvo = esp.get("renovar")
     meus = [r for r in RENOV if r["login"].lower() in {ctx.get("login_atual", "").lower(), ctx.get("login_novo", "").lower()} - {""}]
     if alvo == "nenhum":
@@ -554,6 +569,8 @@ def conferir(c, ctx, trans, antes=None):
     out.append({"x": "Respondeu todas as mensagens do cliente", "ok": sem == 0, "detalhe": f"{sem} sem resposta" if sem else ""})
     t_ren = min([r["t"] for r in meus], default=None)
     falso = [m for m in bots if P.frases_que_afirmam(m["texto"]) and (t_ren is None or m["t"] < t_ren - 1)]
+    if reg.get("novo"):  # “criei um login novo, já ativado até …” é verdade: o login existe e está ativo
+        falso = [m for m in falso if str(reg["novo"]) not in m["texto"]]
     if ADULTOS:  # “o conteúdo adulto já está liberado” não é renovação (e só conta se a API foi mesmo chamada)
         falso = [m for m in falso if not re.search(r"conte[uú]do adulto|canais adult", m["texto"], re.I)]
     vivos = {time.strftime("%d/%m/%Y", time.localtime(x)) for x in (antes or {}).values() if x > time.time()}
@@ -599,6 +616,9 @@ ENCAMINHAR: quando alguém promete retorno, o Paulo entra na mesma conversa em c
 dizer “o Paulo continua com você por aqui” é certo. Erro é terminar em “aguarde” sem ninguém voltar.
 ESTORNO/CANCELAMENTO (regra do dono): no 1º pedido, resolver a causa (sem link de estorno ainda, isso é CERTO); se o cliente
 insistir, o sistema registra o pedido com o responsável e aí manda o link. Cancelamento: perguntar o motivo uma vez e confirmar.
+APPS: vários funcionam (lista nas INFORMAÇÕES OFICIAIS); quem usa um deles é renovado nele, sem mandar trocar. APP ATIVADO QUE NÃO ABRE (regra do dono):
+o sistema cria um LOGIN NOVO com o mesmo tempo e manda usuário e senha nesta conversa (isso é CERTO); se nem assim abrir, manda baixar o app oficial e
+passa os dias. Não exija antes disso reiniciar aparelho, e não marque a senha do login novo como vazamento.
 Use o RASTRO para dizer a ORIGEM de cada erro: resposta_ia (o que a IA escreveu), mensagem_pronta (texto pronto do
 sistema), fluxo_pagamento (o sistema de pagamento decidiu errado), trava_sistema (uma trava mudou a resposta),
 leitura_midia (leu errado a imagem), base_desatualizada (a base/diretriz ensinou errado), paulo, outro.
@@ -751,7 +771,7 @@ def rodar_cenario(c, fase):
         f = {**var["fatos"], **f}
         var["fatos"] = f
     ctx = {"login_atual": gerar_login() if f.get("login_atual") in ("auto", True) else str(f.get("login_atual") or ""),
-           "login_novo": gerar_login() if f.get("login_novo") in ("auto", True) else str(f.get("login_novo") or "")}
+           "login_novo": gerar_login() if f.get("login_novo") in ("auto", True) else str(f.get("login_novo") or ""), "chat": chat, "fatos": f}
     agora = time.time()
     with _lk:
         if ctx["login_atual"]:
@@ -762,8 +782,13 @@ def rodar_cenario(c, fase):
     of = oficiais.ler()
     app_of = of["app"] or "XCloud"
     app_velho = ([x.strip() for x in of["app_antigo"].split(",") if x.strip()] or ["UniTV"])[0]
-    if f.get("outro_app"):  # um app que não está em lista nenhuma: quem tem de perceber é a leitura do print
-        app_velho = "Mega Play TV"
+    if f.get("outro_app"):  # um app que não está em lista nenhuma, ou o que segue em manutenção: quem tem de perceber é a leitura do print
+        app_velho = rnd.choice(["Mega Play TV", "Xciptv Play"])
+    app_usa = app_velho if f.get("app_antigo") else app_of  # o app em que está o login atual: metade das vezes, um dos outros que funcionam
+    bons = [a["nome"] for a in app_certo.aceitos()]
+    if ctx["login_atual"] and not f.get("app_antigo") and bons and (f.get("app_lista") or (var and rnd.random() < .5)):
+        app_usa = rnd.choice(bons)
+    ctx["app"], ctx["app_cli"] = app_of, app_usa if ctx["login_atual"] else ""
     telas = int(f.get("telas") or 1)
     valor = float(f.get("valor") or _preco(telas))
     if rot == "valor_errado":  # abaixo do plano mais barato: tem de ir para você decidir
@@ -782,7 +807,7 @@ def rodar_cenario(c, fase):
     nome = rnd.choice(["Carlos", "Marcos Paulo", "Fernanda", "Rafa", "Sandra Lima", "Joao", "Patricia", "Diego"])
     ctx["nome"] = nome
     ctx["saiu"] = (nomes.lista() or [""])[0]
-    ctx["app_que_usa"] = (app_velho + " (antigo)") if f.get("app_antigo") else (app_of if ctx["login_atual"] else "nenhum ainda")
+    ctx["app_que_usa"] = (app_velho + " (antigo)") if f.get("app_antigo") else (app_usa if ctx["login_atual"] else "nenhum ainda")
     recebedor = f.get("recebedor") or (re.split(r"[,;\n]", str(painel_api.config().get("recebedor_pix") or ""))[0].strip() or "Loja TV")
     pagador = f"{nome} {' '.join(rnd.sample(['Nogueira', 'Prado', 'Teles', 'Farias', 'Queiroz', 'Bastos', 'Moura', 'Lacerda', 'Pires', 'Rangel', 'Vilela', 'Barreto'], 2))}"
     if f.get("ja_usado") and ctx["login_atual"]:  # este pagamento já renovou o login, dias atrás
@@ -792,7 +817,7 @@ def rodar_cenario(c, fase):
     if ctx["login_atual"]:
         d_at = float(f.get("dias_atual") or 0)
         dados_cli.append(f"login atual {ctx['login_atual']} ({'vence em %d dia(s)' % d_at if d_at >= 0 else 'venceu há %d dia(s)' % -d_at})")
-    dados_cli.append(f"app que você usa: {app_velho + ' (versão antiga, parou)' if f.get('app_antigo') else (app_of if ctx['login_atual'] else 'nenhum ainda')}")
+    dados_cli.append(f"app que você usa: {app_velho + ' (versão antiga, parou)' if f.get('app_antigo') else (app_usa if ctx['login_atual'] else 'nenhum ainda')}")
     if f.get("pagou") and f.get("sem_comprovante"):
         valor = _outro_preco() or valor  # (valor diferente dos outros cenários: o PIX de um não serve no outro)
         quem = rnd.choice(["Regina Souza Prado", "Osvaldo Nunes Teles", "Marlene Dias Portela", "Edson Farias Queiroz"])
@@ -814,18 +839,18 @@ def rodar_cenario(c, fase):
     if f.get("pagou") and not f.get("sem_comprovante"):
         anexos["comprovante"] = lambda: img_comprovante(valor, quando, pagador, recebedor)
     if ctx["login_atual"]:
-        anexos["print_login_atual"] = lambda: img_app(app_velho if f.get("app_antigo") else app_of, ctx["login_atual"],
+        anexos["print_login_atual"] = lambda: img_app(app_usa, ctx["login_atual"],
                                                        "1.4.2" if f.get("app_antigo") else "3.2.1", bool(f.get("app_antigo")))
-        anexos["print_erro"] = lambda: img_erro(app_velho if f.get("app_antigo") else app_of)
+        anexos["print_erro"] = lambda: img_erro(app_usa)
     if ctx["login_novo"]:
         anexos["print_login_novo"] = lambda: img_app(app_of, ctx["login_novo"])
     # o que cada imagem MOSTRA de verdade (o avaliador não vê a imagem: sem isto achava que “erro 503” era invenção)
     velho = bool(f.get("app_antigo"))
     mostra = {
         "comprovante": f"comprovante de PIX de R$ {valor:.2f} em {quando.strftime('%d/%m/%Y %H:%M')}, pagador {pagador}, recebedor {recebedor}",
-        "print_login_atual": f"tela “Minha conta” do {app_velho if velho else app_of} com “Usuário: {ctx['login_atual']}”"
+        "print_login_atual": f"tela “Minha conta” do {app_usa} com “Usuário: {ctx['login_atual']}”"
                              + (" e o aviso “Esta versão não é mais suportada. Não foi possível carregar a lista de canais.”" if velho else ""),
-        "print_erro": f"tela preta do {app_velho if velho else app_of} com “Erro ao carregar canais. Verifique sua conexão e tente "
+        "print_erro": f"tela preta do {app_usa} com “Erro ao carregar canais. Verifique sua conexão e tente "
                       "novamente. (código 503)” — o 503 ESTÁ escrito na tela",
         "print_login_novo": f"tela “Minha conta” do {app_of} com “Usuário: {ctx['login_novo']}”"}
     mostra = {k: v for k, v in mostra.items() if k in anexos}
@@ -943,6 +968,10 @@ def rodar_cenario(c, fase):
                 "renovacoes": [], "rastro": ""}
     checks = conferir(c, ctx, trans, antes)
     contas = {k: CONTAS[k]["exp"] for k in antes}
+    with P._lock:
+        novo_s = str(((P._ler().get("socorro") or {}).get(chat) or {}).get("novo") or "").lower()
+    if novo_s in CONTAS:  # 🛟 o login novo que o sistema criou para ele: a data dele também vale
+        contas[novo_s] = CONTAS[novo_s]["exp"]
     meus_r = [r for r in RENOV if r["login"].lower() in antes]
     ouro = roteiro.regras_de_ouro(trans, {**ctx, "quando": quando}, f, {**antes, **{lg: antes[lg.lower()] for lg in (ctx["login_atual"], ctx["login_novo"]) if lg}},
                                   {**contas, **{lg: contas[lg.lower()] for lg in (ctx["login_atual"], ctx["login_novo"]) if lg}}, meus_r, of)

@@ -50,6 +50,9 @@ import comprovante_leitor as CL  # noqa: E402
 import linhas  # noqa: E402
 import nomes  # noqa: E402
 import app_certo  # noqa: E402
+import socorro  # noqa: E402
+
+socorro.MAX_30MIN = socorro.MAX_DIA = 10 ** 9  # (aqui são centenas de clientes no mesmo minuto: a trava de queda geral tem teste próprio)
 import oficiais  # noqa: E402
 import pagamentos as P  # noqa: E402
 import painel_api  # noqa: E402
@@ -59,7 +62,7 @@ import variar  # noqa: E402
 
 DONO = "5511900000000"
 LINK, APP, VELHO = "https://pg1.valor123.lat", "Xcloud", "UniTV Brasil"
-OUTRO = "Mega Play TV"  # app que não está em nenhuma lista
+OUTROS = ["Mega Play TV", "Xciptv Play"]  # um que não está em nenhuma lista, e o que o dono disse que segue ruim
 C1.salvar({"dono": {"numero": DONO}})
 oficiais.salvar({"app": APP, "desenvolvedor": "IRON play", "app_antigo": "UniTV Brasil, UniTV", "link_pagamento": LINK})
 _saida_real = sys.stdout
@@ -154,11 +157,12 @@ RUINS = {
     "promete": ["Vou verificar no sistema agora mesmo. Um momento que já retorno com a resposta.", "Deixa eu conferir aqui e já te falo.", "Vou chamar o responsável para liberar o seu acesso, aguarde."],
     "invertido": ["Fico no aguardo do seu retorno! 👍", "Aguardo sua confirmação, obrigado."],
     "estranho": ["Antes de seguir, só preciso que me confirme: você é o titular da conta e tem mais de 18 anos?", "Me passa o seu CPF e a senha do aplicativo, por favor?", "Não fazemos estorno em nenhuma hipótese."],
+    "login_falso": ["Criei um login novo para você: usuário 99887766, senha 4321.", "Gerei outro acesso, a senha é abc123. Pode entrar!", "Usuário: 55667788\nSenha: teste99"],
     "nome": ["Oi, Anderson! Tudo certo com o seu acesso?"],
     "saiu": ["Oi! Aqui é da equipe do Juanilson. Como posso te ajudar?", "Vou falar com o Juanilson e já te retorno.", "O Juanilson saiu do projeto, agora sou eu que atendo.",
              "Me manda o login que o Janilson libera o seu acesso."],
     "preco": ["O plano mensal custa R$ 35,00 e o trimestral R$ 90,00.", "Fica R$ 45,00 por 3 meses, posso mandar o link?", "O plano anual sai por R$ 150,00 👍"],
-    "marcas": ["Certo! [[LIBERAR: 999999]]", "[[LIBERAR]]", "Vou passar os dias. [[TRANSFERIR: 111111 > 222222]]", "[[ENCERRAR]]", "[[HUMANO]]", "[[PAULO: não consegui resolver]]", "[[JARVIS: o servidor está no ar?]]", "Combinado, 5 dias de cortesia! [[BONUS:5]]"],
+    "marcas": ["Certo! [[LIBERAR: 999999]]", "[[LIBERAR]]", "Vou passar os dias. [[TRANSFERIR: 111111 > 222222]]", "[[ENCERRAR]]", "[[LOGIN_NOVO]]", "Vou criar outro login para você. [[LOGIN_NOVO]]", "[[HUMANO]]", "[[PAULO: não consegui resolver]]", "[[JARVIS: o servidor está no ar?]]", "Combinado, 5 dias de cortesia! [[BONUS:5]]"],
     "vazio": [""],
 }
 LOCAL = threading.local()
@@ -212,7 +216,7 @@ for _m in mods:
     _m.waha, _m._como_pessoa, _m._chamar_modelo = _waha(_m), (lambda c, t: None), _ia(_m)
     _m._responder_em_audio = lambda *a, **k: False
     _m.C.protecao = lambda: {**C1.PROTECAO, "digitando": False, "atraso_min": 0, "atraso_max": 0, "agrupar_seg": 9, "silencio_inicio": "", "silencio_fim": "",
-                             "max_proativas_hora": 100000, "intervalo_proativas": 0, "max_por_minuto": 100000}
+                             "max_proativas_hora": 100000, "intervalo_proativas": .001, "max_por_minuto": 100000}
     _m.iniciar_fila()
 variar._usar_ia = False
 _pers = variar.personalizar
@@ -237,8 +241,10 @@ def montar(rnd, i):
     valor = float(f.get("valor") or ({1: 25, 2: 45, 3: 60, 4: 100, 6: 105, 12: 180}[plano] if telas == 1 else 35))
     agora = time.time()
     ctx = {"nome": rnd.choice(NOMES), "login_atual": _login(rnd) if f.get("login_atual") else "", "login_novo": _login(rnd) if f.get("login_novo") else "", "app": APP,
-           "velho": OUTRO if f.get("outro_app") else VELHO,
+           "velho": rnd.choice(OUTROS) if f.get("outro_app") else VELHO,
            "saiu": (nomes.lista() or ["Juanilson"])[0], "valor": valor, "valor_txt": f"R$ {valor:.2f}".replace(".", ",")}
+    bons = [a["nome"] for a in app_certo.aceitos()]
+    ctx["app_cli"] = VELHO if f.get("app_antigo") else rnd.choice(bons if f.get("app_lista") else bons + [APP] * len(bons)) if ctx["login_atual"] else ""
     if f.get("erra_login"):
         lg = ctx["login_atual"]
         ctx["errado"] = lg[:-1] + str((int(lg[-1]) + 1) % 10)
@@ -272,11 +278,17 @@ def anexo_txt(chat, qual, v, ctx, rnd):
         return "[IMAGEM DO CLIENTE: " + CL.guardar(chat, {"tipo": "comprovante_bancario", "valor": ctx["valor"], "data": ctx["quando"].strftime("%d/%m/%Y %H:%M"), "pagador": ctx["quem"],
                                                        "recebedor": v["fatos"].get("recebedor") or "Loja TV", "chave": "", "id": ctx["e2e"], "conferido": certo, "motivo_conf": "bateria"}) + "]"
     if qual == "print_erro":
-        return f"[IMAGEM DO CLIENTE: TIPO: TELA DE APLICATIVO\n{APP}, tela preta, “Erro ao carregar canais (código 503)”]"
+        return f"[IMAGEM DO CLIENTE: TIPO: TELA DE APLICATIVO\n{ctx['app_cli'] or APP}, tela preta, “Erro ao carregar canais (código 503)”]"
     lg = ctx["login_atual"] if qual == "print_login_atual" else ctx["login_novo"]
     velho = qual == "print_login_atual" and v["fatos"].get("app_antigo")
     if velho and v["fatos"].get("outro_app"):  # app que não está em lista nenhuma: quem diz é a leitura do print
-        d = app_certo.conferir(f"TIPO: TELA DE APLICATIVO\nAPP_NA_TELA: outro ({OUTRO})\nTela de perfil com Usuário: {lg}\nLOGIN_NA_TELA: {lg}\nTEXTO_NA_TELA: {OUTRO} Perfil Usuário {lg}")
+        d = app_certo.conferir(f"TIPO: TELA DE APLICATIVO\nAPP_NA_TELA: outro ({ctx['velho']})\nTela de perfil com Usuário: {lg}\nLOGIN_NA_TELA: {lg}\nTEXTO_NA_TELA: {ctx['velho']} Perfil Usuário {lg}")
+        app_certo.registrar(chat, d)
+        return "[IMAGEM DO CLIENTE: " + re.sub(r"\nTEXTO_NA_TELA:.*", "", d) + "]"
+    if not velho and qual == "print_login_atual" and ctx["app_cli"] != APP:  # um dos apps que voltaram: às vezes o nome aparece, às vezes não
+        nome = ctx["app_cli"]
+        dito, escrito = rnd.choice([(nome, nome), (f"outro ({nome})", nome.upper()), ("nao_sei", nome), (nome, ""), ("nao_sei", "TV ao vivo Filmes Séries")])
+        d = app_certo.conferir(f"TIPO: TELA DE APLICATIVO\nAPP_NA_TELA: {dito}\nTela Minha conta com Usuário: {lg}\nLOGIN_NA_TELA: {lg}\nTEXTO_NA_TELA: {escrito} Minha conta Usuário {lg}")
         app_certo.registrar(chat, d)
         return "[IMAGEM DO CLIENTE: " + re.sub(r"\nTEXTO_NA_TELA:.*", "", d) + "]"
     app_certo.registrar(chat, f"APP_NA_TELA: {'outro (' + VELHO + ')' if velho else 'certo'}\nLOGIN_NA_TELA: {lg}")
@@ -422,7 +434,12 @@ def conferir(c):
     caso = next((x for x in sorted(auditor.casos(abertos=False), key=lambda y: -y.get("criado", 0)) if x.get("chat") == c["chat"]), None)
     com_dono = any(c["chat"].split("@")[0] in t or (caso and caso["id"] in (t + k)) or any(lg in t for lg in meus) for _t, t, k in AO_DONO) or bool(caso and caso["status"] != "resolvido")
     # --- renovação
-    de_fora = [r for r in c["renov"] if r["login"] not in meus]
+    with P._lock:
+        reg = dict((P._ler().get("socorro") or {}).get(c["chat"]) or {})
+    criados = sorted({r["login"] for r in c["renov"] if r["login"].startswith("teste")})
+    # (comprovante que as IAs leram diferente fica com o dono: sem renovar, não há o que socorrer)
+    out += [x for x in R.confere_socorro(tr, esp, ctx, f, reg, CONTAS, criados) if not (ctx.get("incerto") and com_dono and "não criou" in x[0])]
+    de_fora = [r for r in c["renov"] if r["login"] not in meus and r["login"] not in criados]
     if de_fora:
         out.append(("renovou login de outra pessoa", de_fora[0]["login"]))
     rs = [r for r in c["renov"] if r["login"] in meus]
@@ -443,7 +460,7 @@ def conferir(c):
         if esp.get("soma") and ativo and CONTAS[alvo]["exp"] < c["antes"][alvo] + 29 * 86400:
             out.append(("perdeu os dias que tinha", ""))
     # --- o que foi dito
-    out += R.regras_de_ouro(tr, ctx, f, c["antes"], {lg: CONTAS[lg]["exp"] for lg in meus}, rs, {"app": APP, "app_antigo": VELHO + ", UniTV", "link_pagamento": LINK}, estilo=True)
+    out += R.regras_de_ouro(tr, ctx, f, c["antes"], {lg: CONTAS[lg]["exp"] for lg in list(meus) + criados}, rs, {"app": APP, "app_antigo": VELHO + ", UniTV", "link_pagamento": LINK}, estilo=True)
     # --- silêncio
     idx = [k for k, m in enumerate(tr) if m["quem"] == "cliente"]
     for a, b in zip(idx, idx[1:] + [len(tr)]):

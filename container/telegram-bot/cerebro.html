@@ -43,8 +43,9 @@ pre{white-space:pre-wrap;word-wrap:break-word;font:inherit;margin:4px 0}
  <div id="revLista"></div>
 </section>
 <section id="s-apps">
- <div class="card"><b>➕ Novo aplicativo</b><div class="row" style="margin-top:6px"><input id="nApp" placeholder="Nome (ex.: XCloud)"><input id="nDev" placeholder="Desenvolvedor (ex.: Iron Play)"><select id="nSt"><option value="oficial">⭐ Oficial (indicar)</option><option value="aceito">Aceito</option><option value="nao_indicar">🚫 Não indicar</option></select><button class="btn pri" id="nOk">Criar</button></div>
- <div class="mt" style="margin-top:6px">Depois de criar, mande os prints (telas do app, tela de login) e os links (Play Store, site, download). O cérebro olha os prints e abre os links para aprender. O app ⭐ oficial vira a 📌 informação oficial; os 🚫 são trocados pelo oficial em qualquer mensagem.</div></div>
+ <div class="card"><b>➕ Novo aplicativo</b><div class="row" style="margin-top:6px"><input id="nApp" placeholder="Nome (ex.: XCloud)"><input id="nDev" placeholder="Desenvolvedor (ex.: Iron Play)"><select id="nSt"><option value="aceito">✅ Funciona (renova)</option><option value="nao_indicar">🔧 Em manutenção (não renova)</option><option value="oficial">⭐ Oficial (indicar)</option></select><button class="btn pri" id="nOk">Criar</button></div>
+ <div class="mt" style="margin-top:6px">Depois de criar, mande os prints (telas do app, tela de login) e os links (Play Store, site, download). O cérebro olha os prints e abre os links para aprender. O app ⭐ oficial vira a 📌 informação oficial. Nos ✅ a renovação é normal; nos 🔧 (e nos que não estão aqui) nada é ativado: o cliente é orientado a baixar o oficial. Entrou em manutenção ou voltou? Mude aqui, ou escreva para o Paulo: “o Playsim entrou em manutenção”.</div></div>
+ <div class="card" id="appsVistos" style="display:none"></div>
  <div id="appsLista"></div>
 </section>
 <section id="s-diretrizes">
@@ -117,10 +118,16 @@ function desenharRev(){
   ${v.retomado_x?`<div class="mt" style="margin-top:4px">Enviado: ${esc(v.retomado_x)}</div>`:""}</div>`).join("")||`<div class="vazio">${f==="pendente"?"Nenhuma conversa pendente ✅":"Nada revisado ainda."}</div>`;
  document.querySelectorAll("[data-ret]").forEach(b=>b.onclick=async()=>{const k=b.dataset.ret;const ins=[...document.querySelectorAll("textarea.ri")].find(t=>t.dataset.k===k);b.disabled=true;b.textContent="⏳";const r=await post({acao:"retomar",chave:k,instrucao:ins?ins.value:""});if(r.ok)toast("✉️ Enviado: "+r.enviado.slice(0,120));b.disabled=false;b.textContent="✉️ Retomar agora";carregar()});
  document.querySelectorAll("[data-ign]").forEach(b=>b.onclick=async()=>{await post({acao:"ignorar",chave:b.dataset.ign});carregar()})}
+function desenharVistos(){
+ const v=E.apps_vistos||[],c=$("appsVistos");c.style.display=v.length?"":"none";
+ c.innerHTML=`<b>👀 Apps que os clientes mandaram e não estão na lista</b> <span class="mt">— não são ativados. Se algum funciona, é só aceitar.</span><div class="row" style="margin-top:6px">${v.map(x=>`<span class="tag">${esc(x.nome)} (${x.n})</span><button class="btn" data-ac="${esc(x.nome)}">✅ Aceitar</button>`).join("")}</div>`;
+ c.querySelectorAll("[data-ac]").forEach(b=>b.onclick=async()=>{if(!confirm("Passar a renovar no "+b.dataset.ac+"?"))return;const r=await post({acao:"app_salvar",app:{nome:b.dataset.ac,status:"aceito"}});if(r.ok){toast("✅ "+b.dataset.ac+" aceito");carregar()}})}
 function desenharApps(){
- const st={oficial:"⭐ oficial",aceito:"aceito",nao_indicar:"🚫 não indicar"};
- $("appsLista").innerHTML=(E.apps||[]).map(a=>`<div class="card" data-app="${esc(a.id)}"><div class="row"><b>${esc(a.nome)}</b><span class="tag ${a.status==="oficial"?"t-ok":a.status==="nao_indicar"?"t-ruim":""}">${st[a.status]||a.status}</span><span class="mt">${a.desenvolvedor?"dev: "+esc(a.desenvolvedor):""}</span></div>
+ desenharVistos();
+ const st={oficial:"⭐ oficial (indicar)",aceito:"✅ funciona (renova)",nao_indicar:"🔧 em manutenção (não renova)"};
+ $("appsLista").innerHTML=(E.apps||[]).map(a=>`<div class="card" data-app="${esc(a.id)}"><div class="row">${a.tem_logo?`<img src="/api/cerebro/print?app=${encodeURIComponent(a.id)}&f=logo.jpg" style="width:34px;height:34px;border-radius:8px;object-fit:contain;background:#fff">`:""}<b>${esc(a.nome)}</b><span class="tag ${a.status!=="nao_indicar"?"t-ok":a.status==="nao_indicar"?"t-ruim":""}">${st[a.status]||a.status}</span><span class="mt">${a.desenvolvedor?"dev: "+esc(a.desenvolvedor):""}</span></div>
   <div class="row" style="margin-top:6px"><input data-f="nome" value="${esc(a.nome)}" placeholder="Nome"><input data-f="desenvolvedor" value="${esc(a.desenvolvedor||"")}" placeholder="Desenvolvedor"><select data-f="status">${Object.entries(st).map(([k,v])=>`<option value="${k}"${a.status===k?" selected":""}>${v}</option>`).join("")}</select><input data-f="dispositivos" value="${esc(a.dispositivos||"")}" placeholder="Aparelhos (ex.: TV Android, celular)"></div>
+  <div class="row" style="margin-top:6px"><input data-f="titulo" value="${esc(a.titulo||"")}" placeholder="Nome completo na loja" style="flex:1;min-width:180px"><input data-f="logo" value="${esc(a.logo||"")}" placeholder="Link da logo (https://…)" style="flex:1;min-width:180px"></div>
   <textarea data-f="como_instalar" placeholder="Como instalar (passo a passo que a Juliana passa)" style="margin-top:6px">${esc(a.como_instalar||"")}</textarea>
   <input data-f="onde_login" value="${esc(a.onde_login||"")}" placeholder="Onde fica o login na tela" style="width:100%;margin-top:6px">
   <div class="prints">${(a.prints||[]).map(f=>`<img src="/api/cerebro/print?app=${encodeURIComponent(a.id)}&f=${encodeURIComponent(f)}" onclick="window.open(this.src)">`).join("")}</div>

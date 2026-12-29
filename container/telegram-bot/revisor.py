@@ -38,6 +38,8 @@ CONCRETO = re.compile(
     r"R\$|play store|test[ae]|nome completo)", re.I)
 RECLAMA = re.compile(r"n[aã]o (?:\w+ ){0,2}?(?:carreg|abr[ei]|funcion|entr[ao]|conect|aparec|pass[ao]|rod[ao]|peg[ao]|foi|mudou)|tela preta|trav[ao]|congel|parou|\berro\b|sem (?:sinal|imagem|abrir|funcionar)|continua|fora do ar", re.I)
 RESOLVEU = re.compile(r"(?<!n[aã]o )\b(?:voltou|funcionou|agora foi|deu certo|resolveu|resolvido|t[aá] funcionando|est[aá] funcionando)\b|n[aã]o precisa mais|deixa o estorno|deixa pra l[aá]", re.I)
+QUER_APP = re.compile(r"\bassin\w+|\btest\w+|\bapp\b|aplicativo|\bbaix\w+|\binstal\w+|\bindic\w+|primeira vez|contrat\w+|quero (?:ter|come[cç]ar|ser cliente)|funciona n[ao]|\btroc\w+|sou novo", re.I)
+JA_CLIENTE = re.compile(r"\brenov\w+|\bvenc\w+|\bmeu (?:acesso|login|app|aplicativo|plano)\b|mensalidade|(?:mais|outro) (?:um )?m[eê]s|j[aá] sou cliente", re.I)
 PEDE_GENTE = re.compile(r"\b(?:atendente|humano|pessoa de verdade|gente de verdade|falar com (?:algu[eé]m|uma pessoa|o dono|o respons[aá]vel))\b", re.I)
 NAO_TEM_COMP = re.compile(r"n[aã]o (?:consigo|tenho|achei|acho|tem como|sei (?:mandar|pegar))[^.!?\n]{0,40}(?:comprovante|mandar|enviar|recibo)|apaguei|sem (?:o )?comprovante", re.I)
 PROMETE = re.compile(r"\b(?:vou|deixa eu|irei) (?:\w+ )?(?:verificar|conferir|checar|chamar|ver no sistema|consultar)|j[aá] (?:te )?(?:retorno|falo|confirmo)|um (?:momento|instante) que", re.I)
@@ -80,9 +82,11 @@ def _frases(t):
 
 def contexto(chat, texto=""):
     """O que o sistema sabe desta conversa, para conferir a resposta (nada aqui vem da IA)."""
+    import app_certo
     import atendimento
     import oficiais
     import pagamentos as P
+    import socorro
     agora = time.time()
     hist = P_hist(chat)
     cli = [m for m in hist if m.get("p") == "cliente"]
@@ -117,7 +121,8 @@ def contexto(chat, texto=""):
             "comprovante": bool(ag.get("comprovante")) or "COMPROVANTE_LIDO" in tudo, "midia": bool(re.search(r"\[(?:IMAGEM|PDF|ARQUIVO|V[IÍ]DEO|M[IÍ]DIA)", tudo, re.I)),
             "migrando": P._migrando_app(chat, texto=texto), "app_velho": P._no_app_antigo(chat, texto) and not do_novo, "pedi_antigo": P._pedi_antigo(chat),
             "fase_estorno": P._fase_estorno(chat), "disse_pagou": P._disse_que_pagou(chat, texto), "pendente": bool(d.get("pendentes", {}).get(chat)),
-            "login_do_novo": bool(do_novo), "esperando_nos": _esperando_nos(chat),
+            "login_do_novo": bool(do_novo), "esperando_nos": _esperando_nos(chat), "app_bom": app_certo.usa_aceito(chat, texto) if app_certo.tem_lista() else "",
+            "socorro": socorro.fase(chat), "tem_lista": app_certo.tem_lista(),
             "usa_oficial": bool(logins) and bool(re.search(r"\b" + re.escape((oficiais.ler().get("app") or "?").lower()) + r"\b", " ".join(str(m.get("x", "")) for m in cli[-14:]).lower() + " " + (texto or "").lower())),
             "nome": P._primeiro_nome((atendimento._ler_estado().get("nomes") or {}).get(chat, ""))}
 
@@ -168,7 +173,7 @@ _OFERTA = re.compile(r"\b(?:plano|mensalidade|custa|sai por|fica (?:em|por)|valo
 _NAO_OFERTA = re.compile(r"receb|seu pagamento|voc[eê] pagou|comprovante de|\bpix de\b|caiu|faltam?\b|vence|[uú]ltimos", re.I)
 
 
-PERGUNTA_PRECO = re.compile(r"\b(?:qu?a?u?nto|qto|qnto|qt|qnt)s? (?:custa|[eé]|eh|fica|sai|t[aá]|est[aá]|cobra)\b|pre[cç]os?\b|\bvalores\b|qual (?:[eé] )?o valor|valor (?:do|dos|da|para|pra)\b|quais (?:s[aã]o )?(?:os )?planos|tabela de", re.I)
+PERGUNTA_PRECO = re.compile(r"\b(?:q[uanto]{3,6}|qto|qnto|qt|qnt)s? (?:custa|[eé]|eh|fica|sai|t[aá]|est[aá]|cobra)\b|pre[cç]os?\b|\bvalores\b|qual (?:[eé] )?o valor|valor (?:do|dos|da|para|pra)\b|quais (?:s[aã]o )?(?:os )?planos|tabela de", re.I)
 _FALA_EQUIPE = re.compile(r"nossa equipe|n[aã]o (?:faz|est[aá]|trabalha|atende) mais", re.I)
 
 
@@ -264,6 +269,20 @@ def _problemas(c, resposta, sou_paulo=False):
     apps = "|".join(re.escape(x.strip()) for x in [c["of"].get("app") or "?"] + str(c["of"].get("app_antigo") or "").split(",") if x.strip())
     if (c["usa_oficial"] or c["login_do_novo"]) and not c["pedi_antigo"] and re.search(r"\b(?:baix\w+|instal\w+)\b[^.!?\n]{0,40}(?:" + apps + ")", t, re.I) and not re.search(r"reinstal|desinstal|de novo|novamente", t, re.I):
         out.append(("ja_usa", f"ele JÁ usa o {c['of']['app']}: não mande baixar nem peça o login do aplicativo novo; resolva o que ele disse"))
+    import socorro
+    # login e senha só saem do sistema (repetir os que ele já entregou nesta conversa, pode)
+    m_s = re.search(r"\bsenha\b\W{0,4}(?:(?:é|eh|e|nova|provis[oó]ria)\W{0,3})?(?=[\w@#$!-]*\d)([\w@#$!-]{3,})|\b(?:criei|gerei|fiz) (?:um |outro |seu )?(?:novo )?(?:login|acesso|usu[aá]rio)", t, re.I)
+    if m_s and not (m_s.group(1) and any(m_s.group(1) in b for b in c["bots"])):
+        out.append(("login_inventado", "login e senha só quem cria é o SISTEMA: não invente. Se o acesso dele está em dia e o app não abre, escreva só [[LOGIN_NOVO]] numa linha sozinha"))
+    # vários apps funcionam: quem já tem login e não está trocando de app não é mandado baixar o oficial (o socorro.py é que decide a troca)
+    if c.get("tem_lista") and not c.get("app_bom") and (
+            c["logins"] or any(socorro.reclama(f) or JA_CLIENTE.search(f) for f in c["falas"][-4:]) or not any(QUER_APP.search(f) for f in c["falas"][-6:])) and not c["app_velho"] and not c["migrando"] and c.get("socorro") != "oficial" and not c["usa_oficial"] \
+            and re.search(r"\b(?:baix[ae]\w*|instal[ae]\w*)\b[^.!?\n]{0,40}(?:" + apps + ")", t, re.I) and not re.search(r"\b(?:trocar|mudar|outro|baix\w+|instal\w+|qual)\b", uso, re.I):
+        out.append(("app_bom", "ele não pediu aplicativo, ou já é cliente e o app dele pode ser um dos que funcionam: não mande baixar outro. Responda o que ele disse; se for problema, peça o login (se ainda não veio); está em dia e não abre, escreva [[LOGIN_NOVO]]"))
+    if c.get("app_bom") and c.get("socorro") != "oficial" and (re.search(r"em manuten[cç][aã]o|n[aã]o (?:funciona|d[aá] para (?:renovar|ativar)) mais|aplicativo (?:antigo|velho)", t, re.I)
+                                 or re.search(r"\b(?:baix[ae]\w*|instal[ae]\w*)\b[^.!?\n]{0,40}(?:" + apps + ")", t, re.I)) \
+            and not re.search(r"\b(?:trocar|mudar|outro|baixo|baixar|qual)\b", uso, re.I):
+        out.append(("app_bom", f"o app dele, {c['app_bom']}, FUNCIONA: não diga que está em manutenção nem mande baixar outro. Renove nele; se está em dia e não abre, escreva [[LOGIN_NOVO]]"))
     if c["renovados"] and lk and lk in t and not quer_pagar_txt(c):
         out.append(("cobrou", "o pagamento dele já foi usado e o acesso está ativo: não mande link de pagamento"))
     if NAO_TEM_COMP.search(" ".join(c["falas"][-4:])) and not c["comprovante"] and P.pede_comprovante(t):
@@ -343,6 +362,12 @@ def _fatos_txt(c):
         p.append(f"usa o app antigo, que parou: precisa instalar o {c['of'].get('app')}")
     if c["fase_estorno"]:
         p.append("pediu estorno" + (" e já está registrado com o responsável" if c["fase_estorno"] >= 2 else ""))
+    if c.get("app_bom"):
+        p.append(f"usa o app {c['app_bom']}, que FUNCIONA (não mandar trocar)")
+    if c.get("socorro") == "novo":
+        p.append("ganhou um login novo, no lugar do que não abria: falta ele dizer se funcionou")
+    elif c.get("socorro") == "oficial":
+        p.append(f"o app dele não funcionou nem com login novo: falta instalar o {c['of'].get('app')} e mandar o login de lá")
     p.append(f"app oficial: {c['of'].get('app')}; link de pagamento: {c['of'].get('link_pagamento')}")
     return "; ".join(p)
 
